@@ -13,9 +13,12 @@ class JvmDriverFactory(private val path: String = defaultPath()) : DatabaseDrive
         if (path != JdbcSqliteDriver.IN_MEMORY) {
             File(path.substringBefore('?')).parentFile?.mkdirs()
         }
-        val driver = JdbcSqliteDriver("jdbc:sqlite:$path")
-        // Match the Flutter onConfigure hook.
-        driver.execute(null, "PRAGMA foreign_keys = ON", 0)
+        // [JdbcSqliteDriver.IN_MEMORY] is already a full URL; prefixing it
+        // again (`jdbc:sqlite:jdbc:sqlite:`) makes every "in-memory" test
+        // share one file database instead of starting clean.
+        val url = if (path == JdbcSqliteDriver.IN_MEMORY) path else "jdbc:sqlite:$path"
+        val driver = JdbcSqliteDriver(url)
+        driver.configureNoteSafeDatabase()
         return driver
     }
 

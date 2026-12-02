@@ -1,8 +1,10 @@
 package com.sudiplun.notes.database
 
 import app.cash.sqldelight.db.QueryResult
+import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.sudiplun.notes.core.FtsBackend
+import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -10,15 +12,15 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class DatabaseTest {
-    private lateinit var driver: JdbcSqliteDriver
+    private lateinit var driver: SqlDriver
     private lateinit var db: NoteSafeDatabase
     private val q get() = db.notesQueries
 
     @BeforeTest
     fun setUp() {
-        driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        // Go through the factory so the production pragmas are the ones tested.
+        driver = JvmDriverFactory(JdbcSqliteDriver.IN_MEMORY).create()
         NoteSafeDatabase.Schema.create(driver)
-        driver.execute(null, "PRAGMA foreign_keys = ON", 0)
         db = NoteSafeDatabase(driver)
     }
 
@@ -100,6 +102,37 @@ class DatabaseTest {
         assertTrue(backend == FtsBackend.FTS5 || backend == FtsBackend.FTS4)
         val ids = fts.search(backend, fts.matchExpression(backend, listOf("milk")), 10, 0)
         assertEquals(listOf("i1"), ids)
+    }
+
+    @Test
+    fun theConfiguredPragmasAreSet() {
+        assertEquals(1L, pragma(driver, "foreign_keys")?.toLong())
+        assertEquals("5000", pragma(driver, "busy_timeout"))
+    }
+
+    @Test
+    fun aFileDatabaseRunsInWal() {
+        // WAL is a property of the file, so the in-memory database cannot show it.
+        val file = File.createTempFile("notesafe", ".db")
+        file.delete()
+        val fileDriver = JvmDriverFactory(file.path).create()
+        try {
+            assertEquals("wal", pragma(fileDriver, "journal_mode")?.lowercase())
+        } finally {
+            fileDriver.close()
+            file.delete()
+        }
+    }
+
+    private fun pragma(driver: SqlDriver, name: String): String? {
+        var value: String? = null
+        driver.executeQuery(
+            null,
+            "PRAGMA $name",
+            { c -> if (c.next().value) value = c.getString(0); QueryResult.Value(Unit) },
+            0,
+        )
+        return value
     }
 
     @Test

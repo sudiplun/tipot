@@ -177,6 +177,10 @@ reset / key-change screens, and the Flutter `pushLocalChanges` migration step
   (`updateItem` / `deleteItem`, both queued as changes). The lists collect
   the store's Flows; the SQLite dispatcher is injected
   (`SyncContainer.queryDispatcher`, `Dispatchers.IO` on both platforms).
+- the driver opens the file with `foreign_keys = ON` (Flutter's
+  `onConfigure`), plus `journal_mode = WAL` and `busy_timeout = 5000`
+  (`configureNoteSafeDatabase`), so the sync writer and the off-thread Flow
+  readers wait for each other instead of failing with `SQLITE_BUSY`.
 
 Not ported yet: checklist tasks and the other editable columns, rich notes
 (media, location, contact, date), search, archive, starred/recent/DND views,

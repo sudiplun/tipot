@@ -12,9 +12,7 @@ class AndroidDriverFactory(
     override fun create(): SqlDriver {
         adoptLegacyVersion()
         return AndroidSqliteDriver(NoteSafeDatabase.Schema, context, databaseName)
-            .also { driver ->
-                driver.execute(null, "PRAGMA foreign_keys = ON", 0)
-            }
+            .also { it.configureNoteSafeDatabase() }
     }
 
     /**
