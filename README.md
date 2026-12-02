@@ -15,7 +15,8 @@ sync, and Compose UI code.
 | 0 | Crypto cross-verification spike (Dart ⇄ Kotlin) | ✅ Verified both directions |
 | 0 | Linux desktop packaging spike | ✅ `createDistributable` produces a self-contained app image |
 | 1 | Gradle scaffold, models, SQLDelight, crypto, ARB resources | ✅ Builds & tests pass |
-| 2 | Supabase + `SyncEngine` | ✅ Maps, thumbnails, files, Realtime, offline integration test |
+| 2 | Supabase + `SyncEngine` | ✅ Maps, thumbnails, files, Realtime, offline integration test, `SyncContainer` wired into the shell |
+| 2–3 | Auth + onboarding | ✅ Sign-in/sign-up, device registration, password or 24-word master-key setup, Compose flow |
 | 3 | Platform services (keystore, biometrics, background sync, system integrations) | ✅ Backends + `AppServices` composition root wired into the shell |
 | 4 | Rich media & maps | ⬜ Not started |
 | 5 | Full Compose UI port | 🚧 Shell + localization resources |
@@ -29,6 +30,7 @@ sync, and Compose UI code.
 | `shared:core` | Wire enums, map codec, models, secure storage, biometric auth, background sync, system integrations |
 | `shared:crypto` | Argon2id13, XSalsa20-Poly1305 secretbox, XChaCha20-Poly1305 secretstream, BIP39 |
 | `shared:database` | SQLDelight schema (v17), platform drivers, runtime FTS5/FTS4 manager |
+| `shared:auth` | Email/password auth, session in secure storage, device registration, master-key setup, sign-out |
 | `shared:sync` | `SyncEngine`, Supabase transports, thumbnail/file services, Realtime |
 | `shared:presentation` | MVI view models consumed by the Compose layer |
 
@@ -49,6 +51,20 @@ JAVA_HOME=/usr/lib/jvm/java-21 ./gradlew testAll          # JVM unit tests
 JAVA_HOME=/usr/lib/jvm/java-21 ./gradlew :composeApp:assembleDebug
 JAVA_HOME=/usr/lib/jvm/java-21 ./gradlew :composeApp:run  # desktop app
 ```
+
+## Supabase configuration
+
+The Flutter app reads `SUPABASE_URL` / `SUPABASE_KEY` from
+`--dart-define-from-file=.env`. The KMP build mirrors that:
+
+- **Android**: the repo-root `.env` is read at configuration time and emitted
+  as `BuildConfig` fields (an exported variable wins). Rebuild the APK after
+  editing `.env`.
+- **Desktop**: the app reads the environment, then the nearest `.env` walking
+  up from the working directory.
+
+Empty keys are fine — the app starts offline-only and background sync stays a
+no-op until the session is filled by the auth flow.
 
 ## Linux desktop packaging (Phase 0 spike)
 
@@ -85,7 +101,7 @@ exact-4096-byte and empty files, BIP39 24-word mnemonics, SHA-256, and the
 encrypted `change` envelope (row key wrapped by the master key) consumed by the
 sync engine.
 
-## Sync (Phase 2, in progress)
+## Sync (Phase 2)
 
 Implemented in `shared:sync`:
 
@@ -104,9 +120,40 @@ Implemented in `shared:sync`:
   edge functions (`push_changes`, `fetch_changes`), preferences, and
   `upcertFromServer`-style local application.
 
-Still to land: Supabase transport for `RemoteSyncApi`, the SQLDelight
-`LocalRowStore`/preferences implementations, thumbnail and file services,
-Realtime `sync_events`, and the 60-second fallback loop.
+- `DefaultSyncEngine` — the push → fetch → media cycle with debounce,
+  heartbeat, re-run on a full item batch and typed failure events.
+- `ThumbnailService` / `FileService` — encrypted `thmbs` and `media`
+  transfers with the 50 MiB upload / 20 MiB auto-download limits.
+- `RealtimeSyncCoordinator` — `sync_events` subscription with the 5 → 60 s
+  retry backoff and the 60 s fallback poll.
+- `SyncContainer` — opens the database (`openNoteSafeDatabase`), builds the
+  Supabase client with the platform's Ktor engine and assembles the engine.
+  It is gated on `SyncSessionProvider` (signed-in user, `device_id`, master
+  key), so everything is a no-op until auth/onboarding exists.
+
+## Auth and onboarding
+
+`shared:auth` ports the account flow and `composeApp/.../account/` renders it:
+
+- email/password sign-in and sign-up (`SupabaseAuthGateway`), with the Flutter
+  error mapping and the auth session kept in `SecureStorage` by
+  `SecureStorageSessionManager`;
+- device registration through the `register_device` edge function, the
+  `device_id` / `device_registered` preferences, the `profile` row and the
+  adoption of categories created offline;
+- master-key setup: either a 24-word BIP39 access key shown once and wrapped
+  with `secretbox`, or an Argon2id13 password key with a per-account salt. Both
+  upsert the `keys` row and store `<userId>_mk` / `<userId>_ak` / `<userId>_kt`;
+- unlocking with the password or the words, and sign-out (remove device, drop
+  keys and preferences, wipe local notes).
+
+`AccountService.step()` decides the next screen; the flow reaches
+`OnboardingStep.Ready` exactly when the sync session has a user, a `device_id`
+and the master key.
+
+Remaining: `checkDeviceStatus` (removed device → sign out), the OTP / password
+reset / key-change screens, and the Flutter `pushLocalChanges` migration step
+(only needed for a pre-sync local database).
 
 ## Localization
 
