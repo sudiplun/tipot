@@ -190,10 +190,6 @@ class NotesStore(
      * `ModelItem.update(["text"])`: rewrites the text, bumps `updated_at` (only
      * when the change is pushed, like `updatedRowColumns`) and queues the map
      * change. Returns the updated note, or null when the row is gone.
-     *
-     * This is the text edit; the other columns (`starred`, `pinned`,
-     * `archived_at`, `type`, `data`, `group_id`) and their change flags come
-     * with the rest of the Phase 5 editor.
      */
     suspend fun updateItem(
         itemId: String,
@@ -201,16 +197,75 @@ class NotesStore(
         pushToSync: Boolean = true,
     ): ItemModel? {
         require(text.isNotBlank()) { "a note needs text" }
+        return editItem(itemId, pushToSync) { it.copy(text = text) }
+    }
+
+    /**
+     * `ModelItem.update(["type"])`: a checklist task is a text row whose type
+     * is [ItemType.TASK] or [ItemType.COMPLETED_TASK]; Flutter toggles the two
+     * values on tap. Converting a text note to a task (and back) uses this too.
+     */
+    suspend fun setItemType(
+        itemId: String,
+        type: ItemType,
+        pushToSync: Boolean = true,
+    ): ItemModel? = editItem(itemId, pushToSync) { it.copy(type = type) }
+
+    /** `ModelItem.update(["type"])` for the task checkbox. */
+    suspend fun setItemCompleted(
+        itemId: String,
+        completed: Boolean,
+        pushToSync: Boolean = true,
+    ): ItemModel? = setItemType(
+        itemId = itemId,
+        type = if (completed) ItemType.COMPLETED_TASK else ItemType.TASK,
+        pushToSync = pushToSync,
+    )
+
+    /** `ModelItem.update(["starred"])`. */
+    suspend fun setItemStarred(
+        itemId: String,
+        starred: Boolean,
+        pushToSync: Boolean = true,
+    ): ItemModel? = editItem(itemId, pushToSync) {
+        it.copy(starred = if (starred) 1 else 0)
+    }
+
+    /** `ModelItem.update(["pinned"])`. */
+    suspend fun setItemPinned(
+        itemId: String,
+        pinned: Boolean,
+        pushToSync: Boolean = true,
+    ): ItemModel? = editItem(itemId, pushToSync) {
+        it.copy(pinned = if (pinned) 1 else 0)
+    }
+
+    /** `ModelItem.update(["archived_at"])`, Flutter's "move to trash". */
+    suspend fun archiveItem(
+        itemId: String,
+        pushToSync: Boolean = true,
+    ): ItemModel? = editItem(itemId, pushToSync) { it.copy(archivedAt = now()) }
+
+    /**
+     * The shared half of `ModelItem.update(attrs)`: rewrite every column from
+     * the transformed model, advance `updated_at` when the change is pushed,
+     * and queue the map change.
+     */
+    private suspend fun editItem(
+        itemId: String,
+        pushToSync: Boolean,
+        transform: (ItemModel) -> ItemModel,
+    ): ItemModel? {
         val existing = queries.selectItemById(itemId).executeAsOneOrNull() ?: return null
-        val updated = existing.toModel().let {
-            it.copy(text = text, updatedAt = if (pushToSync) now() else it.updatedAt)
+        val updated = transform(existing.toModel()).let {
+            it.copy(updatedAt = if (pushToSync) now() else it.updatedAt)
         }
         queries.updateItem(
             group_id = updated.groupId,
             text = updated.text,
             starred = updated.starred.toLong(),
             pinned = updated.pinned.toLong(),
-            archived_at = updated.archivedAt.toLong(),
+            archived_at = updated.archivedAt,
             type = updated.type.value.toLong(),
             data_ = updated.data,
             at = updated.at,
@@ -317,7 +372,7 @@ class NotesStore(
                 color = color ?: "",
                 state = state?.toInt() ?: 0,
                 position = position?.toInt() ?: 0,
-                archivedAt = archived_at?.toInt() ?: 0,
+                archivedAt = archived_at ?: 0L,
                 updatedAt = updated_at ?: 0L,
                 at = at ?: 0L,
             )
@@ -330,7 +385,7 @@ class NotesStore(
                 thumbnail = MapCodec.base64ToBytes(thumbnail),
                 pinned = pinned?.toInt() ?: 0,
                 position = position?.toInt() ?: 0,
-                archivedAt = archived_at?.toInt() ?: 0,
+                archivedAt = archived_at ?: 0L,
                 color = color ?: "",
                 at = at ?: 0L,
                 updatedAt = updated_at ?: 0L,
@@ -346,7 +401,7 @@ class NotesStore(
                 thumbnail = MapCodec.base64ToBytes(thumbnail),
                 starred = starred?.toInt() ?: 0,
                 pinned = pinned?.toInt() ?: 0,
-                archivedAt = archived_at?.toInt() ?: 0,
+                archivedAt = archived_at ?: 0L,
                 type = ItemType.fromValue(type?.toInt()) ?: ItemType.TEXT,
                 state = state?.toInt() ?: 0,
                 data = data_,

@@ -16,6 +16,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -265,6 +266,62 @@ class NotesStoreTest {
         val plain = plaintext(item.id!!)
         assertEquals("item", plain["table"]!!.jsonPrimitive.content)
         assertEquals(1, plain["deleted"]!!.jsonPrimitive.int)
+    }
+
+    @Test
+    fun aNoteBecomesATaskAndCompletes() = runTest {
+        val notes = store()
+        keysReady()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Notes")
+        val item = notes.createItem(group.id!!, "buy milk")
+
+        val task = notes.setItemType(item.id!!, ItemType.TASK)
+
+        assertEquals(ItemType.TASK, task!!.type)
+        assertTrue(task.updatedAt > item.updatedAt)
+        assertEquals(
+            ItemType.TASK.value.toLong(),
+            database.notesQueries.selectItemById(item.id!!).executeAsOne().type,
+        )
+        assertEquals(ItemType.TASK.value, plaintext(item.id!!)["type"]!!.jsonPrimitive.int)
+
+        val done = notes.setItemCompleted(item.id!!, true)
+
+        assertEquals(ItemType.COMPLETED_TASK, done!!.type)
+        assertEquals(
+            ItemType.COMPLETED_TASK.value.toLong(),
+            database.notesQueries.selectItemById(item.id!!).executeAsOne().type,
+        )
+        assertEquals(
+            ItemType.COMPLETED_TASK.value,
+            plaintext(item.id!!)["type"]!!.jsonPrimitive.int,
+        )
+    }
+
+    @Test
+    fun starPinAndArchiveRewriteTheirColumnsAndQueueThem() = runTest {
+        val notes = store()
+        keysReady()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Notes")
+        val item = notes.createItem(group.id!!, "buy milk")
+
+        assertTrue(notes.setItemStarred(item.id!!, true)!!.starred == 1)
+        assertTrue(notes.setItemPinned(item.id!!, true)!!.pinned == 1)
+        val archived = notes.archiveItem(item.id!!)
+
+        assertTrue(archived!!.archivedAt > 0)
+        val row = database.notesQueries.selectItemById(item.id!!).executeAsOne()
+        assertEquals(1L, row.starred)
+        assertEquals(1L, row.pinned)
+        assertEquals(archived.archivedAt, row.archived_at)
+        assertEquals(emptyList(), notes.items(group.id!!), "archived notes leave the group")
+
+        val plain = plaintext(item.id!!)
+        assertEquals(1, plain["starred"]!!.jsonPrimitive.int)
+        assertEquals(1, plain["pinned"]!!.jsonPrimitive.int)
+        assertEquals(archived.archivedAt, plain["archived_at"]!!.jsonPrimitive.long)
     }
 
     @Test

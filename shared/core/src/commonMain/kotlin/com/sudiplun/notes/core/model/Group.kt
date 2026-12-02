@@ -12,7 +12,7 @@ data class Group(
     val thumbnail: ByteArray? = null,
     val pinned: Int = 0,
     val position: Int = 0,
-    val archivedAt: Int = 0,
+    val archivedAt: Long = 0,
     val color: String = "",
     val at: Long = MapCodec.nowUtc(),
     val updatedAt: Long = MapCodec.nowUtc(),
@@ -57,7 +57,7 @@ data class Group(
                 thumbnail = MapCodec.base64ToBytes(m["thumbnail"]),
                 pinned = MapCodec.getInt(m, "pinned"),
                 position = MapCodec.getInt(m, "position", positionCount * 1000),
-                archivedAt = MapCodec.getInt(m, "archived_at"),
+                archivedAt = MapCodec.getLong(m, "archived_at", 0L),
                 color = if (hasColor && m["color"] != null) m["color"] as String
                         else colorForPosition(positionCount),
                 at = MapCodec.getLong(m, "at", MapCodec.nowUtc()),

@@ -2,6 +2,7 @@ package com.sudiplun.notes
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,9 +14,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +37,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.sudiplun.notes.core.ItemType
 import com.sudiplun.notes.core.model.Category
 import com.sudiplun.notes.core.model.Group
 import com.sudiplun.notes.core.model.Item
@@ -45,13 +51,17 @@ import com.sudiplun.notes.resources.addNoteHint
 import com.sudiplun.notes.resources.addNoteTooltip
 import com.sudiplun.notes.resources.cancelButtonLabel
 import com.sudiplun.notes.resources.categoryTitleHint
+import com.sudiplun.notes.resources.changeTaskTypeTooltip
 import com.sudiplun.notes.resources.deleteGroupButtonLabel
 import com.sudiplun.notes.resources.editNoteTooltip
 import com.sudiplun.notes.resources.emptyHomePageMessage
 import com.sudiplun.notes.resources.groupTitleHint
+import com.sudiplun.notes.resources.moveToTrashTooltip
 import com.sudiplun.notes.resources.noteTypeEmpty
 import com.sudiplun.notes.resources.okButtonLabel
+import com.sudiplun.notes.resources.pinUnpinNotesTooltip
 import com.sudiplun.notes.resources.signOutButtonLabel
+import com.sudiplun.notes.resources.starUnstarNotesTooltip
 import com.sudiplun.notes.sync.NotesStore
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -119,6 +129,17 @@ fun HomeScreen(
     val groups by groupsFlow.collectAsState(emptyList())
     val items by itemsFlow.collectAsState(emptyList())
 
+    /** Runs a store action, leaving the open editor where it is. */
+    fun act(block: suspend (NotesStore) -> Unit) {
+        val store = notes ?: return
+        scope.launch {
+            runCatching { block(store) }
+                .onSuccess { error = null }
+                .onFailure { error = it.message ?: it.toString() }
+        }
+    }
+
+    /** Runs a store action and closes the dialog or editor on success. */
     fun mutate(block: suspend (NotesStore) -> Unit) {
         val store = notes ?: return
         scope.launch {
@@ -183,7 +204,13 @@ fun HomeScreen(
                 is HomeLevel.Groups -> GroupList(groups) { group ->
                     level = HomeLevel.Items(current.category, group)
                 }
-                is HomeLevel.Items -> NoteList(items) { editing = it }
+                is HomeLevel.Items -> NoteList(
+                    items = items,
+                    onClick = { editing = it },
+                    onToggleCompleted = { item, completed ->
+                        act { it.setItemCompleted(item.id!!, completed) }
+                    },
+                )
             }
         }
     }
@@ -228,6 +255,10 @@ fun HomeScreen(
             onDismiss = { editing = null },
             onSave = { text -> mutate { it.updateItem(item.id!!, text) } },
             onDelete = { mutate { it.deleteItem(item.id!!) } },
+            onTypeChange = { type -> act { it.setItemType(item.id!!, type) } },
+            onStarChange = { starred -> act { it.setItemStarred(item.id!!, starred) } },
+            onPinChange = { pinned -> act { it.setItemPinned(item.id!!, pinned) } },
+            onArchive = { mutate { it.archiveItem(item.id!!) } },
         )
     }
 }
@@ -285,21 +316,61 @@ private fun GroupList(groups: List<Group>, onClick: (Group) -> Unit) {
 }
 
 @Composable
-private fun NoteList(items: List<Item>, onClick: (Item) -> Unit) {
+private fun NoteList(
+    items: List<Item>,
+    onClick: (Item) -> Unit,
+    onToggleCompleted: (Item, Boolean) -> Unit,
+) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(items, key = { it.id ?: it.text }) { item ->
+            val task = item.type == ItemType.TASK || item.type == ItemType.COMPLETED_TASK
+            val completed = item.type == ItemType.COMPLETED_TASK
             Card(
                 modifier = Modifier.clickable { onClick(item) },
             ) {
-                Text(
-                    item.text.ifEmpty { stringResource(Res.string.noteTypeEmpty) },
-                    modifier = Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (task) {
+                        // Flutter toggles a task on tap; here the checkbox does
+                        // that and the card opens the editor for the rest.
+                        Checkbox(
+                            checked = completed,
+                            onCheckedChange = { onToggleCompleted(item, it) },
+                        )
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            item.text.ifEmpty { stringResource(Res.string.noteTypeEmpty) },
+                            style = MaterialTheme.typography.bodyLarge,
+                            textDecoration = if (completed) TextDecoration.LineThrough else null,
+                        )
+                        if (item.starred == 1 || item.pinned == 1) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (item.pinned == 1) {
+                                    Text(
+                                        "\uD83D\uDCCC",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 11.sp,
+                                    )
+                                }
+                                if (item.starred == 1) {
+                                    Text(
+                                        "\u2605",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -355,9 +426,11 @@ private fun TextInputDialog(
 }
 
 /**
- * The note editor's first slice: rewrite the text or delete the note. Flutter
- * reaches these from the long-press menu; tapping the card opens the same
- * dialog here.
+ * The note editor: rewrite the text plus the Flutter item actions that live on
+ * the long-press menu — turn a note into a checklist task (and back), tick a
+ * task off, star it, pin it, move it to the trash or delete it. Each action is
+ * applied immediately, like `ModelItem.update([...])`, so the dialog stays put
+ * for the next one; OK only rewrites the text.
  */
 @Composable
 private fun NoteEditorDialog(
@@ -365,8 +438,21 @@ private fun NoteEditorDialog(
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
     onDelete: () -> Unit,
+    onTypeChange: (ItemType) -> Unit,
+    onStarChange: (Boolean) -> Unit,
+    onPinChange: (Boolean) -> Unit,
+    onArchive: () -> Unit,
 ) {
+    var current by remember(item.id) { mutableStateOf(item) }
     var value by remember(item.id) { mutableStateOf(item.text) }
+    val task = current.type == ItemType.TASK || current.type == ItemType.COMPLETED_TASK
+    val completed = current.type == ItemType.COMPLETED_TASK
+
+    fun setType(type: ItemType) {
+        current = current.copy(type = type)
+        onTypeChange(type)
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Res.string.editNoteTooltip)) },
@@ -378,11 +464,52 @@ private fun NoteEditorDialog(
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 3,
                 )
-                TextButton(onClick = onDelete) {
-                    Text(
-                        stringResource(Res.string.deleteGroupButtonLabel),
-                        color = MaterialTheme.colorScheme.error,
-                    )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (task) {
+                        Checkbox(
+                            checked = completed,
+                            onCheckedChange = { checked ->
+                                setType(
+                                    if (checked) ItemType.COMPLETED_TASK else ItemType.TASK,
+                                )
+                            },
+                        )
+                    }
+                    TextButton(onClick = { setType(if (task) ItemType.TEXT else ItemType.TASK) }) {
+                        Text(stringResource(Res.string.changeTaskTypeTooltip))
+                    }
+                    TextButton(
+                        onClick = {
+                            val starred = current.starred == 0
+                            current = current.copy(starred = if (starred) 1 else 0)
+                            onStarChange(starred)
+                        },
+                    ) {
+                        Text(stringResource(Res.string.starUnstarNotesTooltip))
+                    }
+                    TextButton(
+                        onClick = {
+                            val pinned = current.pinned == 0
+                            current = current.copy(pinned = if (pinned) 1 else 0)
+                            onPinChange(pinned)
+                        },
+                    ) {
+                        Text(stringResource(Res.string.pinUnpinNotesTooltip))
+                    }
+                    TextButton(onClick = onArchive) {
+                        Text(stringResource(Res.string.moveToTrashTooltip))
+                    }
+                    TextButton(onClick = onDelete) {
+                        Text(
+                            stringResource(Res.string.deleteGroupButtonLabel),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
             }
         },

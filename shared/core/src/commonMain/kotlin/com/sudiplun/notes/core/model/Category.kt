@@ -13,7 +13,7 @@ data class Category(
     val color: String = "",
     val state: Int = 0,
     val position: Int = 0,
-    val archivedAt: Int = 0,
+    val archivedAt: Long = 0,
     val updatedAt: Long = MapCodec.nowUtc(),
     val at: Long = MapCodec.nowUtc(),
 ) {
@@ -48,7 +48,7 @@ data class Category(
                         else colorForPosition(positionCount),
                 state = MapCodec.getInt(m, "state"),
                 position = MapCodec.getInt(m, "position", positionCount * 1000),
-                archivedAt = MapCodec.getInt(m, "archived_at"),
+                archivedAt = MapCodec.getLong(m, "archived_at", 0L),
                 updatedAt = MapCodec.getLong(m, "updated_at", MapCodec.nowUtc()),
                 at = MapCodec.getLong(m, "at", MapCodec.nowUtc()),
             )

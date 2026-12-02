@@ -173,19 +173,23 @@ reset / key-change screens, and the Flutter `pushLocalChanges` migration step
 - the home screen navigates categories → groups → notes with the add dialogs
   (`addCategoryTitle`, `addGroupTitle`, `addNoteTooltip`), the
   `emptyHomePageMessage` empty state and Sign Out in the top bar; tapping a
-  note opens an editor that saves the text or deletes the note
-  (`updateItem` / `deleteItem`, both queued as changes). The lists collect
-  the store's Flows; the SQLite dispatcher is injected
-  (`SyncContainer.queryDispatcher`, `Dispatchers.IO` on both platforms).
+  note opens an editor that saves the text, deletes the note, converts it to a
+  checklist task (or back), stars, pins and archives it
+  (`updateItem` / `deleteItem` / `setItemType` / `setItemCompleted` /
+  `setItemStarred` / `setItemPinned` / `archiveItem`, all queued as changes).
+  Task rows carry a checkbox that ticks them off, and completed text is
+  struck through. The lists collect the store's Flows; the SQLite dispatcher
+  is injected (`SyncContainer.queryDispatcher`, `Dispatchers.IO` on both
+  platforms).
 - the driver opens the file with `foreign_keys = ON` (Flutter's
   `onConfigure`), plus `journal_mode = WAL` and `busy_timeout = 5000`
   (`configureNoteSafeDatabase`), so the sync writer and the off-thread Flow
   readers wait for each other instead of failing with `SQLITE_BUSY`.
 
-Not ported yet: checklist tasks and the other editable columns, rich notes
-(media, location, contact, date), search, archive, starred/recent/DND views,
-drag-and-drop ordering and the settings pages. A fresh install starts empty;
-the Flutter app seeds `Notes` and `Tasks` on first run.
+Not ported yet: `data` / `group_id` edits, rich notes (media, location,
+contact, date), search, archive/starred/recent/DND views, drag-and-drop
+ordering and the settings pages. A fresh install starts empty; the Flutter app
+seeds `Notes` and `Tasks` on first run.
 
 ## Localization
 
