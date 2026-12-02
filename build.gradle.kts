@@ -29,5 +29,6 @@ tasks.register("testAll") {
         ":shared:crypto:jvmTest",
         ":shared:database:jvmTest",
         ":shared:sync:jvmTest",
+        ":shared:auth:jvmTest",
     )
 }

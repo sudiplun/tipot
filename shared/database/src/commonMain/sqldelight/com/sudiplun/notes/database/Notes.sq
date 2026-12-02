@@ -172,6 +172,14 @@ WHERE id = ?;
 deleteCategory:
 DELETE FROM category WHERE id = ?;
 
+-- Port of ModelCategory.associateWithProfile: adopt locally created categories.
+associateCategoriesWithProfile:
+UPDATE category SET profile_id = ? WHERE profile_id IS NULL;
+
+-- Sign-out wipe; itemgroup/item cascade with the category.
+deleteAllCategories:
+DELETE FROM category;
+
 -- Internal sync write: thumbnail only, must not advance updated_at.
 updateCategoryThumbnail:
 UPDATE category SET thumbnail = ? WHERE id = ?;

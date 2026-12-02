@@ -8,6 +8,9 @@ object SyncPreferenceKeys {
     const val HAS_VALID_PLAN = "has_valid_plan"
     const val SYNC_RUNNING_AT = "sync_running_at"
     const val DEVICE_ID = "device_id"
+    const val DEVICE_REGISTERED = "device_registered"
+    const val HAS_ENCRYPTION_KEYS = "has_encryption_keys"
+    const val PUSHED_LOCAL_CONTENT_FOR_SYNC = "pushed_local_content_for_sync"
 }
 
 /** Minimal preference access; implemented over SQLDelight by the app layer. */
