@@ -1,0 +1,14 @@
+{
+  "masterKeyHex": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+  "plainRowHex": "7b226964223a22726f772d31222c227469746c65223a22576f726b222c227461626c65223a2263617465676f7279222c227468756d626e61696c223a302c2264656c65746564223a307d",
+  "envelope": {
+    "id": "user-1|row-1",
+    "user_id": "user-1",
+    "updated_at": 1,
+    "device_id": "device-1",
+    "cipher_text": "zg4huC5ZajPAx0zHxKHJyDS5bsfJKc02HVuE3ct1dFUOPVtNTJcwhGDDS/g4l9o0TDW5pQxAISHGrFkZZYerid7dvzlIakjbgHV7mm5Zo9AAcTKcDyjbqMeu",
+    "cipher_nonce": "gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaX",
+    "key_cipher": "TOQzG/apg0kerdHPibAtNIM1iLwVJTPLFNjm8q2ZpmTKhV/yRsWQyvHfPFkY25js",
+    "key_nonce": "mJmam5ydnp+goaKjpKWmp6ipqqusra6v"
+  }
+}

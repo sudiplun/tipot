@@ -15,7 +15,7 @@ sync, and Compose UI code.
 | 0 | Crypto cross-verification spike (Dart ⇄ Kotlin) | ✅ Verified both directions |
 | 0 | Linux desktop packaging spike | ✅ `createDistributable` produces a self-contained app image |
 | 1 | Gradle scaffold, models, SQLDelight, crypto, ARB resources | ✅ Builds & tests pass |
-| 2 | Supabase + `SyncEngine` | 🚧 `SyncEngine` contract + no-op placeholder |
+| 2 | Supabase + `SyncEngine` | 🚧 Map push/fetch, change queue, crypto envelope interop |
 | 3 | Platform services (keystore, biometrics, background sync) | ⬜ Not started |
 | 4 | Rich media & maps | ⬜ Not started |
 | 5 | Full Compose UI port | 🚧 Shell + localization resources |
@@ -81,7 +81,32 @@ ntsapp-kmp/scripts/verify_crypto_interop.sh
 3. `dart run tool/verify_kotlin_crypto.dart` decrypts the Kotlin output.
 
 Covered: Argon2id13 key derivation, secretbox, secretstream framing for partial,
-exact-4096-byte and empty files, BIP39 24-word mnemonics, and SHA-256.
+exact-4096-byte and empty files, BIP39 24-word mnemonics, SHA-256, and the
+encrypted `change` envelope (row key wrapped by the master key) consumed by the
+sync engine.
+
+## Sync (Phase 2, in progress)
+
+Implemented in `shared:sync`:
+
+- `ChangeEnqueuer` — ports `encryptAndPushChange`: builds the `change.data`
+  envelope (`id`, `user_id`, `updated_at`, `device_id`, `cipher_text`,
+  `cipher_nonce`, `key_cipher`, `key_nonce`) and selects the next
+  `SyncChangeTask`.
+- `ChangeQueue` (in `shared:database`) — typed CRUD for the local `change`
+  queue, including table/type filters and the 100-row item batch limit.
+- `SyncStateMachine` (in `shared:core`) — task/state transitions and media
+  upload preservation, exhaustively tested.
+- `MapSyncService` — ports `pushMapChanges` / `fetchMapChanges`: single batched
+  push in table order, one retry for failed fetched rows, cursor-before-fetch
+  semantics, and media download task enqueueing.
+- `RemoteSyncApi` / `SyncPreferences` / `LocalRowStore` — seams for the Supabase
+  edge functions (`push_changes`, `fetch_changes`), preferences, and
+  `upcertFromServer`-style local application.
+
+Still to land: Supabase transport for `RemoteSyncApi`, the SQLDelight
+`LocalRowStore`/preferences implementations, thumbnail and file services,
+Realtime `sync_events`, and the 60-second fallback loop.
 
 ## Localization
 

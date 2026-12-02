@@ -28,5 +28,6 @@ tasks.register("testAll") {
         ":shared:core:jvmTest",
         ":shared:crypto:jvmTest",
         ":shared:database:jvmTest",
+        ":shared:sync:jvmTest",
     )
 }
