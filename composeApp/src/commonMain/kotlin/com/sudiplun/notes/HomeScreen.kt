@@ -19,6 +19,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,9 +63,15 @@ import com.sudiplun.notes.resources.moveToTrashTooltip
 import com.sudiplun.notes.resources.noteTypeEmpty
 import com.sudiplun.notes.resources.okButtonLabel
 import com.sudiplun.notes.resources.pinUnpinNotesTooltip
+import com.sudiplun.notes.resources.restoreLabel
+import com.sudiplun.notes.resources.searchHint
+import com.sudiplun.notes.resources.searchNotesTooltip
 import com.sudiplun.notes.resources.signOutButtonLabel
 import com.sudiplun.notes.resources.starUnstarNotesTooltip
+import com.sudiplun.notes.resources.starredNotesMenuItemLabel
+import com.sudiplun.notes.resources.trashMenuItemLabel
 import com.sudiplun.notes.sync.NotesStore
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -78,6 +87,12 @@ private sealed interface HomeDialog {
     data object Group : HomeDialog
     data object Item : HomeDialog
 }
+
+/**
+ * Cross-group pages from the home menu: `page_search`, `page_starred` and
+ * `page_archived`.
+ */
+private enum class HomeCollection { Search, Starred, Trash }
 
 private fun HomeLevel.parent(): HomeLevel = when (this) {
     HomeLevel.Categories -> this
@@ -107,9 +122,11 @@ fun HomeScreen(
     onSignOut: (() -> Unit)? = null,
 ) {
     var level by remember(notes) { mutableStateOf<HomeLevel>(HomeLevel.Categories) }
+    var collection by remember { mutableStateOf<HomeCollection?>(null) }
     var dialog by remember { mutableStateOf<HomeDialog?>(null) }
     var editing by remember { mutableStateOf<Item?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     // The lists observe SQLDelight, so a row written by a local edit, a synced
@@ -125,9 +142,17 @@ fun HomeScreen(
     val itemsFlow = remember(notes, groupId) {
         groupId?.let { notes?.itemsFlow(it) } ?: flowOf(emptyList())
     }
+    val starredFlow = remember(notes) {
+        notes?.starredItemsFlow() ?: flowOf(emptyList())
+    }
+    val archivedFlow = remember(notes) {
+        notes?.archivedItemsFlow() ?: flowOf(emptyList())
+    }
     val categories by categoriesFlow.collectAsState(emptyList())
     val groups by groupsFlow.collectAsState(emptyList())
     val items by itemsFlow.collectAsState(emptyList())
+    val starred by starredFlow.collectAsState(emptyList())
+    val archived by archivedFlow.collectAsState(emptyList())
 
     /** Runs a store action, leaving the open editor where it is. */
     fun act(block: suspend (NotesStore) -> Unit) {
@@ -156,15 +181,66 @@ fun HomeScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(level.title() ?: "Note Safe") },
+                title = {
+                    Text(
+                        when (collection) {
+                            HomeCollection.Search ->
+                                stringResource(Res.string.searchNotesTooltip)
+                            HomeCollection.Starred ->
+                                stringResource(Res.string.starredNotesMenuItemLabel)
+                            HomeCollection.Trash ->
+                                stringResource(Res.string.trashMenuItemLabel)
+                            null -> level.title() ?: "Note Safe"
+                        },
+                    )
+                },
                 navigationIcon = {
-                    if (level != HomeLevel.Categories) {
+                    if (collection != null) {
+                        TextButton(onClick = { collection = null }) {
+                            Text("←", style = MaterialTheme.typography.titleLarge)
+                        }
+                    } else if (level != HomeLevel.Categories) {
                         TextButton(onClick = { level = level.parent() }) {
                             Text("←", style = MaterialTheme.typography.titleLarge)
                         }
                     }
                 },
                 actions = {
+                    if (notes != null) {
+                        Box {
+                            TextButton(onClick = { menuOpen = true }) {
+                                Text("⋮", style = MaterialTheme.typography.titleLarge)
+                            }
+                            DropdownMenu(
+                                expanded = menuOpen,
+                                onDismissRequest = { menuOpen = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(Res.string.searchNotesTooltip)) },
+                                    onClick = {
+                                        collection = HomeCollection.Search
+                                        menuOpen = false
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(stringResource(Res.string.starredNotesMenuItemLabel))
+                                    },
+                                    onClick = {
+                                        collection = HomeCollection.Starred
+                                        menuOpen = false
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(Res.string.trashMenuItemLabel)) },
+                                    onClick = {
+                                        collection = HomeCollection.Trash
+                                        menuOpen = false
+                                    },
+                                )
+                            }
+                        }
+                    }
                     if (onSignOut != null) {
                         TextButton(onClick = onSignOut) {
                             Text(stringResource(Res.string.signOutButtonLabel))
@@ -174,7 +250,7 @@ fun HomeScreen(
             )
         },
         floatingActionButton = {
-            if (notes != null) {
+            if (notes != null && collection == null) {
                 FloatingActionButton(
                     onClick = {
                         dialog = when (level) {
@@ -197,20 +273,36 @@ fun HomeScreen(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
-            when (val current = level) {
-                HomeLevel.Categories -> CategoryList(categories) { category ->
-                    level = HomeLevel.Groups(category)
-                }
-                is HomeLevel.Groups -> GroupList(groups) { group ->
-                    level = HomeLevel.Items(current.category, group)
-                }
-                is HomeLevel.Items -> NoteList(
-                    items = items,
+            when (collection) {
+                HomeCollection.Search -> SearchPage(
+                    notes = notes,
                     onClick = { editing = it },
-                    onToggleCompleted = { item, completed ->
-                        act { it.setItemCompleted(item.id!!, completed) }
-                    },
                 )
+                HomeCollection.Starred -> CollectionList(
+                    items = starred,
+                    onClick = { editing = it },
+                )
+                HomeCollection.Trash -> CollectionList(
+                    items = archived,
+                    onClick = { editing = it },
+                    onRestore = { item -> act { it.restoreItem(item.id!!) } },
+                    onDelete = { item -> act { it.deleteItem(item.id!!) } },
+                )
+                null -> when (val current = level) {
+                    HomeLevel.Categories -> CategoryList(categories) { category ->
+                        level = HomeLevel.Groups(category)
+                    }
+                    is HomeLevel.Groups -> GroupList(groups) { group ->
+                        level = HomeLevel.Items(current.category, group)
+                    }
+                    is HomeLevel.Items -> NoteList(
+                        items = items,
+                        onClick = { editing = it },
+                        onToggleCompleted = { item, completed ->
+                            act { it.setItemCompleted(item.id!!, completed) }
+                        },
+                    )
+                }
             }
         }
     }
@@ -365,6 +457,110 @@ private fun NoteList(
                                         "\u2605",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * `page_search`: a debounced full-text query over note text, newest first.
+ * Flutter fetches ten rows at a time while the list scrolls and shows each
+ * result's group and category; this screen shows the first page of matches
+ * and opens the editor on tap, without paging or place labels yet.
+ */
+@Composable
+private fun SearchPage(
+    notes: NotesStore?,
+    onClick: (Item) -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf(emptyList<Item>()) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    // Flutter waits 400 ms after the last keystroke, ignores one-character
+    // queries and keeps the old list while the new query runs; clearing here
+    // is the simpler equivalent.
+    LaunchedEffect(notes, query) {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) {
+            results = emptyList()
+            error = null
+            return@LaunchedEffect
+        }
+        delay(400)
+        runCatching { notes?.search(trimmed) ?: emptyList() }
+            .onSuccess {
+                results = it
+                error = null
+            }
+            .onFailure {
+                results = emptyList()
+                error = it.message ?: it.toString()
+            }
+    }
+
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text(stringResource(Res.string.searchHint)) },
+        )
+        error?.let { message ->
+            Text(message, color = MaterialTheme.colorScheme.error)
+        }
+        CollectionList(items = results, onClick = onClick)
+    }
+}
+
+/**
+ * The cross-group note lists: `page_starred`, and `page_archived`'s Notes tab
+ * with its restore and permanent-delete actions.
+ */
+@Composable
+private fun CollectionList(
+    items: List<Item>,
+    onClick: (Item) -> Unit,
+    onRestore: ((Item) -> Unit)? = null,
+    onDelete: ((Item) -> Unit)? = null,
+) {
+    if (items.isEmpty()) {
+        EmptyHome()
+        return
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(items, key = { it.id ?: it.text }) { item ->
+            Card(
+                modifier = Modifier.clickable { onClick(item) },
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(
+                        item.text.ifEmpty { stringResource(Res.string.noteTypeEmpty) },
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    if (onRestore != null || onDelete != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            onRestore?.let { restore ->
+                                TextButton(onClick = { restore(item) }) {
+                                    Text(stringResource(Res.string.restoreLabel))
+                                }
+                            }
+                            onDelete?.let { delete ->
+                                TextButton(onClick = { delete(item) }) {
+                                    Text(
+                                        stringResource(Res.string.deleteGroupButtonLabel),
+                                        color = MaterialTheme.colorScheme.error,
                                     )
                                 }
                             }

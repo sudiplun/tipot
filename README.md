@@ -178,8 +178,13 @@ reset / key-change screens, and the Flutter `pushLocalChanges` migration step
   (`updateItem` / `deleteItem` / `setItemType` / `setItemCompleted` /
   `setItemStarred` / `setItemPinned` / `archiveItem`, all queued as changes).
   Task rows carry a checkbox that ticks them off, and completed text is
-  struck through. The lists collect the store's Flows; the SQLite dispatcher
-  is injected (`SyncContainer.queryDispatcher`, `Dispatchers.IO` on both
+  struck through. A `⋮` menu opens Search, Starred notes and Trash:
+  `search(query)` uses the FTS5/FTS4 tables through `FtsManager` (with the
+  `LIKE` fallback) on the injected dispatcher, while
+  `starredItemsFlow` / `archivedItemsFlow` feed the other two views and trash
+  rows can be restored (`restoreItem`, `archived_at = 0`) or deleted
+  permanently. The lists collect the store's Flows; the SQLite dispatcher is
+  injected (`SyncContainer.queryDispatcher`, `Dispatchers.IO` on both
   platforms).
 - the driver opens the file with `foreign_keys = ON` (Flutter's
   `onConfigure`), plus `journal_mode = WAL` and `busy_timeout = 5000`
@@ -187,8 +192,9 @@ reset / key-change screens, and the Flutter `pushLocalChanges` migration step
   readers wait for each other instead of failing with `SQLITE_BUSY`.
 
 Not ported yet: `data` / `group_id` edits, rich notes (media, location,
-contact, date), search, archive/starred/recent/DND views, drag-and-drop
-ordering and the settings pages. A fresh install starts empty; the Flutter app
+contact, date), search paging and the group/category labels on results, the
+recent/DND views, the trash's Groups and Categories tabs with multi-select,
+drag-and-drop ordering and the settings pages. A fresh install starts empty; the Flutter app
 seeds `Notes` and `Tasks` on first run.
 
 ## Localization

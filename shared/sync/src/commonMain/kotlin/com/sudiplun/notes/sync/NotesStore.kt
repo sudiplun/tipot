@@ -2,10 +2,12 @@ package com.sudiplun.notes.sync
 
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
+import com.sudiplun.notes.core.FtsBackend
 import com.sudiplun.notes.core.ItemType
 import com.sudiplun.notes.core.MapCodec
 import com.sudiplun.notes.database.Category as CategoryRow
 import com.sudiplun.notes.database.ChangeQueue
+import com.sudiplun.notes.database.FtsManager
 import com.sudiplun.notes.database.Item as ItemRow
 import com.sudiplun.notes.database.Itemgroup as GroupRow
 import com.sudiplun.notes.database.NoteSafeDatabase
@@ -16,6 +18,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -43,6 +46,10 @@ class NotesStore(
     private val now: () -> Long = { MapCodec.nowUtc() },
     /** Runs the query for the Flow variants; SQLite blocking must not land on main. */
     private val queryDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    /** The runtime FTS tables; absent means only the LIKE fallback is used. */
+    private val fts: FtsManager? = null,
+    /** What [FtsManager.ensureBackend] chose for this database. */
+    private val ftsBackend: FtsBackend = FtsBackend.PLAIN,
 ) {
     private val queries get() = database.notesQueries
 
@@ -57,6 +64,14 @@ class NotesStore(
     /** Active notes of a group, newest first (the query orders by `at`). */
     fun items(groupId: String): List<ItemModel> =
         queries.selectItemsInGroup(groupId).executeAsList().map { it.toModel() }
+
+    /** `ModelItem.selectStarred`: starred and not archived, newest first. */
+    fun starredItems(): List<ItemModel> =
+        queries.selectStarredItems().executeAsList().map { it.toModel() }
+
+    /** The trash: `archived_at > 0`, newest first. */
+    fun archivedItems(): List<ItemModel> =
+        queries.selectArchivedItems().executeAsList().map { it.toModel() }
 
     // ------------------------------------------------------------------
     // Flow variants: the screens observe these, so a row written by a synced
@@ -75,6 +90,14 @@ class NotesStore(
         queries.selectItemsInGroup(groupId).asFlow().mapToList(queryDispatcher)
             .map { rows -> rows.map { it.toModel() } }
 
+    fun starredItemsFlow(): Flow<List<ItemModel>> =
+        queries.selectStarredItems().asFlow().mapToList(queryDispatcher)
+            .map { rows -> rows.map { it.toModel() } }
+
+    fun archivedItemsFlow(): Flow<List<ItemModel>> =
+        queries.selectArchivedItems().asFlow().mapToList(queryDispatcher)
+            .map { rows -> rows.map { it.toModel() } }
+
     private fun categoryModels(rows: List<CategoryRow>): List<CategoryModel> =
         rows.filter { it.title != DND }
             .sortedBy { it.position ?: 0L }
@@ -82,6 +105,42 @@ class NotesStore(
 
     private fun groupModels(rows: List<GroupRow>): List<GroupModel> =
         rows.sortedBy { it.position ?: 0L }.map { it.toModel() }
+
+    /**
+     * `ModelSearchItem.all`: a full-text query over note text, newest first.
+     *
+     * The id list comes from the FTS table when the build has one (trigram
+     * substring match on FTS5, per-token prefix match on FTS4, built by
+     * [FtsManager.matchExpression]); an empty FTS result falls back to the
+     * plain `LIKE` query, exactly like Dart. Rows are read back through the
+     * typed DAO, so archived and active notes are both searchable.
+     */
+    suspend fun search(
+        query: String,
+        limit: Int = 50,
+        offset: Int = 0,
+    ): List<ItemModel> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        return withContext(queryDispatcher) {
+            val tokens = trimmed.split(WHITESPACE).filter { it.isNotEmpty() }
+            val ftsIds = if (fts != null && ftsBackend != FtsBackend.PLAIN && tokens.isNotEmpty()) {
+                val expression = fts.matchExpression(ftsBackend, tokens)
+                // A malformed MATCH must degrade to LIKE, not fail the search.
+                runCatching { fts.search(ftsBackend, expression, limit.toLong(), offset.toLong()) }
+                    .getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+            val rows = if (ftsIds.isNotEmpty()) {
+                ftsIds.mapNotNull { queries.selectItemById(it).executeAsOneOrNull() }
+            } else {
+                queries.searchItemsLike("%$trimmed%", limit.toLong(), offset.toLong())
+                    .executeAsList()
+            }
+            rows.map { it.toModel() }
+        }
+    }
 
     /**
      * `ModelCategory.insert()`: a new category at the end of the list, with the
@@ -247,6 +306,15 @@ class NotesStore(
     ): ItemModel? = editItem(itemId, pushToSync) { it.copy(archivedAt = now()) }
 
     /**
+     * The archive page's restore: `item.archivedAt = 0` followed by
+     * `update(["archived_at"])`, which bumps `updated_at` like any push.
+     */
+    suspend fun restoreItem(
+        itemId: String,
+        pushToSync: Boolean = true,
+    ): ItemModel? = editItem(itemId, pushToSync) { it.copy(archivedAt = 0) }
+
+    /**
      * The shared half of `ModelItem.update(attrs)`: rewrite every column from
      * the transformed model, advance `updated_at` when the change is pushed,
      * and queue the map change.
@@ -346,6 +414,8 @@ class NotesStore(
 
         /** Dart's default `deleteTask`: delete the row and its thumbnail. */
         const val DELETE_TASK = 1
+
+        private val WHITESPACE = Regex("\\s+")
 
         /**
          * `predefinedColors` indexed the way `getIndexedColor` wraps it (the

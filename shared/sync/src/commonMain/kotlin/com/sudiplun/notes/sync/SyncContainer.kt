@@ -181,7 +181,8 @@ class SyncContainer(
             val opened = openNoteSafeDatabase(driverFactory)
             val database = opened.database
             this.database = database
-            ftsBackend = FtsManager(opened.driver).ensureBackend()
+            val fts = FtsManager(opened.driver)
+            ftsBackend = fts.ensureBackend()
             val preferences = SqlDelightSyncPreferences(database)
             this.client = client
             this.preferences = preferences
@@ -200,6 +201,8 @@ class SyncContainer(
                 session = { sessionRef },
                 onChanged = { engine?.scheduleSync() },
                 queryDispatcher = queryDispatcher,
+                fts = fts,
+                ftsBackend = ftsBackend ?: FtsBackend.PLAIN,
             )
         }
         ensureEngine()

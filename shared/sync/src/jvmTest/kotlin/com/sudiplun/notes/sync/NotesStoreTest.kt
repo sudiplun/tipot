@@ -1,10 +1,12 @@
 package com.sudiplun.notes.sync
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.sudiplun.notes.core.FtsBackend
 import com.sudiplun.notes.core.ItemType
 import com.sudiplun.notes.core.SyncChangeTask
 import com.sudiplun.notes.crypto.CryptoService
 import com.sudiplun.notes.database.ChangeQueue
+import com.sudiplun.notes.database.FtsManager
 import com.sudiplun.notes.database.NoteSafeDatabase
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -41,13 +43,19 @@ class NotesStoreTest {
     @AfterTest
     fun tearDown() = driver.close()
 
-    private fun store(dispatcher: CoroutineDispatcher = Dispatchers.Default): NotesStore {
+    private fun store(
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+        withFts: Boolean = true,
+    ): NotesStore {
         driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         NoteSafeDatabase.Schema.create(driver)
         driver.execute(null, "PRAGMA foreign_keys = ON", 0)
         database = NoteSafeDatabase(driver)
         queue = ChangeQueue(database)
         preferences = SqlDelightSyncPreferences(database)
+        // Search runs against the real FTS tables, like SyncContainer does.
+        val fts = FtsManager(driver)
+        val backend = if (withFts) fts.ensureBackend() else FtsBackend.PLAIN
         return NotesStore(
             database = database,
             changes = queue,
@@ -57,6 +65,8 @@ class NotesStoreTest {
             onChanged = { syncs++ },
             now = { clock++ },
             queryDispatcher = dispatcher,
+            fts = if (withFts) fts else null,
+            ftsBackend = backend,
         )
     }
 
@@ -322,6 +332,89 @@ class NotesStoreTest {
         assertEquals(1, plain["starred"]!!.jsonPrimitive.int)
         assertEquals(1, plain["pinned"]!!.jsonPrimitive.int)
         assertEquals(archived.archivedAt, plain["archived_at"]!!.jsonPrimitive.long)
+    }
+
+    @Test
+    fun starredAndArchivedListsComeFromTheirColumns() = runTest {
+        val notes = store()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Notes")
+        val starred = notes.createItem(group.id!!, "starred")
+        val trashed = notes.createItem(group.id!!, "trashed")
+        notes.createItem(group.id!!, "plain")
+
+        notes.setItemStarred(starred.id!!, true)
+        notes.archiveItem(trashed.id!!)
+
+        assertEquals(listOf("starred"), notes.starredItems().map { it.text })
+        assertEquals(listOf("trashed"), notes.archivedItems().map { it.text })
+        assertEquals(
+            listOf("plain", "starred"),
+            notes.items(group.id!!).map { it.text },
+            "only archiving takes a note out of the group, starring does not",
+        )
+    }
+
+    @Test
+    fun restorePutsANoteBackInItsGroup() = runTest {
+        val notes = store()
+        keysReady()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Notes")
+        val item = notes.createItem(group.id!!, "buy milk")
+        val archived = notes.archiveItem(item.id!!)!!
+
+        val restored = notes.restoreItem(item.id!!)
+
+        assertEquals(0L, restored!!.archivedAt)
+        assertTrue(restored.updatedAt > archived.updatedAt)
+        assertEquals(listOf("buy milk"), notes.items(group.id!!).map { it.text })
+        assertEquals(emptyList(), notes.archivedItems())
+        val plain = plaintext(item.id!!)
+        assertEquals(0L, plain["archived_at"]!!.jsonPrimitive.long)
+        assertEquals(restored.updatedAt, plain["updated_at"]!!.jsonPrimitive.content.toLong())
+    }
+
+    @Test
+    fun searchFindsNotesNewestFirst() = runTest {
+        val notes = store()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Notes")
+        notes.createItem(group.id!!, "buy milk")
+        notes.createItem(group.id!!, "call mom")
+        notes.createItem(group.id!!, "milk and eggs")
+
+        assertEquals(
+            listOf("milk and eggs", "buy milk"),
+            notes.search("milk").map { it.text },
+        )
+        assertEquals(emptyList(), notes.search("  "), "a blank query lists nothing")
+        assertEquals(emptyList(), notes.search("nothing"))
+    }
+
+    @Test
+    fun searchFollowsEditsAndDeletes() = runTest {
+        val notes = store()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Notes")
+        val item = notes.createItem(group.id!!, "buy milk")
+
+        notes.updateItem(item.id!!, "call mom")
+        assertEquals(listOf("call mom"), notes.search("mom").map { it.text })
+        assertEquals(emptyList(), notes.search("milk").map { it.text })
+
+        notes.deleteItem(item.id!!)
+        assertEquals(emptyList(), notes.search("mom"))
+    }
+
+    @Test
+    fun searchFallsBackToLikeWithoutFts() = runTest {
+        val notes = store(withFts = false)
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Notes")
+        notes.createItem(group.id!!, "buy milk")
+
+        assertEquals(listOf("buy milk"), notes.search("milk").map { it.text })
     }
 
     @Test
