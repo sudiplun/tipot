@@ -1,0 +1,397 @@
+-- Wire-compatible port of lib/storage/storage_sqlite.dart (schema v17).
+-- Column names and types are copied verbatim from the Dart CREATE TABLEs.
+-- FTS virtual tables (item_fts5/item_fts) are built at runtime because
+-- SQLDelight cannot model virtual tables; see FtsManager.kt.
+
+CREATE TABLE profile (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  username TEXT,
+  thumbnail TEXT,
+  url TEXT,
+  type INTEGER,
+  updated_at INTEGER,
+  at INTEGER
+);
+
+CREATE TABLE category (
+  id TEXT PRIMARY KEY,
+  profile_id TEXT,
+  title TEXT NOT NULL,
+  color TEXT,
+  position INTEGER,
+  archived_at INTEGER,
+  at INTEGER,
+  state INTEGER,
+  updated_at INTEGER,
+  thumbnail TEXT
+);
+
+CREATE TABLE itemgroup (
+  id TEXT PRIMARY KEY,
+  category_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  pinned INTEGER,
+  position INTEGER,
+  archived_at INTEGER,
+  color TEXT,
+  at INTEGER,
+  updated_at INTEGER,
+  thumbnail TEXT,
+  data TEXT,
+  state INTEGER,
+  FOREIGN KEY (category_id) REFERENCES category(id) ON DELETE CASCADE
+);
+
+CREATE TABLE item (
+  id TEXT PRIMARY KEY,
+  group_id TEXT NOT NULL,
+  text TEXT,
+  starred INTEGER,
+  pinned INTEGER,
+  archived_at INTEGER,
+  type INTEGER,
+  data TEXT,
+  at INTEGER,
+  updated_at INTEGER,
+  thumbnail TEXT,
+  state INTEGER,
+  FOREIGN KEY (group_id) REFERENCES itemgroup(id) ON DELETE CASCADE
+);
+
+CREATE TABLE itemfile (
+  id TEXT PRIMARY KEY,
+  hash TEXT NOT NULL,
+  FOREIGN KEY (id) REFERENCES item(id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_itemfile_hash ON itemfile(hash);
+
+CREATE TABLE setting (
+  id TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  at INTEGER
+);
+
+CREATE TABLE change (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  data TEXT NOT NULL,
+  type INTEGER NOT NULL,
+  thumbnail TEXT,
+  map TEXT
+);
+
+CREATE TABLE files (
+  id TEXT PRIMARY KEY,
+  change_id TEXT NOT NULL,
+  path TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  parts INTEGER NOT NULL,
+  parts_uploaded INTEGER NOT NULL,
+  key_cipher TEXT NOT NULL,
+  key_nonce TEXT NOT NULL,
+  uploaded_at INTEGER NOT NULL,
+  b2_id TEXT,
+  FOREIGN KEY (change_id) REFERENCES change(id) ON DELETE CASCADE
+);
+
+CREATE TABLE parts (
+  id TEXT PRIMARY KEY,
+  file_id TEXT NOT NULL,
+  part_number INTEGER NOT NULL,
+  FOREIGN KEY (file_id) REFERENCES files(id) ON DELETE CASCADE
+);
+
+CREATE TABLE preferences (
+  id TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  log TEXT
+);
+
+-- ---------------------------------------------------------------------------
+-- profile
+-- ---------------------------------------------------------------------------
+selectAllProfiles:
+SELECT * FROM profile;
+
+selectProfileById:
+SELECT * FROM profile WHERE id = ?;
+
+upsertProfile:
+INSERT INTO profile(id, email, username, thumbnail, url, type, updated_at, at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(id) DO UPDATE SET
+  email = excluded.email,
+  username = excluded.username,
+  thumbnail = excluded.thumbnail,
+  url = excluded.url,
+  type = excluded.type,
+  updated_at = excluded.updated_at,
+  at = excluded.at;
+
+deleteProfile:
+DELETE FROM profile WHERE id = ?;
+
+-- ---------------------------------------------------------------------------
+-- category
+-- ---------------------------------------------------------------------------
+selectAllCategories:
+SELECT * FROM category;
+
+selectCategoryById:
+SELECT * FROM category WHERE id = ?;
+
+selectCategoryByTitle:
+SELECT * FROM category WHERE title = ? LIMIT 1;
+
+selectActiveCategories:
+SELECT * FROM category WHERE archived_at = 0;
+
+insertCategory:
+INSERT INTO category(id, profile_id, title, color, position, archived_at, at, state, updated_at, thumbnail)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateCategory:
+UPDATE category SET
+  profile_id = ?,
+  title = ?,
+  color = ?,
+  position = ?,
+  archived_at = ?,
+  at = ?,
+  state = ?,
+  updated_at = ?,
+  thumbnail = ?
+WHERE id = ?;
+
+deleteCategory:
+DELETE FROM category WHERE id = ?;
+
+-- ---------------------------------------------------------------------------
+-- itemgroup
+-- ---------------------------------------------------------------------------
+selectAllGroups:
+SELECT * FROM itemgroup;
+
+selectGroupById:
+SELECT * FROM itemgroup WHERE id = ?;
+
+selectGroupsInCategory:
+SELECT * FROM itemgroup WHERE category_id = ? AND archived_at = 0;
+
+selectLatestGroup:
+SELECT * FROM itemgroup ORDER BY at DESC LIMIT 1;
+
+insertGroup:
+INSERT INTO itemgroup(id, category_id, title, pinned, position, archived_at, color, at, updated_at, thumbnail, data, state)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateGroup:
+UPDATE itemgroup SET
+  category_id = ?,
+  title = ?,
+  pinned = ?,
+  position = ?,
+  archived_at = ?,
+  color = ?,
+  at = ?,
+  updated_at = ?,
+  thumbnail = ?,
+  data = ?,
+  state = ?
+WHERE id = ?;
+
+deleteGroup:
+DELETE FROM itemgroup WHERE id = ?;
+
+countGroupsInCategory:
+SELECT COUNT(*) FROM itemgroup WHERE category_id = ? AND archived_at = 0;
+
+-- ---------------------------------------------------------------------------
+-- item
+-- ---------------------------------------------------------------------------
+selectAllItems:
+SELECT * FROM item;
+
+selectItemById:
+SELECT * FROM item WHERE id = ?;
+
+selectItemsInGroup:
+SELECT * FROM item WHERE group_id = ? AND archived_at = 0 ORDER BY at DESC;
+
+selectLatestItemInGroup:
+SELECT * FROM item
+WHERE type >= 100000 AND type < 180000 AND group_id = ? AND archived_at = 0 AND type != 170000
+ORDER BY at DESC LIMIT 1;
+
+selectStarredItems:
+SELECT * FROM item WHERE starred = 1 AND archived_at = 0 ORDER BY at DESC;
+
+selectArchivedItems:
+SELECT * FROM item WHERE archived_at > 0 ORDER BY at DESC;
+
+selectTasks:
+SELECT * FROM item WHERE type = 180000 OR type = 180010 ORDER BY at DESC;
+
+selectMediaItems:
+SELECT * FROM item WHERE type > 100000 AND type < 130000 AND archived_at = 0 ORDER BY at DESC;
+
+insertItem:
+INSERT INTO item(id, group_id, text, starred, pinned, archived_at, type, data, at, updated_at, thumbnail, state)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateItem:
+UPDATE item SET
+  group_id = ?,
+  text = ?,
+  starred = ?,
+  pinned = ?,
+  archived_at = ?,
+  type = ?,
+  data = ?,
+  at = ?,
+  updated_at = ?,
+  thumbnail = ?,
+  state = ?
+WHERE id = ?;
+
+deleteItem:
+DELETE FROM item WHERE id = ?;
+
+-- LIKE-based fallback search; FTS MATCH search lives in FtsManager.
+searchItemsLike:
+SELECT * FROM item WHERE text LIKE ? ORDER BY at DESC LIMIT ? OFFSET ?;
+
+-- ---------------------------------------------------------------------------
+-- itemfile
+-- ---------------------------------------------------------------------------
+selectItemFileById:
+SELECT * FROM itemfile WHERE id = ?;
+
+selectItemIdsByHash:
+SELECT id FROM itemfile WHERE hash = ?;
+
+insertItemFile:
+INSERT INTO itemfile(id, hash) VALUES (?, ?);
+
+deleteItemFile:
+DELETE FROM itemfile WHERE id = ?;
+
+-- ---------------------------------------------------------------------------
+-- setting (cached key/value)
+-- ---------------------------------------------------------------------------
+selectAllSettings:
+SELECT * FROM setting;
+
+selectSettingById:
+SELECT * FROM setting WHERE id = ?;
+
+insertSetting:
+INSERT INTO setting(id, value, at) VALUES (?, ?, ?);
+
+updateSettingValue:
+UPDATE setting SET value = ?, at = ? WHERE id = ?;
+
+deleteSetting:
+DELETE FROM setting WHERE id = ?;
+
+-- ---------------------------------------------------------------------------
+-- change (sync queue)
+-- ---------------------------------------------------------------------------
+selectAllChanges:
+SELECT * FROM change;
+
+selectChangeById:
+SELECT * FROM change WHERE id = ?;
+
+selectChangesByType:
+SELECT * FROM change WHERE type = ?;
+
+insertChange:
+INSERT INTO change(id, name, data, type, thumbnail, map)
+VALUES (?, ?, ?, ?, ?, ?);
+
+updateChange:
+UPDATE change SET name = ?, data = ?, type = ?, thumbnail = ?, map = ? WHERE id = ?;
+
+deleteChange:
+DELETE FROM change WHERE id = ?;
+
+-- ---------------------------------------------------------------------------
+-- files / parts (encrypted uploads)
+-- ---------------------------------------------------------------------------
+selectFileById:
+SELECT * FROM files WHERE id = ?;
+
+selectFilesForChange:
+SELECT * FROM files WHERE change_id = ?;
+
+selectPendingUploads:
+SELECT * FROM files WHERE uploaded_at = 0;
+
+insertFile:
+INSERT INTO files(id, change_id, path, size, parts, parts_uploaded, key_cipher, key_nonce, uploaded_at, b2_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateFile:
+UPDATE files SET
+  change_id = ?, path = ?, size = ?, parts = ?, parts_uploaded = ?,
+  key_cipher = ?, key_nonce = ?, uploaded_at = ?, b2_id = ?
+WHERE id = ?;
+
+deleteFile:
+DELETE FROM files WHERE id = ?;
+
+insertPart:
+INSERT INTO parts(id, file_id, part_number) VALUES (?, ?, ?);
+
+selectPartsForFile:
+SELECT * FROM parts WHERE file_id = ? ORDER BY part_number;
+
+-- ---------------------------------------------------------------------------
+-- preferences
+-- ---------------------------------------------------------------------------
+selectPreferenceById:
+SELECT * FROM preferences WHERE id = ?;
+
+insertPreference:
+INSERT INTO preferences(id, value) VALUES (?, ?)
+ON CONFLICT(id) DO UPDATE SET value = excluded.value;
+
+deletePreference:
+DELETE FROM preferences WHERE id = ?;
+
+-- ---------------------------------------------------------------------------
+-- logs
+-- ---------------------------------------------------------------------------
+insertLog:
+INSERT INTO logs(log) VALUES (?);
+
+selectRecentLogs:
+SELECT * FROM logs ORDER BY id DESC LIMIT ?;
+
+deleteOldLogs:
+DELETE FROM logs WHERE id NOT IN (SELECT id FROM logs ORDER BY id DESC LIMIT ?);
+
+-- ---------------------------------------------------------------------------
+-- sidebar (category + DND group union), ported from ModelCategoryGroup.all()
+-- ---------------------------------------------------------------------------
+selectCategoryGroups:
+SELECT id, position, 'category' AS type FROM category
+WHERE category.title != 'DND' AND category.archived_at = 0
+UNION ALL
+SELECT id, position, 'group' AS type FROM itemgroup
+WHERE itemgroup.archived_at = 0
+  AND itemgroup.category_id IN (SELECT id FROM category WHERE title = 'DND')
+ORDER BY position ASC;
+
+countCategoryGroups:
+SELECT
+  (SELECT COUNT(*) FROM category WHERE title != 'DND' AND archived_at = 0) +
+  (SELECT COUNT(*) FROM itemgroup WHERE archived_at = 0
+     AND category_id IN (SELECT id FROM category WHERE title = 'DND')) AS total;
