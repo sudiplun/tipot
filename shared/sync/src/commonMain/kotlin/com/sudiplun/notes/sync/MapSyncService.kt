@@ -24,6 +24,12 @@ data class FetchResult(
     val failed: Int,
 )
 
+/** The map half of a sync cycle, as driven by the orchestrator. */
+interface MapSyncSteps {
+    suspend fun push(): PushResult
+    suspend fun fetch(): FetchResult
+}
+
 /**
  * Map half of the sync cycle: encrypted `category` / `itemgroup` / `item`
  * payloads. Ports `pushMapChanges` and `fetchMapChanges` from utils_sync.dart;
@@ -44,12 +50,12 @@ class MapSyncService(
     private val masterKey: suspend () -> ByteArray?,
     /** Injectable clock; the cursor must be taken before the fetch request. */
     private val nowIso: () -> String,
-) {
+) : MapSyncSteps {
     /**
      * Push one batch per table in Flutter's order, all in a single
      * `push_changes` invocation, then advance each queued change one step.
      */
-    suspend fun push(): PushResult {
+    override suspend fun push(): PushResult {
         val key = masterKey() ?: return PushResult(0, false)
 
         val batches = mutableListOf<TableChanges>()
@@ -69,7 +75,13 @@ class MapSyncService(
 
         if (batches.isEmpty()) return PushResult(0, false)
 
-        remote.pushChanges(deviceId, batches)
+        try {
+            remote.pushChanges(deviceId, batches)
+        } catch (e: RemoteSyncException) {
+            // Dart clears the plan flag and keeps the changes queued for retry.
+            if (e.planExpired) preferences.put(SyncPreferenceKeys.HAS_VALID_PLAN, "no")
+            throw e
+        }
         for (change in queued) {
             val current = SyncChangeTask.fromValue(change.type) ?: continue
             val next = SyncStateMachine.nextTaskType(current)
@@ -89,13 +101,18 @@ class MapSyncService(
      * applied. The cursor is saved only when at least one table key was
      * returned, and it is the time taken *before* the request.
      */
-    suspend fun fetch(): FetchResult {
+    override suspend fun fetch(): FetchResult {
         val key = masterKey() ?: return FetchResult(0, 0)
         val lastAt = preferences.get(SyncPreferenceKeys.LAST_CHANGES_FETCHED_AT)
             ?: INITIAL_CHANGE_CURSOR
         val cursorBeforeFetch = nowIso()
 
-        val response = remote.fetchChanges(deviceId, lastAt)
+        val response = try {
+            remote.fetchChanges(deviceId, lastAt)
+        } catch (e: RemoteSyncException) {
+            if (e.planExpired) preferences.put(SyncPreferenceKeys.HAS_VALID_PLAN, "no")
+            throw e
+        }
         var applied = 0
         val failed = mutableListOf<Pair<String, EncryptedChangeRow>>()
 
@@ -152,6 +169,9 @@ class MapSyncService(
 
         val task = mediaTaskFor(table, clean, hasThumbnail)
         if (task != null) {
+            // Prefer the stored data: the store rewrites data.path to the local
+            // media location, and a later file download must write there.
+            val mediaData = store.localData(table, rowId) ?: decodeDataMap(clean["data"])
             changes.upcert(
                 Change(
                     id = encrypted.id,
@@ -159,7 +179,7 @@ class MapSyncService(
                     data = "",
                     type = task.value,
                     thumbnail = null,
-                    map = decodeDataMap(clean["data"])?.toString(),
+                    map = mediaData?.toString(),
                 ),
             )
         }

@@ -58,8 +58,22 @@ interface RemoteSyncApi {
      * @param lastAt exclusive `server_at` cursor in ISO-8601 UTC.
      * @return table name -> encrypted rows, using the `category`/`itemgroup`/
      *   `item` keys returned by the function.
+     * Implementations should throw [RemoteSyncException] for a non-2xx reply.
      */
     suspend fun fetchChanges(deviceId: String, lastAt: String): Map<String, List<JsonObject>>
+}
+
+/**
+ * Failure returned by the `push_changes` / `fetch_changes` edge functions.
+ * The Flutter app treats "Plan expired" specially (clears `has_valid_plan`).
+ */
+class RemoteSyncException(
+    val status: Int,
+    val remoteError: String,
+) : Exception("Sync request failed ($status): $remoteError") {
+    val planExpired: Boolean get() = remoteError == "Plan expired"
+    val storageLimitExceeded: Boolean get() = remoteError == "Storage limit exceeded"
+    val deviceNotRegistered: Boolean get() = remoteError == "device not registered"
 }
 
 /** Tables synced as encrypted maps, in the Flutter app's push order. */

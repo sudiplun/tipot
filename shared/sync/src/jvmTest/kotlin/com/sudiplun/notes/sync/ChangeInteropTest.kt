@@ -43,7 +43,8 @@ class ChangeInteropTest {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         try {
             NoteSafeDatabase.Schema.create(driver)
-            val queue = ChangeQueue(NoteSafeDatabase(driver))
+            val database = NoteSafeDatabase(driver)
+            val queue = ChangeQueue(database)
             val remote = object : RemoteSyncApi {
                 override suspend fun pushChanges(deviceId: String, batches: List<TableChanges>) = Unit
                 override suspend fun fetchChanges(
@@ -62,22 +63,7 @@ class ChangeInteropTest {
                     values.remove(key)
                 }
             }
-            val upserts = mutableListOf<JsonObject>()
-            val store = object : LocalRowStore {
-                override suspend fun upsertFromServer(
-                    table: String,
-                    rowId: String,
-                    row: JsonObject,
-                    hasThumbnail: Boolean,
-                ) {
-                    assertEquals("category", table)
-                    assertEquals("row-1", rowId)
-                    upserts += row
-                }
-
-                override suspend fun deleteFromServer(table: String, rowId: String) =
-                    error("unexpected delete")
-            }
+            val store = SqlDelightLocalRowStore(database)
 
             val service = MapSyncService(
                 crypto = CryptoService(),
@@ -93,7 +79,8 @@ class ChangeInteropTest {
 
             val result = service.fetch()
             assertEquals(1, result.applied)
-            assertEquals("Work", upserts.single()["title"]!!.jsonPrimitive.content)
+            val row = database.notesQueries.selectCategoryById("row-1").executeAsOne()
+            assertEquals("Work", row.title)
             // No thumbnail in the Dart fixture, so no media download is queued.
             assertTrue(queue.all().isEmpty())
         } finally {

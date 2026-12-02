@@ -172,6 +172,14 @@ WHERE id = ?;
 deleteCategory:
 DELETE FROM category WHERE id = ?;
 
+-- Internal sync write: thumbnail only, must not advance updated_at.
+updateCategoryThumbnail:
+UPDATE category SET thumbnail = ? WHERE id = ?;
+
+-- Internal sync write: state only, must not advance updated_at.
+updateCategoryState:
+UPDATE category SET state = ? WHERE id = ?;
+
 -- ---------------------------------------------------------------------------
 -- itemgroup
 -- ---------------------------------------------------------------------------
@@ -209,8 +217,18 @@ WHERE id = ?;
 deleteGroup:
 DELETE FROM itemgroup WHERE id = ?;
 
+updateGroupThumbnail:
+UPDATE itemgroup SET thumbnail = ? WHERE id = ?;
+
+updateGroupState:
+UPDATE itemgroup SET state = ? WHERE id = ?;
+
 countGroupsInCategory:
 SELECT COUNT(*) FROM itemgroup WHERE category_id = ? AND archived_at = 0;
+
+-- Cascade delete helper: unlike selectGroupsInCategory, includes archived rows.
+selectGroupsInCategoryAll:
+SELECT id FROM itemgroup WHERE category_id = ?;
 
 -- ---------------------------------------------------------------------------
 -- item
@@ -262,6 +280,16 @@ WHERE id = ?;
 
 deleteItem:
 DELETE FROM item WHERE id = ?;
+
+updateItemThumbnail:
+UPDATE item SET thumbnail = ? WHERE id = ?;
+
+updateItemState:
+UPDATE item SET state = ? WHERE id = ?;
+
+-- Cascade delete helper: unlike selectItemsInGroup, includes archived rows.
+selectItemsInGroupAll:
+SELECT id FROM item WHERE group_id = ?;
 
 -- LIKE-based fallback search; FTS MATCH search lives in FtsManager.
 searchItemsLike:
@@ -348,6 +376,9 @@ SELECT * FROM files WHERE change_id = ?;
 
 selectPendingUploads:
 SELECT * FROM files WHERE uploaded_at = 0;
+
+selectCompletedUploads:
+SELECT * FROM files WHERE uploaded_at > 0;
 
 insertFile:
 INSERT INTO files(id, change_id, path, size, parts, parts_uploaded, key_cipher, key_nonce, uploaded_at, b2_id)

@@ -7,6 +7,7 @@ object SyncPreferenceKeys {
     const val LAST_CHANGES_FETCHED_AT = "last_changes_fetched_at"
     const val HAS_VALID_PLAN = "has_valid_plan"
     const val SYNC_RUNNING_AT = "sync_running_at"
+    const val DEVICE_ID = "device_id"
 }
 
 /** Minimal preference access; implemented over SQLDelight by the app layer. */
@@ -14,6 +15,25 @@ interface SyncPreferences {
     suspend fun get(key: String): String?
     suspend fun put(key: String, value: String)
     suspend fun delete(key: String)
+}
+
+/**
+ * Platform resolver for media file locations, port of Dart `getFilePath`:
+ * `documentsDir/<mediaDir>/<mimeDirectory>/<fileName>`.
+ *
+ * The media directory (a secure-storage value in Flutter) is supplied by the
+ * platform implementation; shared code only asks for the final path and whether
+ * the file is present.
+ */
+interface LocalMediaPaths {
+    /** @param mimeDirectory the first segment of the item's MIME type (`image`). */
+    suspend fun filePath(mimeDirectory: String, fileName: String): String
+    suspend fun exists(path: String): Boolean
+
+    companion object {
+        /** Flutter's default secure-storage `media_dir` value. */
+        const val DEFAULT_MEDIA_DIR = "ntsmedia"
+    }
 }
 
 /**
@@ -32,4 +52,11 @@ interface LocalRowStore {
 
     /** Port of `deletedFromServer`: unconditional cascade delete by row id. */
     suspend fun deleteFromServer(table: String, rowId: String)
+
+    /**
+     * The row's `data` map as stored locally, after any path rewrite. Used to
+     * seed the media change so a download targets the local file location.
+     * Returns null when the store does not expose it.
+     */
+    suspend fun localData(table: String, rowId: String): JsonObject? = null
 }

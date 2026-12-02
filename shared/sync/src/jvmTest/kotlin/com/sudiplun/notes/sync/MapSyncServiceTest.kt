@@ -146,6 +146,17 @@ class MapSyncServiceTest {
     }
 
     @Test
+    fun planExpiredPushClearsFlagAndKeepsQueue() = runTest {
+        enqueue(categoryRow(), "category")
+        remote.pushError = RemoteSyncException(400, "Plan expired")
+
+        assertTrue(runCatching { service().push() }.isFailure)
+
+        assertEquals(1L, queue.count())
+        assertEquals("no", prefs.values[SyncPreferenceKeys.HAS_VALID_PLAN])
+    }
+
+    @Test
     fun pushWithNoKeyOrQueueIsNoop() = runTest {
         val noKey = MapSyncService(
             crypto, queue, remote, prefs, store, userId, deviceId,
@@ -286,8 +297,10 @@ class MapSyncServiceTest {
         var pushed: List<TableChanges> = emptyList()
         var response: Map<String, List<JsonObject>> = emptyMap()
         var lastAt: String? = null
+        var pushError: RemoteSyncException? = null
 
         override suspend fun pushChanges(deviceId: String, batches: List<TableChanges>) {
+            pushError?.let { throw it }
             pushed = batches
         }
 
