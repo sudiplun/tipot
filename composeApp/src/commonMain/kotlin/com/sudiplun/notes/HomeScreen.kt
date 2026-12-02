@@ -80,7 +80,12 @@ import org.jetbrains.compose.resources.stringResource
 private sealed interface HomeLevel {
     data object Categories : HomeLevel
     data class Groups(val category: Category) : HomeLevel
-    data class Items(val category: Category, val group: Group) : HomeLevel
+    data class Items(
+        val category: Category,
+        val group: Group,
+        /** A DND group on the home list goes back to the home list. */
+        val fromHome: Boolean = false,
+    ) : HomeLevel
 }
 
 private sealed interface HomeDialog {
@@ -102,7 +107,7 @@ private const val DND_TITLE = "DND"
 private fun HomeLevel.parent(): HomeLevel = when (this) {
     HomeLevel.Categories -> this
     is HomeLevel.Groups -> HomeLevel.Categories
-    is HomeLevel.Items -> HomeLevel.Groups(category)
+    is HomeLevel.Items -> if (fromHome) HomeLevel.Categories else HomeLevel.Groups(category)
 }
 
 private fun HomeLevel.title(): String? = when (this) {
@@ -138,8 +143,8 @@ fun HomeScreen(
     // fetch or Realtime appears without a manual reload.
     val categoryId = (level as? HomeLevel.Groups)?.category?.id
     val groupId = (level as? HomeLevel.Items)?.group?.id
-    val categoriesFlow = remember(notes) {
-        notes?.categoriesFlow() ?: flowOf(emptyList())
+    val homeFlow = remember(notes) {
+        notes?.homeEntriesFlow() ?: flowOf(emptyList())
     }
     val groupsFlow = remember(notes, categoryId) {
         categoryId?.let { notes?.groupsFlow(it) } ?: flowOf(emptyList())
@@ -159,7 +164,7 @@ fun HomeScreen(
     val dndGroupsFlow = remember(notes) {
         notes?.dndGroupsFlow() ?: flowOf(emptyList())
     }
-    val categories by categoriesFlow.collectAsState(emptyList())
+    val homeEntries by homeFlow.collectAsState(emptyList())
     val groups by groupsFlow.collectAsState(emptyList())
     val items by itemsFlow.collectAsState(emptyList())
     val starred by starredFlow.collectAsState(emptyList())
@@ -333,9 +338,15 @@ fun HomeScreen(
                     onDelete = { item -> act { it.deleteItem(item.id!!) } },
                 )
                 null -> when (val current = level) {
-                    HomeLevel.Categories -> CategoryList(categories) { category ->
-                        level = HomeLevel.Groups(category)
-                    }
+                    HomeLevel.Categories -> HomeList(
+                        entries = homeEntries,
+                        onCategory = { category -> level = HomeLevel.Groups(category) },
+                        onGroup = { group ->
+                            act {
+                                level = HomeLevel.Items(it.dndCategory(), group, fromHome = true)
+                            }
+                        },
+                    )
                     is HomeLevel.Groups -> GroupList(groups) { group ->
                         level = HomeLevel.Items(current.category, group)
                     }
@@ -399,9 +410,18 @@ fun HomeScreen(
     }
 }
 
+/**
+ * Flutter's `ModelCategoryGroup.all` list: categories and DND home-level
+ * groups in one position-ordered list, so an unfiled group sits wherever its
+ * `position` says instead of hiding behind a menu entry.
+ */
 @Composable
-private fun CategoryList(categories: List<Category>, onClick: (Category) -> Unit) {
-    if (categories.isEmpty()) {
+private fun HomeList(
+    entries: List<NotesStore.HomeEntry>,
+    onCategory: (Category) -> Unit,
+    onGroup: (Group) -> Unit,
+) {
+    if (entries.isEmpty()) {
         EmptyHome()
         return
     }
@@ -410,17 +430,22 @@ private fun CategoryList(categories: List<Category>, onClick: (Category) -> Unit
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(categories, key = { it.id ?: it.title }) { category ->
+        items(entries, key = { it.id.ifEmpty { it.title } }) { entry ->
             Card(
-                modifier = Modifier.clickable { onClick(category) },
+                modifier = Modifier.clickable {
+                    when (entry) {
+                        is NotesStore.HomeEntry.CategoryEntry -> onCategory(entry.category)
+                        is NotesStore.HomeEntry.GroupEntry -> onGroup(entry.group)
+                    }
+                },
             ) {
                 Row(
                     modifier = Modifier.padding(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Dot(colorOf(category.color))
-                    Text(category.title, style = MaterialTheme.typography.titleMedium)
+                    Dot(colorOf(entry.color))
+                    Text(entry.title, style = MaterialTheme.typography.titleMedium)
                 }
             }
         }

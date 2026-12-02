@@ -17,6 +17,7 @@ import com.sudiplun.notes.core.model.Item as ItemModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -74,6 +75,47 @@ class NotesStore(
     /** The trash: `archived_at > 0`, newest first. */
     fun archivedItems(): List<ItemModel> =
         queries.selectArchivedItems().executeAsList().map { it.toModel() }
+
+    /**
+     * One row of Flutter's home list (`ModelCategoryGroup.all`): a visible
+     * category, or a group filed under the hidden [DND] category, ordered
+     * together by `position`.
+     */
+    sealed interface HomeEntry {
+        val id: String
+        val title: String
+        val color: String
+        val position: Int
+
+        data class CategoryEntry(val category: CategoryModel) : HomeEntry {
+            override val id: String get() = category.id ?: ""
+            override val title: String get() = category.title
+            override val color: String get() = category.color
+            override val position: Int get() = category.position
+        }
+
+        data class GroupEntry(val group: GroupModel) : HomeEntry {
+            override val id: String get() = group.id ?: ""
+            override val title: String get() = group.title
+            override val color: String get() = group.color
+            override val position: Int get() = group.position
+        }
+    }
+
+    /** The home list: categories and DND groups interleaved by position. */
+    suspend fun homeEntries(): List<HomeEntry> =
+        (categories().map { HomeEntry.CategoryEntry(it) } +
+            dndGroups().map { HomeEntry.GroupEntry(it) })
+            .sortedBy { it.position }
+
+    fun homeEntriesFlow(): Flow<List<HomeEntry>> = combine(
+        categoriesFlow(),
+        dndGroupsFlow(),
+    ) { categories, groups ->
+        (categories.map { HomeEntry.CategoryEntry(it) } +
+            groups.map { HomeEntry.GroupEntry(it) })
+            .sortedBy { it.position }
+    }
 
     /**
      * Active notes from every group, last touched first. Flutter has no recent

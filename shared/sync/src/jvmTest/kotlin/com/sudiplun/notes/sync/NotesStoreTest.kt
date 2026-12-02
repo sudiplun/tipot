@@ -468,6 +468,52 @@ class NotesStoreTest {
     }
 
     @Test
+    fun homeEntriesInterleaveDndGroupsByPosition() = runTest {
+        val notes = store()
+        val work = notes.createCategory("Work")
+        notes.createGroup(work.id!!, "Notes")
+        val dnd = notes.dndCategory()
+        database.notesQueries.insertGroup(
+            id = "home-group",
+            category_id = dnd.id!!,
+            title = "Quick notes",
+            pinned = 0,
+            position = -5,
+            archived_at = 0,
+            color = "#ffffff",
+            at = 1,
+            updated_at = 1,
+            thumbnail = null,
+            data_ = null,
+            state = 0,
+        )
+
+        val entries = notes.homeEntries()
+
+        assertEquals(listOf("Quick notes", "Work"), entries.map { it.title })
+        assertTrue(entries.first() is NotesStore.HomeEntry.GroupEntry)
+        assertTrue(entries.last() is NotesStore.HomeEntry.CategoryEntry)
+    }
+
+    @Test
+    fun homeEntriesFlowSeesANewHomeLevelGroup() = runTest {
+        val notes = store(StandardTestDispatcher(testScheduler))
+        val emissions = mutableListOf<List<String>>()
+        val job = launch {
+            notes.homeEntriesFlow().collect { rows -> emissions += rows.map { it.title } }
+        }
+        advanceUntilIdle()
+        assertEquals(emptyList<String>(), emissions.first())
+
+        val dnd = notes.dndCategory()
+        notes.createGroup(dnd.id!!, "Quick notes")
+        advanceUntilIdle()
+
+        assertEquals(listOf("Quick notes"), emissions.last())
+        job.cancel()
+    }
+
+    @Test
     fun categoriesFlowEmitsWhenARowIsWritten() = runTest {
         val notes = store(StandardTestDispatcher(testScheduler))
         val emissions = mutableListOf<List<String>>()

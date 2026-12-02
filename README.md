@@ -170,6 +170,10 @@ reset / key-change screens, and the Flutter `pushLocalChanges` migration step
   updated_at = now`) and, when `has_encryption_keys` is set and a session
   exists, queue the encrypted change and schedule a debounced sync; without a
   session or key the row stays local for a later cycle;
+- the home list mirrors Flutter's `ModelCategoryGroup.all()`:
+  `homeEntriesFlow()` returns categories and the home-level groups of the
+  hidden `DND` category in one `position`-ordered list; tapping a category
+  opens its groups, tapping a home-level group opens its notes;
 - the home screen navigates categories → groups → notes with the add dialogs
   (`addCategoryTitle`, `addGroupTitle`, `addNoteTooltip`), the
   `emptyHomePageMessage` empty state and Sign Out in the top bar; tapping a
@@ -184,7 +188,8 @@ reset / key-change screens, and the Flutter `pushLocalChanges` migration step
   active notes by `updated_at`, `starredItemsFlow` / `archivedItemsFlow` feed
   the other two views (trash rows can be restored via `restoreItem` or
   deleted permanently), and `dndGroupsFlow` lists the home-level groups in
-  the hidden `DND` category, which `dndCategory()` recreates when missing. The lists collect the store's Flows; the SQLite dispatcher is
+  the hidden `DND` category, which `dndCategory()` recreates when missing.
+  Those groups also appear on the home list itself. The lists collect the store's Flows; the SQLite dispatcher is
   injected (`SyncContainer.queryDispatcher`, `Dispatchers.IO` on both
   platforms).
 - the driver opens the file with `foreign_keys = ON` (Flutter's
@@ -194,9 +199,8 @@ reset / key-change screens, and the Flutter `pushLocalChanges` migration step
 
 Not ported yet: `data` / `group_id` edits, rich notes (media, location,
 contact, date), search paging and the group/category labels on results,
-interleaving DND groups into the category list by position, the trash's
-Groups and Categories tabs with multi-select, drag-and-drop ordering and the
-settings pages. The Recent list and the `recentNotesMenuItemLabel` string are
+creating groups from the DND page, the trash's Groups and Categories tabs
+with multi-select, drag-and-drop ordering and the settings pages. The Recent list and the `recentNotesMenuItemLabel` string are
 KMP additions, not Flutter behaviour. A fresh install starts empty; the Flutter app
 seeds `Notes` and `Tasks` on first run.
 
