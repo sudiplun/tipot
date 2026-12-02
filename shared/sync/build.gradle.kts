@@ -27,6 +27,13 @@ kotlin {
             implementation(libs.supabase.realtime)
             implementation(libs.supabase.functions)
         }
+        androidMain.dependencies {
+            // supabase-kt resolves its HTTP engine from the classpath.
+            implementation(libs.ktor.client.okhttp)
+        }
+        jvmMain.dependencies {
+            implementation(libs.ktor.client.cio)
+        }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
