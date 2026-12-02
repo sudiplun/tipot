@@ -322,6 +322,21 @@ UPDATE change SET name = ?, data = ?, type = ?, thumbnail = ?, map = ? WHERE id 
 deleteChange:
 DELETE FROM change WHERE id = ?;
 
+countChanges:
+SELECT COUNT(*) FROM change;
+
+selectChangesByTypes:
+SELECT * FROM change WHERE type IN ?;
+
+selectChangesForTable:
+SELECT * FROM change WHERE name = ? LIMIT ?;
+
+selectChangesForTableAndTypes:
+SELECT * FROM change WHERE name = ? AND type IN ? LIMIT ?;
+
+updateChangeType:
+UPDATE change SET type = ? WHERE id = ?;
+
 -- ---------------------------------------------------------------------------
 -- files / parts (encrypted uploads)
 -- ---------------------------------------------------------------------------
