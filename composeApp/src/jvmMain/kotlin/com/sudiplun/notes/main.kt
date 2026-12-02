@@ -10,7 +10,7 @@ import kotlinx.coroutines.cancel
 
 fun main() = application {
     val scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Main) }
-    val services = remember { createDesktopAppServices(scope) }
+    val services = remember { createDesktopAppServices(scope, desktopSyncConfig()) }
     Window(
         onCloseRequest = {
             scope.cancel()

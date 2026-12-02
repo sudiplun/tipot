@@ -7,6 +7,8 @@ import com.sudiplun.notes.core.LocationAccess
 import com.sudiplun.notes.core.SecureStorage
 import com.sudiplun.notes.core.SecureStorageDefaults
 import com.sudiplun.notes.core.SystemIntegrations
+import com.sudiplun.notes.account.AccountController
+import com.sudiplun.notes.sync.SyncContainer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -14,16 +16,21 @@ import kotlinx.coroutines.launch
  * Composition root for the platform services built in Phase 3.
  *
  * Each platform entry point constructs the concrete backends and passes the
- * result to [App]; screens read it from [LocalAppServices]. The sync container
- * (master key, database, Supabase client) is not built yet, so
- * [backgroundSyncTask] defaults to a no-op and will be replaced by
- * `syncEngine.triggerSync()`.
+ * result to [App]; screens read it from [LocalAppServices].
+ *
+ * [sync] is the sync container (database, Supabase client, engine) and
+ * [account] the sign-in / device-registration / key-setup flow that fills its
+ * session. Both are null until the build supplies the Supabase url and key;
+ * the app then runs offline-only and [runBackgroundSync] uses
+ * [backgroundSyncTask].
  */
 class AppServices(
     val secureStorage: SecureStorage,
     val biometrics: BiometricAuthGuard,
     val backgroundSync: BackgroundSync,
     val integrations: SystemIntegrations,
+    val sync: SyncContainer? = null,
+    val account: AccountController? = null,
     private val scope: CoroutineScope,
     private val backgroundSyncTask: suspend () -> Unit = {},
 ) {
@@ -37,12 +44,21 @@ class AppServices(
         if (started) return
         started = true
         scope.launch {
+            // A failed start is retried by the next call, mirroring the
+            // background-sync re-arm below instead of crashing the shell.
+            runCatching { sync?.start() }.onFailure { started = false }
             runCatching { backgroundSync.enable() }.onFailure { started = false }
         }
     }
 
-    /** Entry point used by the platform background trigger. */
-    suspend fun runBackgroundSync() = backgroundSyncTask()
+    /**
+     * Entry point used by the platform background trigger: one sync cycle
+     * through the container, or the injected task when sync is not configured.
+     */
+    suspend fun runBackgroundSync() {
+        val container = sync
+        if (container != null) container.syncOnce() else backgroundSyncTask()
+    }
 
     /**
      * The user's media directory, defaulting to `ntsmedia` like the Flutter
