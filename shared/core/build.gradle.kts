@@ -18,6 +18,9 @@ kotlin {
             implementation(libs.kotlinx.datetime)
             implementation(libs.kotlinx.coroutines.core)
         }
+        androidMain.dependencies {
+            implementation(libs.androidx.work.runtime)
+        }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
         }
