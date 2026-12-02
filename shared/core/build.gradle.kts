@@ -19,6 +19,8 @@ kotlin {
             implementation(libs.kotlinx.coroutines.core)
         }
         androidMain.dependencies {
+            implementation(libs.androidx.activity.core)
+            implementation(libs.androidx.core)
             implementation(libs.androidx.work.runtime)
         }
         commonTest.dependencies {
