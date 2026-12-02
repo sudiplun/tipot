@@ -19,7 +19,7 @@ sync, and Compose UI code.
 | 2–3 | Auth + onboarding | ✅ Sign-in/sign-up, device registration, password or 24-word master-key setup, Compose flow |
 | 3 | Platform services (keystore, biometrics, background sync, system integrations) | ✅ Backends + `AppServices` composition root wired into the shell |
 | 4 | Rich media & maps | ⬜ Not started |
-| 5 | Full Compose UI port | 🚧 Shell + localization resources |
+| 5 | Full Compose UI port | 🚧 Home data layer + categories/groups/notes screens, localization resources |
 | 6 | CI/CD & release packaging | ⬜ Not started |
 
 ## Modules
@@ -31,7 +31,7 @@ sync, and Compose UI code.
 | `shared:crypto` | Argon2id13, XSalsa20-Poly1305 secretbox, XChaCha20-Poly1305 secretstream, BIP39 |
 | `shared:database` | SQLDelight schema (v17), platform drivers, runtime FTS5/FTS4 manager |
 | `shared:auth` | Email/password auth, session in secure storage, device registration, master-key setup, sign-out |
-| `shared:sync` | `SyncEngine`, Supabase transports, thumbnail/file services, Realtime |
+| `shared:sync` | `SyncEngine`, Supabase transports, thumbnail/file services, Realtime, local note store |
 | `shared:presentation` | MVI view models consumed by the Compose layer |
 
 ## Prerequisites
@@ -154,6 +154,30 @@ and the master key.
 Remaining: `checkDeviceStatus` (removed device → sign out), the OTP / password
 reset / key-change screens, and the Flutter `pushLocalChanges` migration step
 (only needed for a pre-sync local database).
+
+## Home (Phase 5, started)
+
+`NotesStore` (`shared:sync`) is the local half of the Flutter models and
+`HomeScreen` (`composeApp`) renders it:
+
+- `categories()` lists the visible categories (`title != DND`, not archived) in
+  position order, `groups(categoryId)` and `items(groupId)` do the rest of the
+  drill-down (notes newest first);
+- `createCategory` / `createGroup` / `createItem` insert the row with the Dart
+  defaults (UUID v4, `position = count * 1000`, next palette color, `at =
+  updated_at = now`) and, when `has_encryption_keys` is set and a session
+  exists, queue the encrypted change and schedule a debounced sync; without a
+  session or key the row stays local for a later cycle;
+- the home screen navigates categories → groups → notes with the add dialogs
+  (`addCategoryTitle`, `addGroupTitle`, `addNoteTooltip`), the
+  `emptyHomePageMessage` empty state and Sign Out in the top bar; tapping a
+  note opens an editor that saves the text or deletes the note
+  (`updateItem` / `deleteItem`, both queued as changes).
+
+Not ported yet: checklist tasks and the other editable columns, rich notes
+(media, location, contact, date), search, archive, starred/recent/DND views,
+drag-and-drop ordering and the settings pages. A fresh install starts empty;
+the Flutter app seeds `Notes` and `Tasks` on first run.
 
 ## Localization
 
