@@ -13,6 +13,7 @@ sync, and Compose UI code.
 | Phase | Scope | State |
 | --- | --- | --- |
 | 0 | Crypto cross-verification spike (Dart ⇄ Kotlin) | ✅ Verified both directions |
+| 0 | Linux desktop packaging spike | ✅ `createDistributable` produces a self-contained app image |
 | 1 | Gradle scaffold, models, SQLDelight, crypto, ARB resources | ✅ Builds & tests pass |
 | 2 | Supabase + `SyncEngine` | 🚧 `SyncEngine` contract + no-op placeholder |
 | 3 | Platform services (keystore, biometrics, background sync) | ⬜ Not started |
@@ -34,6 +35,9 @@ sync, and Compose UI code.
 ## Prerequisites
 
 - JDK 21 (the build is verified with `/usr/lib/jvm/java-21`)
+- A **full JDK with `jmods/`** for desktop packaging (`jpackage`/`jlink`).
+  Distro JRE images and some JDK packages omit `jmods`; use Temurin/Adoptium
+  or install the matching `java-21-openjdk-jmods` package.
 - Android SDK with `compileSdk = 36`, `minSdk = 24`
 - Dart 3.x only for the crypto interop scripts and ARB conversion
 
@@ -45,6 +49,22 @@ JAVA_HOME=/usr/lib/jvm/java-21 ./gradlew testAll          # JVM unit tests
 JAVA_HOME=/usr/lib/jvm/java-21 ./gradlew :composeApp:assembleDebug
 JAVA_HOME=/usr/lib/jvm/java-21 ./gradlew :composeApp:run  # desktop app
 ```
+
+## Linux desktop packaging (Phase 0 spike)
+
+```bash
+# Self-contained app image (works without fakeroot/dpkg):
+JAVA_HOME=/path/to/full-jdk ./gradlew :composeApp:createDistributable
+# Output: composeApp/build/compose/binaries/main/app/notesafe/
+
+# Debian package (requires dpkg-deb + fakeroot on the build host):
+JAVA_HOME=/path/to/full-jdk ./gradlew :composeApp:packageDeb
+```
+
+The generated runtime currently bundles `java.base java.datatransfer java.xml
+java.prefs java.desktop java.logging jdk.crypto.ec`. Phase 6 will add any extra
+modules (e.g. `java.sql`, `java.naming`) required by Supabase/Ktor and wire up
+AppImage/deb release jobs.
 
 ## Crypto interop (Phase 0)
 
