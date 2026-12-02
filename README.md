@@ -16,7 +16,7 @@ sync, and Compose UI code.
 | 0 | Linux desktop packaging spike | ✅ `createDistributable` produces a self-contained app image |
 | 1 | Gradle scaffold, models, SQLDelight, crypto, ARB resources | ✅ Builds & tests pass |
 | 2 | Supabase + `SyncEngine` | ✅ Maps, thumbnails, files, Realtime, offline integration test |
-| 3 | Platform services (keystore, biometrics, background sync, system integrations) | ✅ Contracts + Android/JVM backends; app wiring remains |
+| 3 | Platform services (keystore, biometrics, background sync, system integrations) | ✅ Backends + `AppServices` composition root wired into the shell |
 | 4 | Rich media & maps | ⬜ Not started |
 | 5 | Full Compose UI port | 🚧 Shell + localization resources |
 | 6 | CI/CD & release packaging | ⬜ Not started |
@@ -25,7 +25,7 @@ sync, and Compose UI code.
 
 | Module | Responsibility |
 | --- | --- |
-| `composeApp` | Compose Multiplatform app (Android + JVM desktop), ARB-derived resources |
+| `composeApp` | Compose Multiplatform app (Android + JVM desktop), `AppServices` composition root, ARB-derived resources |
 | `shared:core` | Wire enums, map codec, models, secure storage, biometric auth, background sync, system integrations |
 | `shared:crypto` | Argon2id13, XSalsa20-Poly1305 secretbox, XChaCha20-Poly1305 secretstream, BIP39 |
 | `shared:database` | SQLDelight schema (v17), platform drivers, runtime FTS5/FTS4 manager |
