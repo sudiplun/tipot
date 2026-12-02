@@ -17,6 +17,8 @@ import com.sudiplun.notes.core.model.Item as ItemModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
@@ -73,6 +75,29 @@ class NotesStore(
     fun archivedItems(): List<ItemModel> =
         queries.selectArchivedItems().executeAsList().map { it.toModel() }
 
+    /**
+     * Active notes from every group, last touched first. Flutter has no recent
+     * page; this is the KMP home's addition, ordered by `updated_at` so an
+     * edited note rises and an internal (unpushed) update does not.
+     */
+    fun recentItems(): List<ItemModel> =
+        queries.selectRecentItems().executeAsList().map { it.toModel() }
+
+    /**
+     * `ModelGroup.allInDND` / the home's home-level groups: the groups filed
+     * under the hidden [DND] category. `ModelCategory.getDND` recreates the
+     * category row when it is gone (sign-out wipes it), so this does too.
+     */
+    suspend fun dndGroups(): List<GroupModel> =
+        groupModels(
+            queries.selectGroupsInCategory(dndCategoryId()).executeAsList(),
+        )
+
+    /** The hidden category the home-level groups live in. */
+    suspend fun dndCategory(): CategoryModel = withContext(queryDispatcher) {
+        queries.selectCategoryById(dndCategoryId()).executeAsOne().toModel()
+    }
+
     // ------------------------------------------------------------------
     // Flow variants: the screens observe these, so a row written by a synced
     // fetch (SqlDelightLocalRowStore) shows up without a manual reload.
@@ -97,6 +122,45 @@ class NotesStore(
     fun archivedItemsFlow(): Flow<List<ItemModel>> =
         queries.selectArchivedItems().asFlow().mapToList(queryDispatcher)
             .map { rows -> rows.map { it.toModel() } }
+
+    fun recentItemsFlow(): Flow<List<ItemModel>> =
+        queries.selectRecentItems().asFlow().mapToList(queryDispatcher)
+            .map { rows -> rows.map { it.toModel() } }
+
+    /** Re-reads the DND category id on each collection; see [dndGroups]. */
+    fun dndGroupsFlow(): Flow<List<GroupModel>> = flow {
+        val categoryId = dndCategoryId()
+        emitAll(
+            queries.selectGroupsInCategory(categoryId).asFlow()
+                .mapToList(queryDispatcher)
+                .map(::groupModels),
+        )
+    }
+
+    /**
+     * `ModelCategory.getDND` / `createDNDIfMissing`: the hidden category is
+     * inserted without a queued change, exactly like Dart, at position 0 with
+     * the first palette color.
+     */
+    private suspend fun dndCategoryId(): String = withContext(queryDispatcher) {
+        queries.selectCategoryByTitle(DND).executeAsOneOrNull()?.id ?: run {
+            val at = now()
+            val id = randomId()
+            queries.insertCategory(
+                id = id,
+                profile_id = null,
+                title = DND,
+                color = colorFor(0),
+                position = 0,
+                archived_at = 0,
+                at = at,
+                state = 0,
+                updated_at = at,
+                thumbnail = null,
+            )
+            id
+        }
+    }
 
     private fun categoryModels(rows: List<CategoryRow>): List<CategoryModel> =
         rows.filter { it.title != DND }

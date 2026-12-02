@@ -178,12 +178,13 @@ reset / key-change screens, and the Flutter `pushLocalChanges` migration step
   (`updateItem` / `deleteItem` / `setItemType` / `setItemCompleted` /
   `setItemStarred` / `setItemPinned` / `archiveItem`, all queued as changes).
   Task rows carry a checkbox that ticks them off, and completed text is
-  struck through. A `⋮` menu opens Search, Starred notes and Trash:
-  `search(query)` uses the FTS5/FTS4 tables through `FtsManager` (with the
-  `LIKE` fallback) on the injected dispatcher, while
-  `starredItemsFlow` / `archivedItemsFlow` feed the other two views and trash
-  rows can be restored (`restoreItem`, `archived_at = 0`) or deleted
-  permanently. The lists collect the store's Flows; the SQLite dispatcher is
+  struck through. A `⋮` menu opens Recent, Search, Starred notes, Trash and
+  DND: `search(query)` uses the FTS5/FTS4 tables through `FtsManager` (with
+  the `LIKE` fallback) on the injected dispatcher, `recentItemsFlow` orders
+  active notes by `updated_at`, `starredItemsFlow` / `archivedItemsFlow` feed
+  the other two views (trash rows can be restored via `restoreItem` or
+  deleted permanently), and `dndGroupsFlow` lists the home-level groups in
+  the hidden `DND` category, which `dndCategory()` recreates when missing. The lists collect the store's Flows; the SQLite dispatcher is
   injected (`SyncContainer.queryDispatcher`, `Dispatchers.IO` on both
   platforms).
 - the driver opens the file with `foreign_keys = ON` (Flutter's
@@ -192,9 +193,11 @@ reset / key-change screens, and the Flutter `pushLocalChanges` migration step
   readers wait for each other instead of failing with `SQLITE_BUSY`.
 
 Not ported yet: `data` / `group_id` edits, rich notes (media, location,
-contact, date), search paging and the group/category labels on results, the
-recent/DND views, the trash's Groups and Categories tabs with multi-select,
-drag-and-drop ordering and the settings pages. A fresh install starts empty; the Flutter app
+contact, date), search paging and the group/category labels on results,
+interleaving DND groups into the category list by position, the trash's
+Groups and Categories tabs with multi-select, drag-and-drop ordering and the
+settings pages. The Recent list and the `recentNotesMenuItemLabel` string are
+KMP additions, not Flutter behaviour. A fresh install starts empty; the Flutter app
 seeds `Notes` and `Tasks` on first run.
 
 ## Localization

@@ -303,6 +303,10 @@ SELECT id FROM item WHERE group_id = ?;
 searchItemsLike:
 SELECT * FROM item WHERE text LIKE ? ORDER BY at DESC LIMIT ? OFFSET ?;
 
+-- The recent list: active notes across every group, last touched first.
+selectRecentItems:
+SELECT * FROM item WHERE archived_at = 0 ORDER BY updated_at DESC LIMIT 100;
+
 -- ---------------------------------------------------------------------------
 -- itemfile
 -- ---------------------------------------------------------------------------

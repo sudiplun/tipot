@@ -63,6 +63,7 @@ import com.sudiplun.notes.resources.moveToTrashTooltip
 import com.sudiplun.notes.resources.noteTypeEmpty
 import com.sudiplun.notes.resources.okButtonLabel
 import com.sudiplun.notes.resources.pinUnpinNotesTooltip
+import com.sudiplun.notes.resources.recentNotesMenuItemLabel
 import com.sudiplun.notes.resources.restoreLabel
 import com.sudiplun.notes.resources.searchHint
 import com.sudiplun.notes.resources.searchNotesTooltip
@@ -89,10 +90,14 @@ private sealed interface HomeDialog {
 }
 
 /**
- * Cross-group pages from the home menu: `page_search`, `page_starred` and
- * `page_archived`.
+ * Cross-group pages from the home menu: `page_search`, `page_starred`,
+ * `page_archived`, and the KMP-only recent list and DND (home-level groups)
+ * page.
  */
-private enum class HomeCollection { Search, Starred, Trash }
+private enum class HomeCollection { Recent, Search, Starred, Trash, Dnd }
+
+/** Flutter stores its hidden home-level category under this literal title. */
+private const val DND_TITLE = "DND"
 
 private fun HomeLevel.parent(): HomeLevel = when (this) {
     HomeLevel.Categories -> this
@@ -148,11 +153,19 @@ fun HomeScreen(
     val archivedFlow = remember(notes) {
         notes?.archivedItemsFlow() ?: flowOf(emptyList())
     }
+    val recentFlow = remember(notes) {
+        notes?.recentItemsFlow() ?: flowOf(emptyList())
+    }
+    val dndGroupsFlow = remember(notes) {
+        notes?.dndGroupsFlow() ?: flowOf(emptyList())
+    }
     val categories by categoriesFlow.collectAsState(emptyList())
     val groups by groupsFlow.collectAsState(emptyList())
     val items by itemsFlow.collectAsState(emptyList())
     val starred by starredFlow.collectAsState(emptyList())
     val archived by archivedFlow.collectAsState(emptyList())
+    val recent by recentFlow.collectAsState(emptyList())
+    val dndGroups by dndGroupsFlow.collectAsState(emptyList())
 
     /** Runs a store action, leaving the open editor where it is. */
     fun act(block: suspend (NotesStore) -> Unit) {
@@ -184,12 +197,15 @@ fun HomeScreen(
                 title = {
                     Text(
                         when (collection) {
+                            HomeCollection.Recent ->
+                                stringResource(Res.string.recentNotesMenuItemLabel)
                             HomeCollection.Search ->
                                 stringResource(Res.string.searchNotesTooltip)
                             HomeCollection.Starred ->
                                 stringResource(Res.string.starredNotesMenuItemLabel)
                             HomeCollection.Trash ->
                                 stringResource(Res.string.trashMenuItemLabel)
+                            HomeCollection.Dnd -> DND_TITLE
                             null -> level.title() ?: "Note Safe"
                         },
                     )
@@ -216,6 +232,15 @@ fun HomeScreen(
                                 onDismissRequest = { menuOpen = false },
                             ) {
                                 DropdownMenuItem(
+                                    text = {
+                                        Text(stringResource(Res.string.recentNotesMenuItemLabel))
+                                    },
+                                    onClick = {
+                                        collection = HomeCollection.Recent
+                                        menuOpen = false
+                                    },
+                                )
+                                DropdownMenuItem(
                                     text = { Text(stringResource(Res.string.searchNotesTooltip)) },
                                     onClick = {
                                         collection = HomeCollection.Search
@@ -235,6 +260,13 @@ fun HomeScreen(
                                     text = { Text(stringResource(Res.string.trashMenuItemLabel)) },
                                     onClick = {
                                         collection = HomeCollection.Trash
+                                        menuOpen = false
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(DND_TITLE) },
+                                    onClick = {
+                                        collection = HomeCollection.Dnd
                                         menuOpen = false
                                     },
                                 )
@@ -274,10 +306,22 @@ fun HomeScreen(
                 )
             }
             when (collection) {
+                HomeCollection.Recent -> CollectionList(
+                    items = recent,
+                    onClick = { editing = it },
+                )
                 HomeCollection.Search -> SearchPage(
                     notes = notes,
                     onClick = { editing = it },
                 )
+                HomeCollection.Dnd -> GroupList(dndGroups) { group ->
+                    // Open the group's notes; back returns to the DND page.
+                    act {
+                        val category = it.dndCategory()
+                        level = HomeLevel.Items(category, group)
+                        collection = null
+                    }
+                }
                 HomeCollection.Starred -> CollectionList(
                     items = starred,
                     onClick = { editing = it },

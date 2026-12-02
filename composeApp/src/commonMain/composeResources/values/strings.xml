@@ -23,6 +23,7 @@
     <string name="leaveAReviewLabel">Leave a review</string>
     <string name="shareLabel">Share</string>
     <string name="desktopAppLinkLabel">Desktop App</string>
+    <string name="recentNotesMenuItemLabel">Recent notes</string>
     <string name="loggingLabel">Logging</string>
     <string name="versionLabel">Version: %1$s</string>
     <string name="loadingLabel">Loading...</string>

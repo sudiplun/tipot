@@ -418,6 +418,56 @@ class NotesStoreTest {
     }
 
     @Test
+    fun recentItemsFollowTheLastEdit() = runTest {
+        val notes = store()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Notes")
+        val first = notes.createItem(group.id!!, "first")
+        notes.createItem(group.id!!, "second")
+        notes.createItem(group.id!!, "third")
+
+        assertEquals(
+            listOf("third", "second", "first"),
+            notes.recentItems().map { it.text },
+        )
+
+        notes.updateItem(first.id!!, "first, edited")
+
+        assertEquals("first, edited", notes.recentItems().first().text)
+    }
+
+    @Test
+    fun recentItemsSkipTheTrash() = runTest {
+        val notes = store()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Notes")
+        val item = notes.createItem(group.id!!, "buy milk")
+
+        notes.archiveItem(item.id!!)
+
+        assertEquals(emptyList(), notes.recentItems())
+    }
+
+    @Test
+    fun dndGroupsLiveUnderTheHiddenCategory() = runTest {
+        val notes = store()
+
+        // getDND creates the category lazily, like ModelCategory.createDNDIfMissing.
+        val dnd = notes.dndCategory()
+
+        assertEquals(NotesStore.DND, dnd.title)
+        assertEquals(emptyList(), notes.dndGroups())
+        assertEquals(
+            emptyList(),
+            notes.categories().map { it.title },
+            "the DND category stays hidden on the home list",
+        )
+
+        notes.createGroup(dnd.id!!, "Quick notes")
+        assertEquals(listOf("Quick notes"), notes.dndGroups().map { it.title })
+    }
+
+    @Test
     fun categoriesFlowEmitsWhenARowIsWritten() = runTest {
         val notes = store(StandardTestDispatcher(testScheduler))
         val emissions = mutableListOf<List<String>>()
