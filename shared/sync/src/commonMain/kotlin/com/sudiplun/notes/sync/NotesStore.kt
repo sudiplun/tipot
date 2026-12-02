@@ -1,12 +1,21 @@
 package com.sudiplun.notes.sync
 
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
 import com.sudiplun.notes.core.ItemType
 import com.sudiplun.notes.core.MapCodec
+import com.sudiplun.notes.database.Category as CategoryRow
 import com.sudiplun.notes.database.ChangeQueue
+import com.sudiplun.notes.database.Item as ItemRow
+import com.sudiplun.notes.database.Itemgroup as GroupRow
 import com.sudiplun.notes.database.NoteSafeDatabase
 import com.sudiplun.notes.core.model.Category as CategoryModel
 import com.sudiplun.notes.core.model.Group as GroupModel
 import com.sudiplun.notes.core.model.Item as ItemModel
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -32,25 +41,47 @@ class NotesStore(
     private val session: suspend () -> SyncSession?,
     private val onChanged: () -> Unit = {},
     private val now: () -> Long = { MapCodec.nowUtc() },
+    /** Runs the query for the Flow variants; SQLite blocking must not land on main. */
+    private val queryDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val queries get() = database.notesQueries
 
     /** Visible categories: `title != DND AND archived_at = 0`, by position. */
     fun categories(): List<CategoryModel> =
-        queries.selectActiveCategories().executeAsList()
-            .filter { it.title != DND }
-            .sortedBy { it.position ?: 0L }
-            .map { it.toModel() }
+        categoryModels(queries.selectActiveCategories().executeAsList())
 
     /** Active groups of a category, by position. */
     fun groups(categoryId: String): List<GroupModel> =
-        queries.selectGroupsInCategory(categoryId).executeAsList()
-            .sortedBy { it.position ?: 0L }
-            .map { it.toModel() }
+        groupModels(queries.selectGroupsInCategory(categoryId).executeAsList())
 
     /** Active notes of a group, newest first (the query orders by `at`). */
     fun items(groupId: String): List<ItemModel> =
         queries.selectItemsInGroup(groupId).executeAsList().map { it.toModel() }
+
+    // ------------------------------------------------------------------
+    // Flow variants: the screens observe these, so a row written by a synced
+    // fetch (SqlDelightLocalRowStore) shows up without a manual reload.
+    // ------------------------------------------------------------------
+
+    fun categoriesFlow(): Flow<List<CategoryModel>> =
+        queries.selectActiveCategories().asFlow().mapToList(queryDispatcher)
+            .map(::categoryModels)
+
+    fun groupsFlow(categoryId: String): Flow<List<GroupModel>> =
+        queries.selectGroupsInCategory(categoryId).asFlow().mapToList(queryDispatcher)
+            .map(::groupModels)
+
+    fun itemsFlow(groupId: String): Flow<List<ItemModel>> =
+        queries.selectItemsInGroup(groupId).asFlow().mapToList(queryDispatcher)
+            .map { rows -> rows.map { it.toModel() } }
+
+    private fun categoryModels(rows: List<CategoryRow>): List<CategoryModel> =
+        rows.filter { it.title != DND }
+            .sortedBy { it.position ?: 0L }
+            .map { it.toModel() }
+
+    private fun groupModels(rows: List<GroupRow>): List<GroupModel> =
+        rows.sortedBy { it.position ?: 0L }.map { it.toModel() }
 
     /**
      * `ModelCategory.insert()`: a new category at the end of the list, with the
@@ -277,7 +308,7 @@ class NotesStore(
         // SQLDelight rows -> core models (the mirror of fromMap()).
         // ------------------------------------------------------------------
 
-        private fun com.sudiplun.notes.database.Category.toModel(): CategoryModel =
+        private fun CategoryRow.toModel(): CategoryModel =
             CategoryModel(
                 id = id,
                 profileId = profile_id,
@@ -291,7 +322,7 @@ class NotesStore(
                 at = at ?: 0L,
             )
 
-        private fun com.sudiplun.notes.database.Itemgroup.toModel(): GroupModel =
+        private fun GroupRow.toModel(): GroupModel =
             GroupModel(
                 id = id,
                 categoryId = category_id,
@@ -307,7 +338,7 @@ class NotesStore(
                 state = state?.toInt() ?: 0,
             )
 
-        private fun com.sudiplun.notes.database.Item.toModel(): ItemModel =
+        private fun ItemRow.toModel(): ItemModel =
             ItemModel(
                 id = id,
                 groupId = group_id,

@@ -6,6 +6,11 @@ import com.sudiplun.notes.core.SyncChangeTask
 import com.sudiplun.notes.crypto.CryptoService
 import com.sudiplun.notes.database.ChangeQueue
 import com.sudiplun.notes.database.NoteSafeDatabase
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -18,6 +23,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class NotesStoreTest {
     private lateinit var driver: JdbcSqliteDriver
     private lateinit var database: NoteSafeDatabase
@@ -34,7 +40,7 @@ class NotesStoreTest {
     @AfterTest
     fun tearDown() = driver.close()
 
-    private fun store(): NotesStore {
+    private fun store(dispatcher: CoroutineDispatcher = Dispatchers.Default): NotesStore {
         driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         NoteSafeDatabase.Schema.create(driver)
         driver.execute(null, "PRAGMA foreign_keys = ON", 0)
@@ -49,6 +55,7 @@ class NotesStoreTest {
             session = { if (sessionActive) session else null },
             onChanged = { syncs++ },
             now = { clock++ },
+            queryDispatcher = dispatcher,
         )
     }
 
@@ -258,6 +265,42 @@ class NotesStoreTest {
         val plain = plaintext(item.id!!)
         assertEquals("item", plain["table"]!!.jsonPrimitive.content)
         assertEquals(1, plain["deleted"]!!.jsonPrimitive.int)
+    }
+
+    @Test
+    fun categoriesFlowEmitsWhenARowIsWritten() = runTest {
+        val notes = store(StandardTestDispatcher(testScheduler))
+        val emissions = mutableListOf<List<String>>()
+        val job = launch {
+            notes.categoriesFlow().collect { rows -> emissions += rows.map { it.title } }
+        }
+        advanceUntilIdle()
+        assertEquals(emptyList<String>(), emissions.first())
+
+        notes.createCategory("Work")
+        advanceUntilIdle()
+
+        assertEquals(listOf("Work"), emissions.last())
+        job.cancel()
+    }
+
+    @Test
+    fun itemsFlowSeesAnEdit() = runTest {
+        val notes = store(StandardTestDispatcher(testScheduler))
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Notes")
+        val item = notes.createItem(group.id!!, "one")
+        val emissions = mutableListOf<List<String>>()
+        val job = launch {
+            notes.itemsFlow(group.id!!).collect { rows -> emissions += rows.map { it.text } }
+        }
+        advanceUntilIdle()
+
+        notes.updateItem(item.id!!, "two")
+        advanceUntilIdle()
+
+        assertEquals(listOf("two"), emissions.last())
+        job.cancel()
     }
 
     @Test

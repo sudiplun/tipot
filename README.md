@@ -160,9 +160,11 @@ reset / key-change screens, and the Flutter `pushLocalChanges` migration step
 `NotesStore` (`shared:sync`) is the local half of the Flutter models and
 `HomeScreen` (`composeApp`) renders it:
 
-- `categories()` lists the visible categories (`title != DND`, not archived) in
-  position order, `groups(categoryId)` and `items(groupId)` do the rest of the
-  drill-down (notes newest first);
+- `categories()`, `groups(categoryId)` and `items(groupId)` are the
+  synchronous reads (visible categories in position order, notes newest
+  first); `categoriesFlow()` / `groupsFlow(categoryId)` / `itemsFlow(groupId)`
+  wrap the same queries in SQLDelight Flows, so the screens update when a
+  local edit, a synced fetch or Realtime writes a row;
 - `createCategory` / `createGroup` / `createItem` insert the row with the Dart
   defaults (UUID v4, `position = count * 1000`, next palette color, `at =
   updated_at = now`) and, when `has_encryption_keys` is set and a session
@@ -172,7 +174,9 @@ reset / key-change screens, and the Flutter `pushLocalChanges` migration step
   (`addCategoryTitle`, `addGroupTitle`, `addNoteTooltip`), the
   `emptyHomePageMessage` empty state and Sign Out in the top bar; tapping a
   note opens an editor that saves the text or deletes the note
-  (`updateItem` / `deleteItem`, both queued as changes).
+  (`updateItem` / `deleteItem`, both queued as changes). The lists collect
+  the store's Flows; the SQLite dispatcher is injected
+  (`SyncContainer.queryDispatcher`, `Dispatchers.IO` on both platforms).
 
 Not ported yet: checklist tasks and the other editable columns, rich notes
 (media, location, contact, date), search, archive, starred/recent/DND views,

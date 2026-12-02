@@ -19,6 +19,7 @@ kotlin {
             implementation(projects.shared.database)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
+            implementation(libs.sqldelight.coroutines)
 
             // Phase 2: Supabase engine. See SupabaseSyncEngine placeholder.
             implementation(libs.supabase.auth)

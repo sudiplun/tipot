@@ -19,6 +19,7 @@ import com.sudiplun.notes.sync.SyncConfig
 import com.sudiplun.notes.sync.SyncContainer
 import com.sudiplun.notes.sync.createNoteSafeSupabaseClient
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 
 /**
  * Builds the Linux desktop backends: libsecret storage, the unsupported
@@ -48,6 +49,8 @@ fun createDesktopAppServices(
             },
             fileSystem = JvmFileSystem(),
             scope = scope,
+            // SQLite queries for the home Flows run off the UI thread.
+            queryDispatcher = Dispatchers.IO,
             // Keep the auth session in secure storage, not in java preferences.
             createClient = {
                 createNoteSafeSupabaseClient(it, SecureStorageSessionManager(secureStorage))

@@ -21,6 +21,7 @@ import com.sudiplun.notes.sync.SyncConfig
 import com.sudiplun.notes.sync.SyncContainer
 import com.sudiplun.notes.sync.createNoteSafeSupabaseClient
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 
 /**
  * Last-created services, so the WorkManager worker can reach the background
@@ -63,6 +64,8 @@ fun createAndroidAppServices(
             },
             fileSystem = AndroidFileSystem(),
             scope = scope,
+            // SQLite queries for the home Flows run off the main thread.
+            queryDispatcher = Dispatchers.IO,
             // Keep the auth session in secure storage, not in plain settings.
             createClient = {
                 createNoteSafeSupabaseClient(it, SecureStorageSessionManager(secureStorage))

@@ -19,7 +19,9 @@ import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.storage.Storage
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -124,6 +126,8 @@ class SyncContainer(
     private val scope: CoroutineScope,
     private val createClient: (SyncConfig) -> SupabaseClient = ::createNoteSafeSupabaseClient,
     private val crypto: CryptoService = CryptoService(),
+    /** Blocking SQLite work for the store's Flows; platforms pass their IO pool. */
+    private val queryDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val sessionFactory: (SupabaseClient, SyncPreferences) -> SyncSessionProvider =
         { client, preferences -> SupabaseSyncSession(client, secureStorage, preferences) },
 ) {
@@ -195,6 +199,7 @@ class SyncContainer(
                 preferences = preferences,
                 session = { sessionRef },
                 onChanged = { engine?.scheduleSync() },
+                queryDispatcher = queryDispatcher,
             )
         }
         ensureEngine()

@@ -25,8 +25,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,6 +53,7 @@ import com.sudiplun.notes.resources.noteTypeEmpty
 import com.sudiplun.notes.resources.okButtonLabel
 import com.sudiplun.notes.resources.signOutButtonLabel
 import com.sudiplun.notes.sync.NotesStore
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -98,17 +99,25 @@ fun HomeScreen(
     var level by remember(notes) { mutableStateOf<HomeLevel>(HomeLevel.Categories) }
     var dialog by remember { mutableStateOf<HomeDialog?>(null) }
     var editing by remember { mutableStateOf<Item?>(null) }
-    var reload by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
-    val categories = remember(notes, reload) { notes?.categories().orEmpty() }
-    val groups = remember(notes, reload, level) {
-        (level as? HomeLevel.Groups)?.let { notes?.groups(it.category.id!!) }.orEmpty()
+    // The lists observe SQLDelight, so a row written by a local edit, a synced
+    // fetch or Realtime appears without a manual reload.
+    val categoryId = (level as? HomeLevel.Groups)?.category?.id
+    val groupId = (level as? HomeLevel.Items)?.group?.id
+    val categoriesFlow = remember(notes) {
+        notes?.categoriesFlow() ?: flowOf(emptyList())
     }
-    val items = remember(notes, reload, level) {
-        (level as? HomeLevel.Items)?.let { notes?.items(it.group.id!!) }.orEmpty()
+    val groupsFlow = remember(notes, categoryId) {
+        categoryId?.let { notes?.groupsFlow(it) } ?: flowOf(emptyList())
     }
+    val itemsFlow = remember(notes, groupId) {
+        groupId?.let { notes?.itemsFlow(it) } ?: flowOf(emptyList())
+    }
+    val categories by categoriesFlow.collectAsState(emptyList())
+    val groups by groupsFlow.collectAsState(emptyList())
+    val items by itemsFlow.collectAsState(emptyList())
 
     fun mutate(block: suspend (NotesStore) -> Unit) {
         val store = notes ?: return
@@ -118,7 +127,6 @@ fun HomeScreen(
                     dialog = null
                     editing = null
                     error = null
-                    reload++
                 }
                 .onFailure { error = it.message ?: it.toString() }
         }
