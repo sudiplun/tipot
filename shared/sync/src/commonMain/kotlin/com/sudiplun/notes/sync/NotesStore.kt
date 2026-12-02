@@ -1,0 +1,326 @@
+package com.sudiplun.notes.sync
+
+import com.sudiplun.notes.core.ItemType
+import com.sudiplun.notes.core.MapCodec
+import com.sudiplun.notes.database.ChangeQueue
+import com.sudiplun.notes.database.NoteSafeDatabase
+import com.sudiplun.notes.core.model.Category as CategoryModel
+import com.sudiplun.notes.core.model.Group as GroupModel
+import com.sudiplun.notes.core.model.Item as ItemModel
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/**
+ * The local half of the note CRUD that the Flutter models provided. The home
+ * screens read through [categories], [groups] and [items]; every create inserts
+ * the row and then enqueues its sync change exactly like
+ * `ModelCategory.insert()` / `ModelGroup.insert()` / `ModelItem.insert()`:
+ * only when `has_encryption_keys` is set, a change is built with the session's
+ * master key and placed on the queue, and the engine is asked for a sync.
+ *
+ * [onChanged] is the sync scheduler (`DefaultSyncEngine.scheduleSync`), so
+ * creating a note while offline still stores it locally: the change stays
+ * queued until a cycle runs.
+ */
+class NotesStore(
+    private val database: NoteSafeDatabase,
+    private val changes: ChangeQueue,
+    private val enqueuer: ChangeEnqueuer,
+    private val preferences: SyncPreferences,
+    private val session: suspend () -> SyncSession?,
+    private val onChanged: () -> Unit = {},
+    private val now: () -> Long = { MapCodec.nowUtc() },
+) {
+    private val queries get() = database.notesQueries
+
+    /** Visible categories: `title != DND AND archived_at = 0`, by position. */
+    fun categories(): List<CategoryModel> =
+        queries.selectActiveCategories().executeAsList()
+            .filter { it.title != DND }
+            .sortedBy { it.position ?: 0L }
+            .map { it.toModel() }
+
+    /** Active groups of a category, by position. */
+    fun groups(categoryId: String): List<GroupModel> =
+        queries.selectGroupsInCategory(categoryId).executeAsList()
+            .sortedBy { it.position ?: 0L }
+            .map { it.toModel() }
+
+    /** Active notes of a group, newest first (the query orders by `at`). */
+    fun items(groupId: String): List<ItemModel> =
+        queries.selectItemsInGroup(groupId).executeAsList().map { it.toModel() }
+
+    /**
+     * `ModelCategory.insert()`: a new category at the end of the list, with the
+     * next palette color. Flutter indexes the color over categories+groups;
+     * the category count is close enough here.
+     */
+    suspend fun createCategory(title: String): CategoryModel {
+        val count = queries.selectAllCategories().executeAsList().size
+        val at = now()
+        val category = CategoryModel(
+            id = randomId(),
+            title = title,
+            color = colorFor(count),
+            position = count * 1000,
+            at = at,
+            updatedAt = at,
+        )
+        queries.insertCategory(
+            id = category.id!!,
+            profile_id = null,
+            title = category.title,
+            color = category.color,
+            position = category.position.toLong(),
+            archived_at = 0,
+            at = at,
+            state = 0,
+            updated_at = at,
+            thumbnail = null,
+        )
+        enqueue(TABLE_CATEGORY, category.toMap())
+        return category
+    }
+
+    /**
+     * `ModelGroup.insert()`: a new group at the end of its category, with the
+     * next palette color (the first group gets index 0 like Flutter's
+     * position count).
+     */
+    suspend fun createGroup(categoryId: String, title: String): GroupModel {
+        val count = queries.selectGroupsInCategoryAll(categoryId).executeAsList().size
+        val at = now()
+        val group = GroupModel(
+            id = randomId(),
+            categoryId = categoryId,
+            title = title,
+            position = count * 1000,
+            color = colorFor(count),
+            at = at,
+            updatedAt = at,
+        )
+        queries.insertGroup(
+            id = group.id!!,
+            category_id = group.categoryId,
+            title = group.title,
+            pinned = 0,
+            position = group.position.toLong(),
+            archived_at = 0,
+            color = group.color,
+            at = at,
+            updated_at = at,
+            thumbnail = null,
+            data_ = null,
+            state = 0,
+        )
+        enqueue(TABLE_GROUP, group.toMap())
+        return group
+    }
+
+    /** `ModelItem.insert()` for a text note; the rich types come later. */
+    suspend fun createItem(
+        groupId: String,
+        text: String,
+        type: ItemType = ItemType.TEXT,
+        data: String? = null,
+    ): ItemModel {
+        require(text.isNotBlank()) { "a note needs text" }
+        val at = now()
+        val item = ItemModel(
+            id = randomId(),
+            groupId = groupId,
+            text = text,
+            type = type,
+            data = data,
+            at = at,
+            updatedAt = at,
+        )
+        queries.insertItem(
+            id = item.id!!,
+            group_id = item.groupId,
+            text = item.text,
+            starred = 0,
+            pinned = 0,
+            archived_at = 0,
+            type = item.type.value.toLong(),
+            data_ = item.data,
+            at = at,
+            updated_at = at,
+            thumbnail = null,
+            state = 0,
+        )
+        enqueue(TABLE_ITEM, item.toMap())
+        return item
+    }
+
+    /**
+     * `ModelItem.update(["text"])`: rewrites the text, bumps `updated_at` (only
+     * when the change is pushed, like `updatedRowColumns`) and queues the map
+     * change. Returns the updated note, or null when the row is gone.
+     *
+     * This is the text edit; the other columns (`starred`, `pinned`,
+     * `archived_at`, `type`, `data`, `group_id`) and their change flags come
+     * with the rest of the Phase 5 editor.
+     */
+    suspend fun updateItem(
+        itemId: String,
+        text: String,
+        pushToSync: Boolean = true,
+    ): ItemModel? {
+        require(text.isNotBlank()) { "a note needs text" }
+        val existing = queries.selectItemById(itemId).executeAsOneOrNull() ?: return null
+        val updated = existing.toModel().let {
+            it.copy(text = text, updatedAt = if (pushToSync) now() else it.updatedAt)
+        }
+        queries.updateItem(
+            group_id = updated.groupId,
+            text = updated.text,
+            starred = updated.starred.toLong(),
+            pinned = updated.pinned.toLong(),
+            archived_at = updated.archivedAt.toLong(),
+            type = updated.type.value.toLong(),
+            data_ = updated.data,
+            at = updated.at,
+            updated_at = updated.updatedAt,
+            thumbnail = MapCodec.bytesToBase64(updated.thumbnail),
+            state = updated.state.toLong(),
+            id = itemId,
+        )
+        if (pushToSync) enqueue(TABLE_ITEM, updated.toMap())
+        return updated
+    }
+
+    /**
+     * `ModelItem.delete(withServerSync = true)`: deletes the row and its
+     * `itemfile` links, then queues the delete change. The map is built before
+     * the delete, with a fresh `updated_at`, exactly like Dart.
+     *
+     * The delete task stays [DELETE_TASK] (row + thumbnail). A media note whose
+     * file is only referenced by this row uses `deleteTask = 2` in Flutter;
+     * that arrives with rich notes, which cannot be created yet.
+     */
+    suspend fun deleteItem(itemId: String): ItemModel? {
+        val existing = queries.selectItemById(itemId).executeAsOneOrNull() ?: return null
+        val model = existing.toModel()
+        database.transaction {
+            queries.deleteItemFile(itemId)
+            queries.deleteItem(itemId)
+        }
+        enqueue(TABLE_ITEM, model.copy(updatedAt = now()).toMap(), deleteTask = DELETE_TASK)
+        return model
+    }
+
+    /**
+     * Dart `SyncUtils.encryptAndPushChange`: the row is only queued when the
+     * user has a master key and encryption is set up. Without them the row
+     * stays local and the next sync (after onboarding) pushes it.
+     */
+    private suspend fun enqueue(
+        table: String,
+        map: Map<String, Any?>,
+        deleteTask: Int = 0,
+        mediaChanges: Boolean = false,
+    ) {
+        if (preferences.get(SyncPreferenceKeys.HAS_ENCRYPTION_KEYS) != "yes") return
+        val active = session() ?: return
+        val enqueued = enqueuer.build(
+            row = JsonObject(map.mapValues { (_, value) -> value.toJsonElement() }),
+            table = table,
+            masterKey = active.masterKey,
+            userId = active.userId,
+            deviceId = active.deviceId,
+            deleteTask = deleteTask,
+            mediaChanges = mediaChanges,
+        )
+        changes.upcert(enqueued.change)
+        onChanged()
+    }
+
+    private fun Any?.toJsonElement(): JsonElement = when (this) {
+        null -> JsonNull
+        is JsonElement -> this
+        is String -> JsonPrimitive(this)
+        is Number -> JsonPrimitive(this)
+        is Boolean -> JsonPrimitive(this)
+        else -> JsonPrimitive(toString())
+    }
+
+    private fun randomId(): String = kotlin.random.Random.Default.nextBytes(16)
+        .joinToString("") { "%02x".format(it) }
+
+    companion object {
+        /** Hidden category that holds groups and notes with no category. */
+        const val DND = "DND"
+
+        const val TABLE_CATEGORY = "category"
+        const val TABLE_GROUP = "itemgroup"
+        const val TABLE_ITEM = "item"
+
+        /** Dart's default `deleteTask`: delete the row and its thumbnail. */
+        const val DELETE_TASK = 1
+
+        /**
+         * `predefinedColors` indexed the way `getIndexedColor` wraps it (the
+         * Flutter palette has 17 entries but only the first 12 are reachable).
+         */
+        val COLORS = listOf(
+            "#06b6d4", "#0ea5e9", "#3b82f6", "#6366f1",
+            "#8b5cf6", "#ec4899", "#14b8a6", "#22c55e",
+            "#84cc16", "#eab308", "#f97316", "#ef4444",
+        )
+
+        fun colorFor(index: Int): String = COLORS[index % COLORS.size]
+
+        // ------------------------------------------------------------------
+        // SQLDelight rows -> core models (the mirror of fromMap()).
+        // ------------------------------------------------------------------
+
+        private fun com.sudiplun.notes.database.Category.toModel(): CategoryModel =
+            CategoryModel(
+                id = id,
+                profileId = profile_id,
+                title = title,
+                thumbnail = MapCodec.base64ToBytes(thumbnail),
+                color = color ?: "",
+                state = state?.toInt() ?: 0,
+                position = position?.toInt() ?: 0,
+                archivedAt = archived_at?.toInt() ?: 0,
+                updatedAt = updated_at ?: 0L,
+                at = at ?: 0L,
+            )
+
+        private fun com.sudiplun.notes.database.Itemgroup.toModel(): GroupModel =
+            GroupModel(
+                id = id,
+                categoryId = category_id,
+                title = title,
+                thumbnail = MapCodec.base64ToBytes(thumbnail),
+                pinned = pinned?.toInt() ?: 0,
+                position = position?.toInt() ?: 0,
+                archivedAt = archived_at?.toInt() ?: 0,
+                color = color ?: "",
+                at = at ?: 0L,
+                updatedAt = updated_at ?: 0L,
+                data = data_,
+                state = state?.toInt() ?: 0,
+            )
+
+        private fun com.sudiplun.notes.database.Item.toModel(): ItemModel =
+            ItemModel(
+                id = id,
+                groupId = group_id,
+                text = text ?: "",
+                thumbnail = MapCodec.base64ToBytes(thumbnail),
+                starred = starred?.toInt() ?: 0,
+                pinned = pinned?.toInt() ?: 0,
+                archivedAt = archived_at?.toInt() ?: 0,
+                type = ItemType.fromValue(type?.toInt()) ?: ItemType.TEXT,
+                state = state?.toInt() ?: 0,
+                data = data_,
+                at = at ?: 0L,
+                updatedAt = updated_at ?: 0L,
+            )
+    }
+}

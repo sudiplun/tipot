@@ -66,7 +66,7 @@ class DefaultSyncEngine(
     }
 
     /** `_handleChange`: coalesce bursts into a single cycle. */
-    fun scheduleSync() {
+    override fun scheduleSync() {
         debounceJob?.cancel()
         debounceJob = scope.launch {
             delay(debounceMillis)

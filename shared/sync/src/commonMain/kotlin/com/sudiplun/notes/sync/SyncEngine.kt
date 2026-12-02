@@ -32,6 +32,10 @@ interface SyncEngine {
 
     suspend fun start(config: SyncConfig)
     suspend fun triggerSync()
+
+    /** Coalesces a local change into one later cycle (`scheduleSync`). */
+    fun scheduleSync() {}
+
     suspend fun stop()
 }
 

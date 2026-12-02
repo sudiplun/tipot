@@ -152,6 +152,10 @@ class SyncContainer(
     var engine: SyncEngine? = null
         private set
 
+    /** Local note CRUD for the home screens; null until [start] opened the DB. */
+    var notes: NotesStore? = null
+        private set
+
     private var boot: Boot? = null
     private var sessionRef: SyncSession? = null
     private var mirrorJob: Job? = null
@@ -183,6 +187,14 @@ class SyncContainer(
                 client = client,
                 sessionProvider = sessionFactory(client, preferences),
                 mediaPaths = mediaPaths(),
+            )
+            notes = NotesStore(
+                database = database,
+                changes = ChangeQueue(database),
+                enqueuer = ChangeEnqueuer(crypto),
+                preferences = preferences,
+                session = { sessionRef },
+                onChanged = { engine?.scheduleSync() },
             )
         }
         ensureEngine()

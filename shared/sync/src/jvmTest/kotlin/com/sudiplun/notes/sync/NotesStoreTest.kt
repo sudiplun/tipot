@@ -1,0 +1,275 @@
+package com.sudiplun.notes.sync
+
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.sudiplun.notes.core.ItemType
+import com.sudiplun.notes.core.SyncChangeTask
+import com.sudiplun.notes.crypto.CryptoService
+import com.sudiplun.notes.database.ChangeQueue
+import com.sudiplun.notes.database.NoteSafeDatabase
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonPrimitive
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class NotesStoreTest {
+    private lateinit var driver: JdbcSqliteDriver
+    private lateinit var database: NoteSafeDatabase
+    private lateinit var queue: ChangeQueue
+    private lateinit var preferences: SyncPreferences
+    private val crypto = CryptoService()
+    private val masterKey = ByteArray(32) { it.toByte() }
+    private val session = SyncSession("user-1", "device-1", masterKey)
+
+    private var sessionActive: Boolean = true
+    private var syncs = 0
+    private var clock = 1_000L
+
+    @AfterTest
+    fun tearDown() = driver.close()
+
+    private fun store(): NotesStore {
+        driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        NoteSafeDatabase.Schema.create(driver)
+        driver.execute(null, "PRAGMA foreign_keys = ON", 0)
+        database = NoteSafeDatabase(driver)
+        queue = ChangeQueue(database)
+        preferences = SqlDelightSyncPreferences(database)
+        return NotesStore(
+            database = database,
+            changes = queue,
+            enqueuer = ChangeEnqueuer(crypto),
+            preferences = preferences,
+            session = { if (sessionActive) session else null },
+            onChanged = { syncs++ },
+            now = { clock++ },
+        )
+    }
+
+    private suspend fun keysReady() {
+        preferences.put(SyncPreferenceKeys.HAS_ENCRYPTION_KEYS, "yes")
+    }
+
+    private fun changeRow(id: String) = assertNotNull(queue.get("user-1|$id"))
+
+    /** Decrypts the queued change the way the push step will read it. */
+    private fun plaintext(id: String): JsonObject {
+        val row = changeRow(id)
+        val json = Json.parseToJsonElement(row.data) as JsonObject
+        fun field(name: String) = json[name]!!.jsonPrimitive.content
+        val cipher = com.sudiplun.notes.crypto.ChangeCipher(
+            cipherText = field("cipher_text"),
+            cipherNonce = field("cipher_nonce"),
+            keyCipher = field("key_cipher"),
+            keyNonce = field("key_nonce"),
+        )
+        return Json.parseToJsonElement(
+            crypto.decryptChange(cipher, masterKey).decodeToString(),
+        ) as JsonObject
+    }
+
+    @Test
+    fun createCategoryStoresRowAndQueuesChange() = runTest {
+        val notes = store()
+        keysReady()
+
+        val category = notes.createCategory("Work")
+
+        assertEquals("Work", database.notesQueries.selectCategoryById(category.id!!)
+            .executeAsOne().title)
+        val plain = plaintext(category.id!!)
+        assertEquals("category", plain["table"]!!.jsonPrimitive.content)
+        assertEquals("Work", plain["title"]!!.jsonPrimitive.content)
+        assertEquals(category.updatedAt, plain["updated_at"]!!.jsonPrimitive.content.toLong())
+        assertEquals(1, syncs, "a queued change must schedule a sync")
+    }
+
+    @Test
+    fun noSessionKeepsTheRowLocal() = runTest {
+        val notes = store()
+        keysReady()
+        sessionActive = false
+
+        val category = notes.createCategory("Local only")
+
+        assertEquals(1, database.notesQueries.selectAllCategories().executeAsList().size)
+        assertEquals(0L, queue.count())
+        assertEquals(0, syncs)
+    }
+
+    @Test
+    fun noEncryptionKeysKeepsTheRowLocal() = runTest {
+        val notes = store()
+
+        notes.createCategory("Before onboarding")
+
+        assertEquals(1, database.notesQueries.selectAllCategories().executeAsList().size)
+        assertEquals(0L, queue.count())
+    }
+
+    @Test
+    fun groupsComeBackInPositionOrder() = runTest {
+        val notes = store()
+        val category = notes.createCategory("Work")
+
+        notes.createGroup(category.id!!, "First")
+        notes.createGroup(category.id!!, "Second")
+
+        assertEquals(listOf("First", "Second"), notes.groups(category.id!!).map { it.title })
+    }
+
+    @Test
+    fun itemsComeBackNewestFirst() = runTest {
+        val notes = store()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Notes")
+
+        notes.createItem(group.id!!, "older")
+        notes.createItem(group.id!!, "newer")
+        notes.createItem(group.id!!, "newest")
+
+        assertEquals(
+            listOf("newest", "newer", "older"),
+            notes.items(group.id!!).map { it.text },
+        )
+    }
+
+    @Test
+    fun createItemQueuesAnItemChange() = runTest {
+        val notes = store()
+        keysReady()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Notes")
+
+        val item = notes.createItem(group.id!!, "buy milk")
+
+        val plain = plaintext(item.id!!)
+        assertEquals("item", plain["table"]!!.jsonPrimitive.content)
+        assertEquals("buy milk", plain["text"]!!.jsonPrimitive.content)
+        assertEquals(ItemType.TEXT.value, plain["type"]!!.jsonPrimitive.int)
+        assertEquals(group.id, plain["group_id"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun categoriesHideDndAndArchived() = runTest {
+        val notes = store()
+        val visible = notes.createCategory("Work")
+        val archived = notes.createCategory("Done")
+        val now = 50L
+        database.notesQueries.insertCategory(
+            id = "dnd",
+            profile_id = null,
+            title = NotesStore.DND,
+            color = "#ffffff",
+            position = 99,
+            archived_at = 0,
+            at = now,
+            state = 0,
+            updated_at = now,
+            thumbnail = null,
+        )
+        database.notesQueries.updateCategory(
+            profile_id = null,
+            title = "Done",
+            color = archived.color,
+            position = 9_000,
+            archived_at = 1,
+            at = now,
+            state = 0,
+            updated_at = now,
+            thumbnail = null,
+            id = archived.id!!,
+        )
+
+        assertEquals(listOf("Work"), notes.categories().map { it.title })
+        assertEquals(visible.id, notes.categories().single().id)
+    }
+
+    @Test
+    fun categoriesUseTheNextPaletteColor() = runTest {
+        val notes = store()
+        val first = notes.createCategory("One")
+        val second = notes.createCategory("Two")
+
+        assertEquals(NotesStore.COLORS[0], first.color)
+        assertEquals(NotesStore.COLORS[1], second.color)
+        assertEquals(0, first.position)
+        assertEquals(1_000, second.position)
+    }
+
+    @Test
+    fun updateItemRewritesTheTextAndQueuesTheChange() = runTest {
+        val notes = store()
+        keysReady()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Notes")
+        val item = notes.createItem(group.id!!, "buy milk")
+
+        val updated = notes.updateItem(item.id!!, "buy oat milk")
+
+        assertEquals("buy oat milk", updated!!.text)
+        assertTrue(updated.updatedAt > item.updatedAt)
+        assertEquals(
+            "buy oat milk",
+            database.notesQueries.selectItemById(item.id!!).executeAsOne().text,
+        )
+        val plain = plaintext(item.id!!)
+        assertEquals("buy oat milk", plain["text"]!!.jsonPrimitive.content)
+        assertEquals(updated.updatedAt, plain["updated_at"]!!.jsonPrimitive.content.toLong())
+    }
+
+    @Test
+    fun anUnsyncedUpdateKeepsUpdatedAt() = runTest {
+        val notes = store()
+        keysReady()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Notes")
+        val item = notes.createItem(group.id!!, "buy milk")
+        val changesBefore = queue.count()
+        val updatedAtBefore = item.updatedAt
+
+        val updated = notes.updateItem(item.id!!, "buy oat milk", pushToSync = false)
+
+        assertEquals("buy oat milk", updated!!.text)
+        assertEquals(updatedAtBefore, updated.updatedAt)
+        assertEquals(changesBefore, queue.count(), "an internal update must not queue a change")
+    }
+
+    @Test
+    fun deleteItemRemovesTheRowAndQueuesTheDelete() = runTest {
+        val notes = store()
+        keysReady()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Notes")
+        val item = notes.createItem(group.id!!, "buy milk")
+
+        val deleted = notes.deleteItem(item.id!!)
+
+        assertEquals("buy milk", deleted!!.text)
+        assertNull(database.notesQueries.selectItemById(item.id!!).executeAsOneOrNull())
+        val row = changeRow(item.id!!)
+        assertEquals(SyncChangeTask.PUSH_MAP_DELETE_THUMBNAIL.value, row.type)
+        val plain = plaintext(item.id!!)
+        assertEquals("item", plain["table"]!!.jsonPrimitive.content)
+        assertEquals(1, plain["deleted"]!!.jsonPrimitive.int)
+    }
+
+    @Test
+    fun aNoteNeedsText() = runTest {
+        val notes = store()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Notes")
+
+        val failure = runCatching { notes.createItem(group.id!!, "  ") }
+
+        assertTrue(failure.isFailure)
+        assertTrue(notes.items(group.id!!).isEmpty())
+        assertNull(queue.get("user-1|"))
+    }
+}
