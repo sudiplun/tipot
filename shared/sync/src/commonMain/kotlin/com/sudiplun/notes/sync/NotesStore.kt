@@ -249,6 +249,109 @@ class NotesStore(
     }
 
     /**
+     * `createCategoryAndGroupsWithNotesOnFreshInstall`: the DND category with a
+     * "Notes" group and its welcome note, plus the "Tasks" category with a
+     * "Fitness" group and its four tasks. Rows are inserted directly, without
+     * queued changes, exactly like Flutter's fresh-install seed.
+     *
+     * Returns false when a marker says the seed already ran, or when the
+     * database already has categories (a migrated Flutter file, or a user who
+     * deleted everything and should not get the content back). The marker is a
+     * local preference, not a synced row.
+     */
+    suspend fun seedDefaults(
+        notesGroupTitle: String,
+        welcomeText: String,
+        tasksCategoryTitle: String,
+        fitnessGroupTitle: String,
+        tasks: List<String>,
+    ): Boolean = withContext(queryDispatcher) {
+        if (preferences.get(SEEDED_DEFAULTS) == "yes") return@withContext false
+        if (queries.selectAllCategories().executeAsList().isNotEmpty()) return@withContext false
+        val at = now()
+        database.transaction {
+            val dndId = randomId()
+            queries.insertCategory(
+                id = dndId,
+                profile_id = null,
+                title = DND,
+                color = colorFor(0),
+                position = 0,
+                archived_at = 0,
+                at = at,
+                state = 0,
+                updated_at = at,
+                thumbnail = null,
+            )
+            val notesGroupId = randomId()
+            queries.insertGroup(
+                id = notesGroupId,
+                category_id = dndId,
+                title = notesGroupTitle,
+                pinned = 0,
+                position = 0,
+                archived_at = 0,
+                color = colorFor(0),
+                at = at,
+                updated_at = at,
+                thumbnail = null,
+                data_ = null,
+                state = 0,
+            )
+            insertSeededItem(notesGroupId, welcomeText, ItemType.TEXT, at)
+
+            val tasksCategoryId = randomId()
+            queries.insertCategory(
+                id = tasksCategoryId,
+                profile_id = null,
+                title = tasksCategoryTitle,
+                color = colorFor(4),
+                position = 4,
+                archived_at = 0,
+                at = at,
+                state = 0,
+                updated_at = at,
+                thumbnail = null,
+            )
+            val fitnessGroupId = randomId()
+            queries.insertGroup(
+                id = fitnessGroupId,
+                category_id = tasksCategoryId,
+                title = fitnessGroupTitle,
+                pinned = 0,
+                position = 0,
+                archived_at = 0,
+                color = colorFor(0),
+                at = at,
+                updated_at = at,
+                thumbnail = null,
+                data_ = null,
+                state = 0,
+            )
+            tasks.forEach { insertSeededItem(fitnessGroupId, it, ItemType.TASK, at) }
+        }
+        preferences.put(SEEDED_DEFAULTS, "yes")
+        true
+    }
+
+    private fun insertSeededItem(groupId: String, text: String, type: ItemType, at: Long) {
+        queries.insertItem(
+            id = randomId(),
+            group_id = groupId,
+            text = text,
+            starred = 0,
+            pinned = 0,
+            archived_at = 0,
+            type = type.value.toLong(),
+            data_ = null,
+            at = at,
+            updated_at = at,
+            thumbnail = null,
+            state = 0,
+        )
+    }
+
+    /**
      * `ModelCategory.insert()`: a new category at the end of the list, with the
      * next palette color. Flutter indexes the color over categories+groups;
      * the category count is close enough here.
@@ -473,6 +576,36 @@ class NotesStore(
     }
 
     /**
+     * Flutter's `SyncUtils.pushLocalChanges`: every row that was created
+     * before key setup (the fresh-install seed, notes written offline) is
+     * encrypted and queued once, then a sync uploads it.
+     *
+     * Runs after the session exists; returns false when the
+     * `pushed_local_content_for_sync` marker is already set (every later
+     * launch), so local rows are never re-sent over newer server copies.
+     * The media steps stay out: rich notes cannot be created yet.
+     */
+    suspend fun pushLocalContent(): Boolean = withContext(queryDispatcher) {
+        if (preferences.get(SyncPreferenceKeys.PUSHED_LOCAL_CONTENT_FOR_SYNC) == "yes") {
+            return@withContext false
+        }
+        if (session() == null) return@withContext false
+        preferences.put(SyncPreferenceKeys.HAS_ENCRYPTION_KEYS, "yes")
+        queries.selectAllCategories().executeAsList().forEach {
+            queueChange(TABLE_CATEGORY, it.toModel().toMap())
+        }
+        queries.selectAllGroups().executeAsList().forEach {
+            queueChange(TABLE_GROUP, it.toModel().toMap())
+        }
+        queries.selectAllItems().executeAsList().forEach {
+            queueChange(TABLE_ITEM, it.toModel().toMap())
+        }
+        preferences.put(SyncPreferenceKeys.PUSHED_LOCAL_CONTENT_FOR_SYNC, "yes")
+        onChanged()
+        true
+    }
+
+    /**
      * Dart `SyncUtils.encryptAndPushChange`: the row is only queued when the
      * user has a master key and encryption is set up. Without them the row
      * stays local and the next sync (after onboarding) pushes it.
@@ -484,6 +617,16 @@ class NotesStore(
         mediaChanges: Boolean = false,
     ) {
         if (preferences.get(SyncPreferenceKeys.HAS_ENCRYPTION_KEYS) != "yes") return
+        queueChange(table, map, deleteTask, mediaChanges)
+    }
+
+    /** {@link enqueue} without the encryption gate; the caller has a session. */
+    private suspend fun queueChange(
+        table: String,
+        map: Map<String, Any?>,
+        deleteTask: Int = 0,
+        mediaChanges: Boolean = false,
+    ) {
         val active = session() ?: return
         val enqueued = enqueuer.build(
             row = JsonObject(map.mapValues { (_, value) -> value.toJsonElement() }),
@@ -520,6 +663,9 @@ class NotesStore(
 
         /** Dart's default `deleteTask`: delete the row and its thumbnail. */
         const val DELETE_TASK = 1
+
+        /** Local preference that records the fresh-install seed (not synced). */
+        const val SEEDED_DEFAULTS = "seeded_defaults"
 
         private val WHITESPACE = Regex("\\s+")
 

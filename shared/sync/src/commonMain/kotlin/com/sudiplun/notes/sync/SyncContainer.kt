@@ -220,6 +220,20 @@ class SyncContainer(
         engine?.triggerSync()
     }
 
+    /**
+     * Flutter's key-setup step: queue every row created before encryption
+     * existed (once, see [NotesStore.pushLocalContent]) and then run a cycle
+     * so the first fetch pulls the server content behind it. Returns true
+     * when this call did the upload.
+     */
+    suspend fun pushLocalContentThenSync(): Boolean {
+        start()
+        val notes = notes ?: return false
+        val pushed = notes.pushLocalContent()
+        engine?.triggerSync()
+        return pushed
+    }
+
     /** Ends the cycle, Realtime and the fallback poll; the database stays open. */
     suspend fun stop() {
         engine?.stop()

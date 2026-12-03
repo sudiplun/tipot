@@ -257,7 +257,9 @@ class AccountController(
     /** The words are written down; the session is filled. */
     fun finishAccessKeySetup() {
         _state.value = AccountUiState.Ready
-        container?.let { container -> scope.launch { runCatching { container.triggerSync() } } }
+        container?.let { container ->
+            scope.launch { runCatching { container.pushLocalContentThenSync() } }
+        }
     }
 
     fun signOut() {
@@ -277,9 +279,10 @@ class AccountController(
             OnboardingStep.Ready -> {
                 _state.value = AccountUiState.Ready
                 // Neither the session nor Realtime survives a restart, so run a
-                // cycle as soon as the keys are in place.
+                // cycle as soon as the keys are in place; rows created before
+                // the key existed (the fresh-install seed) are queued once.
                 container?.let { container ->
-                    scope.launch { runCatching { container.triggerSync() } }
+                    scope.launch { runCatching { container.pushLocalContentThenSync() } }
                 }
             }
             is OnboardingStep.UnlockPassword ->

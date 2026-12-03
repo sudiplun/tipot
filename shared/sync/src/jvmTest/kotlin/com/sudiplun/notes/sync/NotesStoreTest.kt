@@ -468,6 +468,104 @@ class NotesStoreTest {
     }
 
     @Test
+    fun freshInstallSeedsTheDefaultContent() = runTest {
+        val notes = store()
+        keysReady()
+
+        val seeded = notes.seedDefaults(
+            notesGroupTitle = "Notes",
+            welcomeText = "Welcome!",
+            tasksCategoryTitle = "Tasks",
+            fitnessGroupTitle = "Fitness",
+            tasks = listOf("Morning workout", "Meditate", "Water", "Steps"),
+        )
+
+        assertTrue(seeded)
+        val dnd = notes.dndCategory()
+        assertEquals(NotesStore.DND, dnd.title)
+        assertEquals(listOf("Notes"), notes.dndGroups().map { it.title })
+        assertEquals(
+            listOf("Welcome!"),
+            notes.items(notes.dndGroups().single().id!!).map { it.text },
+        )
+
+        val tasks = notes.categories().single()
+        assertEquals("Tasks", tasks.title)
+        assertEquals(NotesStore.COLORS[4], tasks.color)
+        assertEquals(4, tasks.position)
+        val fitness = notes.groups(tasks.id!!).single()
+        assertEquals("Fitness", fitness.title)
+        assertEquals(
+            setOf("Morning workout", "Meditate", "Water", "Steps"),
+            notes.items(fitness.id!!).map { it.text }.toSet(),
+        )
+        assertTrue(notes.items(fitness.id!!).all { it.type == ItemType.TASK })
+        assertEquals(0L, queue.count(), "the seed is local, like Flutter's")
+    }
+
+    @Test
+    fun seedDefaultsRunsOnlyOnce() = runTest {
+        val notes = store()
+        suspend fun seed() = notes.seedDefaults(
+            notesGroupTitle = "Notes",
+            welcomeText = "Welcome!",
+            tasksCategoryTitle = "Tasks",
+            fitnessGroupTitle = "Fitness",
+            tasks = emptyList(),
+        )
+
+        assertTrue(seed())
+        assertTrue(!seed(), "the preference marker stops a second seed")
+        assertEquals(2, notes.homeEntries().size)
+    }
+
+    @Test
+    fun pushLocalContentQueuesTheSeedOnce() = runTest {
+        val notes = store()
+        notes.seedDefaults(
+            notesGroupTitle = "Notes",
+            welcomeText = "Welcome!",
+            tasksCategoryTitle = "Tasks",
+            fitnessGroupTitle = "Fitness",
+            tasks = listOf("A", "B", "C", "D"),
+        )
+        // The seed predates the master key, so nothing was queued then.
+        assertEquals(0L, queue.count())
+
+        keysReady()
+        assertTrue(notes.pushLocalContent())
+        // 2 categories + 2 groups + 5 items, each a queued change.
+        assertEquals(9L, queue.count())
+        assertEquals(
+            "yes",
+            preferences.get(SyncPreferenceKeys.PUSHED_LOCAL_CONTENT_FOR_SYNC),
+        )
+
+        assertTrue(!notes.pushLocalContent(), "the marker stops a second push")
+        assertEquals(9L, queue.count(), "no rows are re-encrypted")
+    }
+
+    @Test
+    fun seedDefaultsLeavesExistingContentAlone() = runTest {
+        val notes = store()
+        notes.createCategory("Work")
+
+        // A database that already has content (a migrated Flutter file, or a
+        // user who deleted the seed) is left alone even without the marker.
+        val seeded = notes.seedDefaults(
+            notesGroupTitle = "Notes",
+            welcomeText = "Welcome!",
+            tasksCategoryTitle = "Tasks",
+            fitnessGroupTitle = "Fitness",
+            tasks = emptyList(),
+        )
+
+        assertTrue(!seeded)
+        assertEquals(listOf("Work"), notes.categories().map { it.title })
+        assertEquals(emptyList(), notes.dndGroups())
+    }
+
+    @Test
     fun homeEntriesInterleaveDndGroupsByPosition() = runTest {
         val notes = store()
         val work = notes.createCategory("Work")
