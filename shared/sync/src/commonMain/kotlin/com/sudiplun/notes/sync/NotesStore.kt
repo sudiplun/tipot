@@ -2,6 +2,7 @@ package com.sudiplun.notes.sync
 
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
+import com.sudiplun.notes.core.ContactEntry
 import com.sudiplun.notes.core.FtsBackend
 import com.sudiplun.notes.core.ItemType
 import com.sudiplun.notes.core.MapCodec
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -471,21 +473,31 @@ class NotesStore(
      */
     suspend fun createMediaItem(groupId: String, media: PreparedMedia): ItemModel {
         val at = now()
-        val image = media.type == ItemType.IMAGE
+        val kind = when (media.type) {
+            ItemType.IMAGE -> "image"
+            ItemType.VIDEO -> "video"
+            ItemType.AUDIO -> "audio"
+            else -> "document"
+        }
         val data = JsonObject(
             buildMap<String, JsonElement> {
                 put("path", JsonPrimitive(media.path))
                 put("mime", JsonPrimitive(media.mime))
                 put("name", JsonPrimitive(media.fileName))
                 put("size", JsonPrimitive(media.size))
-                // Dart's data map only carries `title` for documents.
-                if (!image) put("title", JsonPrimitive(media.title))
+                // Dart's data map carries `title` for documents and the
+                // duration/aspect for video and audio notes.
+                if (media.type == ItemType.DOCUMENT) {
+                    put("title", JsonPrimitive(media.title))
+                }
+                media.aspect?.let { put("aspect", JsonPrimitive(it)) }
+                media.duration?.let { put("duration", JsonPrimitive(it)) }
             },
         ).toString()
         val item = ItemModel(
             id = randomId(),
             groupId = groupId,
-            text = "DND|${if (image) "#image" else "#document"}|${media.fileName}",
+            text = "DND|#$kind|${media.fileName}",
             type = media.type,
             thumbnail = media.thumbnail,
             data = data,
@@ -510,6 +522,90 @@ class NotesStore(
             queries.insertItemFile(item.id!!, media.fileName)
         }
         enqueue(TABLE_ITEM, item.toMap(), mediaChanges = true)
+        return item
+    }
+
+    /** `DND|#location` with `data` = `{"lat": .., "lng": ..}`. */
+    suspend fun createLocationItem(
+        groupId: String,
+        latitude: Double,
+        longitude: Double,
+    ): ItemModel = createRichItem(
+        groupId = groupId,
+        text = "DND|#location",
+        type = ItemType.LOCATION,
+        thumbnail = null,
+        data = JsonObject(
+            mapOf(
+                "lat" to JsonPrimitive(latitude),
+                "lng" to JsonPrimitive(longitude),
+            ),
+        ).toString(),
+    )
+
+    /**
+     * `page_contact_pick` -> `DND|#contact|name|first|last|phones` with the
+     * contact's photo thumbnail (Flutter's `photo?.thumbnail`). The KMP contact
+     * directory exposes the display name and phones only, so `first`, `last`,
+     * `emails` and `addresses` stay empty, as if the phone had none.
+     */
+    suspend fun createContactItem(groupId: String, contact: ContactEntry): ItemModel {
+        val name = contact.displayName.orEmpty()
+        val phones = contact.phones
+        val data = JsonObject(
+            buildMap<String, JsonElement> {
+                put("name", JsonPrimitive(name))
+                put("first", JsonPrimitive(""))
+                put("last", JsonPrimitive(""))
+                put("phones", JsonArray(phones.map { JsonPrimitive(it) }))
+                put("emails", JsonArray(emptyList()))
+                put("addresses", JsonArray(emptyList()))
+            },
+        ).toString()
+        return createRichItem(
+            groupId = groupId,
+            text = "DND|#contact|$name|||${phones.joinToString("|")}",
+            type = ItemType.CONTACT,
+            thumbnail = contact.photoThumbnail,
+            data = data,
+        )
+    }
+
+    private suspend fun createRichItem(
+        groupId: String,
+        text: String,
+        type: ItemType,
+        thumbnail: ByteArray?,
+        data: String,
+    ): ItemModel {
+        val at = now()
+        val item = ItemModel(
+            id = randomId(),
+            groupId = groupId,
+            text = text,
+            type = type,
+            thumbnail = thumbnail,
+            data = data,
+            at = at,
+            updatedAt = at,
+        )
+        queries.insertItem(
+            id = item.id!!,
+            group_id = item.groupId,
+            text = item.text,
+            starred = 0,
+            pinned = 0,
+            archived_at = 0,
+            type = item.type.value.toLong(),
+            data_ = item.data,
+            at = at,
+            updated_at = at,
+            thumbnail = MapCodec.bytesToBase64(thumbnail),
+            state = 0,
+        )
+        // The contact's photo travels through the thumbnail step; a location
+        // has neither thumbnail nor file.
+        enqueue(TABLE_ITEM, item.toMap(), mediaChanges = thumbnail != null)
         return item
     }
 

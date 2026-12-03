@@ -56,6 +56,10 @@ kotlin {
         }
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
+            // `video_player` + `just_audio` equivalent: ExoPlayer with its
+            // built-in transport controls for audio and video notes.
+            implementation(libs.androidx.media3.exoplayer)
+            implementation(libs.androidx.media3.ui)
             implementation(compose.preview)
         }
         jvmMain.dependencies {

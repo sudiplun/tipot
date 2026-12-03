@@ -2,6 +2,7 @@ package com.sudiplun.notes.core
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class MimeTypesTest {
@@ -41,5 +42,55 @@ class MimeTypesTest {
 
         assertNull(MediaData.parse(null))
         assertNull(MediaData.parse("not json"))
+    }
+
+    @Test
+    fun parsesVideoAndAudioData() {
+        val video = MediaData.parse(
+            """{"path":"/docs/video/v.mp4","mime":"video/mp4",""" +
+                """"name":"v.mp4","size":10,"aspect":1.5,"duration":"00:12"}""",
+        )
+        assertEquals(1.5, video?.aspect)
+        assertEquals("00:12", video?.duration)
+
+        val audio = MediaData.parse(
+            """{"path":"/docs/audio/a.mp3","duration":"01:05"}""",
+        )
+        assertNull(audio?.aspect)
+        assertEquals("01:05", audio?.duration)
+    }
+
+    @Test
+    fun formatsMediaDurationsLikeFlutter() {
+        assertEquals("00:05", MediaDurations.format(5))
+        assertEquals("01:05", MediaDurations.format(65))
+        assertEquals("01:00:00", MediaDurations.format(3600))
+        assertEquals("02:03:04", MediaDurations.format(7384))
+    }
+
+    @Test
+    fun parsesStoredContactData() {
+        val contact = ContactData.parse(
+            """{"name":"Ada","first":"","last":"",""" +
+                """"phones":["555-0100"],"emails":["a@b.c"],"addresses":[]}""",
+        )
+        assertEquals("Ada", contact?.name)
+        assertEquals(listOf("555-0100"), contact?.phones)
+        assertEquals(listOf("a@b.c"), contact?.emails)
+        assertEquals(emptyList(), contact?.addresses)
+
+        assertNull(ContactData.parse(null))
+        assertNull(ContactData.parse("not json"))
+    }
+
+    @Test
+    fun parsesStoredLocationData() {
+        assertEquals(
+            GeoPosition(51.5, -0.12),
+            LocationData.parse("{\"lat\":51.5,\"lng\":-0.12}"),
+        )
+        assertNull(LocationData.parse("{\"lat\":51.5}"))
+        assertNull(LocationData.parse(null))
+        assertNull(LocationData.parse("not json"))
     }
 }

@@ -1,6 +1,7 @@
 package com.sudiplun.notes.sync
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.sudiplun.notes.core.ContactEntry
 import com.sudiplun.notes.core.FtsBackend
 import com.sudiplun.notes.core.ItemType
 import com.sudiplun.notes.core.MediaData
@@ -17,7 +18,10 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlin.test.AfterTest
@@ -556,7 +560,7 @@ class NotesStoreTest {
         val category = notes.createCategory("Work")
         val group = notes.createGroup(category.id!!, "Cats")
         val thumbnail = byteArrayOf(9, 9, 9)
-        val intake = MediaFileIntake(mediaPaths, files) { thumbnail }
+        val intake = MediaFileIntake(mediaPaths, files, thumbnails = { thumbnail })
 
         val media = assertNotNull(intake.prepare("/tmp/cat.png"))
         assertEquals(ItemType.IMAGE, media.type)
@@ -745,6 +749,114 @@ class NotesStoreTest {
 
         assertEquals(listOf("two"), emissions.last())
         job.cancel()
+    }
+
+    @Test
+    fun locationNoteStoresCoordinatesWithoutAFile() = runTest {
+        val notes = store()
+        keysReady()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Places")
+
+        val item = notes.createLocationItem(group.id!!, 51.5, -0.12)
+
+        assertEquals(ItemType.LOCATION, item.type)
+        assertEquals("DND|#location", item.text)
+        assertNull(item.thumbnail)
+        val plain = plaintext(item.id!!)
+        assertEquals("item", plain["table"]!!.jsonPrimitive.content)
+        val data = Json.parseToJsonElement(
+            plain["data"]!!.jsonPrimitive.content,
+        ).jsonObject
+        assertEquals(51.5, data["lat"]!!.jsonPrimitive.double)
+        assertEquals(-0.12, data["lng"]!!.jsonPrimitive.double)
+        assertEquals(0, plain["thumbnail"]!!.jsonPrimitive.int)
+        // The category, the group and the note are each queued.
+        assertEquals(3L, queue.count())
+    }
+
+    @Test
+    fun contactNoteStoresItsNamePhonesAndPhoto() = runTest {
+        val notes = store()
+        keysReady()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "People")
+        val photo = byteArrayOf(7, 7)
+
+        val item = notes.createContactItem(
+            group.id!!,
+            ContactEntry(
+                id = "contact-1",
+                displayName = "Ada Lovelace",
+                phones = listOf("555-0100", "555-0101"),
+                photoThumbnail = photo,
+            ),
+        )
+
+        assertEquals(ItemType.CONTACT, item.type)
+        assertEquals("DND|#contact|Ada Lovelace|||555-0100|555-0101", item.text)
+        assertEquals(photo.toList(), item.thumbnail?.toList())
+        val plain = plaintext(item.id!!)
+        val data = Json.parseToJsonElement(
+            plain["data"]!!.jsonPrimitive.content,
+        ).jsonObject
+        assertEquals("Ada Lovelace", data["name"]!!.jsonPrimitive.content)
+        assertEquals(2, data["phones"]!!.jsonArray.size)
+        assertEquals(0, data["emails"]!!.jsonArray.size)
+        assertEquals(1, plain["thumbnail"]!!.jsonPrimitive.int)
+        assertEquals(3L, queue.count())
+    }
+
+    @Test
+    fun videoAndAudioNotesStoreTheirMediaData() = runTest {
+        val notes = store()
+        keysReady()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Media")
+
+        val video = notes.createMediaItem(
+            group.id!!,
+            PreparedMedia(
+                path = "/docs/video/hash.mp4",
+                fileName = "hash.mp4",
+                title = "movie.mp4",
+                size = 100,
+                mime = "video/mp4",
+                type = ItemType.VIDEO,
+                thumbnail = byteArrayOf(3, 3),
+                aspect = 1.5,
+                durationSeconds = 12,
+            ),
+        )
+        val audio = notes.createMediaItem(
+            group.id!!,
+            PreparedMedia(
+                path = "/docs/audio/hash.mp3",
+                fileName = "hash.mp3",
+                title = "song.mp3",
+                size = 50,
+                mime = "audio/mpeg",
+                type = ItemType.AUDIO,
+                thumbnail = null,
+                durationSeconds = 65,
+            ),
+        )
+
+        assertEquals("DND|#video|hash.mp4", video.text)
+        assertEquals("DND|#audio|hash.mp3", audio.text)
+        val videoData = Json.parseToJsonElement(
+            plaintext(video.id!!)["data"]!!.jsonPrimitive.content,
+        ).jsonObject
+        assertEquals(1.5, videoData["aspect"]!!.jsonPrimitive.double)
+        assertEquals("00:12", videoData["duration"]!!.jsonPrimitive.content)
+        assertEquals("hash.mp4", videoData["name"]!!.jsonPrimitive.content)
+        assertNull(videoData["title"])
+        val audioData = Json.parseToJsonElement(
+            plaintext(audio.id!!)["data"]!!.jsonPrimitive.content,
+        ).jsonObject
+        assertEquals("01:05", audioData["duration"]!!.jsonPrimitive.content)
+        assertNull(audioData["aspect"])
+        assertEquals(0, plaintext(audio.id!!)["thumbnail"]!!.jsonPrimitive.int)
     }
 
     @Test

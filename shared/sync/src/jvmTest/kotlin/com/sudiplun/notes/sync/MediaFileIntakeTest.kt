@@ -1,6 +1,8 @@
 package com.sudiplun.notes.sync
 
 import com.sudiplun.notes.core.ItemType
+import com.sudiplun.notes.core.MediaProbe
+import com.sudiplun.notes.core.VideoInfo
 import com.sudiplun.notes.crypto.Sha256
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -29,6 +31,15 @@ class MediaFileIntakeTest {
         }
     }
 
+    private class FakeProbe(
+        val video: VideoInfo? = null,
+        val audioSeconds: Long? = null,
+    ) : MediaProbe {
+        override suspend fun video(path: String): VideoInfo? = video
+
+        override suspend fun audioDurationSeconds(path: String): Long? = audioSeconds
+    }
+
     private val mediaPaths = object : LocalMediaPaths {
         override suspend fun filePath(mimeDirectory: String, fileName: String): String =
             "/docs/$mimeDirectory/$fileName"
@@ -42,7 +53,7 @@ class MediaFileIntakeTest {
         val bytes = byteArrayOf(1, 2, 3, 4)
         files.data["/tmp/cat.PNG"] = bytes
         val thumbnail = byteArrayOf(7, 7)
-        val intake = MediaFileIntake(mediaPaths, files) { thumbnail }
+        val intake = MediaFileIntake(mediaPaths, files, thumbnails = { thumbnail })
 
         val media = assertNotNull(intake.prepare("/tmp/cat.PNG"))
 
@@ -74,10 +85,52 @@ class MediaFileIntakeTest {
     }
 
     @Test
+    fun aVideoIsCopiedWithItsDurationAspectAndFrame() = runTest {
+        val files = FakeFiles()
+        files.data["/tmp/movie.mp4"] = byteArrayOf(1, 2, 3)
+        val frame = byteArrayOf(5, 5)
+        val probe = FakeProbe(video = VideoInfo(12, 1.5, frame))
+        val intake = MediaFileIntake(mediaPaths, files, probe = probe)
+
+        val media = assertNotNull(intake.prepare("/tmp/movie.mp4"))
+
+        assertEquals(ItemType.VIDEO, media.type)
+        assertEquals("video/mp4", media.mime)
+        assertEquals(frame.toList(), media.thumbnail?.toList())
+        assertEquals(1.5, media.aspect)
+        assertEquals(12L, media.durationSeconds)
+        assertEquals("00:12", media.duration)
+        assertTrue(files.data.containsKey(media.path))
+    }
+
+    @Test
+    fun anAudioFileKeepsItsDurationWithoutAThumbnail() = runTest {
+        val files = FakeFiles()
+        files.data["/tmp/song.mp3"] = byteArrayOf(4, 2)
+        val intake = MediaFileIntake(
+            mediaPaths,
+            files,
+            probe = FakeProbe(audioSeconds = 65),
+        )
+
+        val media = assertNotNull(intake.prepare("/tmp/song.mp3"))
+
+        assertEquals(ItemType.AUDIO, media.type)
+        assertEquals("audio/mpeg", media.mime)
+        assertNull(media.thumbnail)
+        assertEquals(65L, media.durationSeconds)
+        assertEquals("01:05", media.duration)
+    }
+
+    @Test
     fun aNonImageBecomesADocumentWithoutAThumbnail() = runTest {
         val files = FakeFiles()
         files.data["/tmp/report.pdf"] = byteArrayOf(1, 2)
-        val intake = MediaFileIntake(mediaPaths, files) { error("no thumbnail") }
+        val intake = MediaFileIntake(
+            mediaPaths,
+            files,
+            thumbnails = { error("no thumbnail") },
+        )
 
         val media = assertNotNull(intake.prepare("/tmp/report.pdf"))
 

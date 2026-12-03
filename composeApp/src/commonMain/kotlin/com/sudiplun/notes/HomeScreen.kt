@@ -3,6 +3,7 @@ package com.sudiplun.notes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,16 +11,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,15 +46,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
+import com.sudiplun.notes.core.ContactData
+import com.sudiplun.notes.core.ContactEntry
 import com.sudiplun.notes.core.ItemType
+import com.sudiplun.notes.core.LocationAccess
+import com.sudiplun.notes.core.LocationData
+import com.sudiplun.notes.core.LocationResult
 import com.sudiplun.notes.core.MediaData
 import com.sudiplun.notes.core.model.Category
 import com.sudiplun.notes.core.model.Group
@@ -62,6 +75,7 @@ import com.sudiplun.notes.resources.cancelButtonLabel
 import com.sudiplun.notes.resources.categoryTitleHint
 import com.sudiplun.notes.resources.changeTaskTypeTooltip
 import com.sudiplun.notes.resources.closeTooltip
+import com.sudiplun.notes.resources.contactAttachmentLabel
 import com.sudiplun.notes.resources.deleteGroupButtonLabel
 import com.sudiplun.notes.resources.editNoteTooltip
 import com.sudiplun.notes.resources.emptyHomePageMessage
@@ -73,10 +87,24 @@ import com.sudiplun.notes.resources.fileSizeUnitKilobytes
 import com.sudiplun.notes.resources.fileSizeUnitMegabytes
 import com.sudiplun.notes.resources.fileSizeZero
 import com.sudiplun.notes.resources.filesAttachmentLabel
+import com.sudiplun.notes.resources.grantPermissionButtonLabel
 import com.sudiplun.notes.resources.groupTitleHint
 import com.sudiplun.notes.resources.imagesAttachmentLabel
+import com.sudiplun.notes.resources.latitudeLabel
+import com.sudiplun.notes.resources.locationAttachmentLabel
+import com.sudiplun.notes.resources.locationItemLabel
+import com.sudiplun.notes.resources.locationServicesTitle
+import com.sudiplun.notes.resources.longitudeLabel
+import com.sudiplun.notes.resources.openSettingsButtonLabel
+import com.sudiplun.notes.resources.permissionRequiredText
+import com.sudiplun.notes.resources.pickContactTitle
+import com.sudiplun.notes.resources.pleaseEnableLocationServicesContent
+import com.sudiplun.notes.resources.selectLocationTitle
+import com.sudiplun.notes.resources.useCurrentLocationTooltip
 import com.sudiplun.notes.resources.moveToTrashTooltip
+import com.sudiplun.notes.resources.noteTypeAudio
 import com.sudiplun.notes.resources.noteTypeEmpty
+import com.sudiplun.notes.resources.noteTypeVideo
 import com.sudiplun.notes.resources.okButtonLabel
 import com.sudiplun.notes.resources.pinUnpinNotesTooltip
 import com.sudiplun.notes.resources.recentNotesMenuItemLabel
@@ -153,6 +181,8 @@ fun HomeScreen(
     var dialog by remember { mutableStateOf<HomeDialog?>(null) }
     var editing by remember { mutableStateOf<Item?>(null) }
     var viewing by remember { mutableStateOf<Item?>(null) }
+    var locationDialog by remember { mutableStateOf(false) }
+    var contactDialog by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -205,6 +235,26 @@ fun HomeScreen(
     fun openMedia(item: Item) {
         when (item.type) {
             ItemType.IMAGE -> viewing = item
+            ItemType.LOCATION -> {
+                val position = LocationData.parse(item.data)
+                if (position == null) {
+                    error = fileNotAvailable
+                } else {
+                    // Flutter's `openLocationInMap`: Google Maps, then Apple
+                    // Maps, then the browser.
+                    scope.launch {
+                        services.integrations.openLocation(
+                            position.latitude,
+                            position.longitude,
+                        )
+                    }
+                }
+            }
+            // Flutter's `addToContacts` is still a TODO, so the editor is the
+            // only way to reach the contact actions here.
+            ItemType.CONTACT -> editing = item
+            // Flutter's `viewImageVideo`: the viewer plays video and audio.
+            ItemType.VIDEO, ItemType.AUDIO -> viewing = item
             ItemType.DOCUMENT -> {
                 val path = MediaData.parse(item.data)?.path
                 if (path == null) {
@@ -439,6 +489,12 @@ fun HomeScreen(
                                 ) {
                                     Text(stringResource(Res.string.filesAttachmentLabel))
                                 }
+                                TextButton(onClick = { locationDialog = true }) {
+                                    Text(stringResource(Res.string.locationAttachmentLabel))
+                                }
+                                TextButton(onClick = { contactDialog = true }) {
+                                    Text(stringResource(Res.string.contactAttachmentLabel))
+                                }
                             }
                         }
                         NoteList(
@@ -504,6 +560,27 @@ fun HomeScreen(
 
     viewing?.let { item ->
         MediaViewer(item = item, onDismiss = { viewing = null })
+    }
+
+    val activeGroup = (level as? HomeLevel.Items)?.group
+    if (locationDialog && activeGroup != null) {
+        LocationPickerDialog(
+            location = services.location,
+            onDismiss = { locationDialog = false },
+            onPick = { latitude, longitude ->
+                locationDialog = false
+                mutate { it.createLocationItem(activeGroup.id!!, latitude, longitude) }
+            },
+        )
+    }
+    if (contactDialog && activeGroup != null) {
+        ContactPickerDialog(
+            services = services,
+            onDismiss = { contactDialog = false },
+            onPick = { contact ->
+                mutate { it.createContactItem(activeGroup.id!!, contact) }
+            },
+        )
     }
 }
 
@@ -594,19 +671,34 @@ private fun NoteList(
             val task = item.type == ItemType.TASK || item.type == ItemType.COMPLETED_TASK
             val completed = item.type == ItemType.COMPLETED_TASK
             val image = item.type == ItemType.IMAGE
+            val video = item.type == ItemType.VIDEO
+            val audio = item.type == ItemType.AUDIO
             val document = item.type == ItemType.DOCUMENT
+            val location = item.type == ItemType.LOCATION
+            val contact = item.type == ItemType.CONTACT
             // The thumbnail is a PNG stored inline on the row; decoding it
             // once per note keeps the list cheap to scroll.
             val thumbnail = remember(item.id, item.thumbnail) {
                 item.thumbnail?.let { decodeImage(it) }
             }
             val info = remember(item.data) {
-                if (image || document) MediaData.parse(item.data) else null
+                if (image || video || audio || document) {
+                    MediaData.parse(item.data)
+                } else {
+                    null
+                }
+            }
+            val contactInfo = remember(item.data) {
+                if (contact) ContactData.parse(item.data) else null
             }
             val title = info?.title ?: item.text
             Card(
                 modifier = Modifier.clickable {
-                    if (image || document) onOpenMedia(item) else onClick(item)
+                    when {
+                        image || video || audio || document || location ->
+                            onOpenMedia(item)
+                        else -> onClick(item)
+                    }
                 },
             ) {
                 Row(
@@ -622,13 +714,30 @@ private fun NoteList(
                             onCheckedChange = { onToggleCompleted(item, it) },
                         )
                     }
-                    if (image && thumbnail != null) {
+                    if ((image || contact) && thumbnail != null) {
                         Image(
                             bitmap = thumbnail,
                             contentDescription = title,
-                            modifier = Modifier.size(56.dp),
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(CircleShape),
                             contentScale = ContentScale.Crop,
                         )
+                    }
+                    if (video && thumbnail != null) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Image(
+                                bitmap = thumbnail,
+                                contentDescription = stringResource(
+                                    Res.string.noteTypeVideo,
+                                ),
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(8.dp)),
+                                contentScale = ContentScale.Crop,
+                            )
+                            Text("\u25B6", color = Color.White, fontSize = 18.sp)
+                        }
                     }
                     Column(Modifier.weight(1f)) {
                         when {
@@ -637,6 +746,60 @@ private fun NoteList(
                                 stringResource(Res.string.fileNotAvailableYet),
                                 style = MaterialTheme.typography.bodyLarge,
                             )
+                            location -> Text(
+                                stringResource(Res.string.locationItemLabel),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            video -> {
+                                Text(
+                                    stringResource(Res.string.noteTypeVideo),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                Text(
+                                    readableFileSize(info?.size),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                info?.duration?.let { duration ->
+                                    Text(
+                                        duration,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            audio -> {
+                                Text(
+                                    stringResource(Res.string.noteTypeAudio),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                Text(
+                                    readableFileSize(info?.size),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                info?.duration?.let { duration ->
+                                    Text(
+                                        duration,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            contact -> {
+                                Text(
+                                    contactInfo?.name?.ifEmpty { item.text }
+                                        ?: item.text,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                contactInfo?.phones?.forEach { phone ->
+                                    Text(
+                                        phone,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                             document -> {
                                 Text(
                                     info?.title ?: item.text,
@@ -964,17 +1127,195 @@ private fun NoteEditorDialog(
 }
 
 /**
- * `page_media_viewer` for the image notes the app can display: the image
- * fills the screen (the local file, or the inline thumbnail when the file has
- * not downloaded yet) and a close button dismisses it. Flutter's pager,
- * zooming and the video player are not here yet.
+ * The KMP replacement for Flutter's map picker (`page_location_pick`): two
+ * coordinate fields plus "use current location". Flutter places the point on a
+ * Google map; without a map dependency the fields are the picker, validated
+ * with the map's latitude/longitude ranges.
+ */
+@Composable
+private fun LocationPickerDialog(
+    location: LocationAccess,
+    onDismiss: () -> Unit,
+    onPick: (Double, Double) -> Unit,
+) {
+    var latitudeText by remember { mutableStateOf("") }
+    var longitudeText by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val serviceDisabled = stringResource(Res.string.pleaseEnableLocationServicesContent)
+    val permissionRequired = stringResource(Res.string.permissionRequiredText)
+    val latitude = latitudeText.toDoubleOrNull()
+    val longitude = longitudeText.toDoubleOrNull()
+    val valid = latitude != null && longitude != null &&
+        latitude in -90.0..90.0 && longitude in -180.0..180.0
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.selectLocationTitle)) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = latitudeText,
+                    onValueChange = { latitudeText = it },
+                    label = { Text(stringResource(Res.string.latitudeLabel)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+                OutlinedTextField(
+                    value = longitudeText,
+                    onValueChange = { longitudeText = it },
+                    label = { Text(stringResource(Res.string.longitudeLabel)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            when (val result = location.current()) {
+                                is LocationResult.Position -> {
+                                    latitudeText = result.position.latitude.toString()
+                                    longitudeText = result.position.longitude.toString()
+                                    error = null
+                                }
+                                LocationResult.ServiceDisabled -> error = serviceDisabled
+                                is LocationResult.PermissionDenied -> error = permissionRequired
+                                LocationResult.Unavailable -> error = null
+                            }
+                        }
+                    },
+                ) {
+                    Text(stringResource(Res.string.useCurrentLocationTooltip))
+                }
+                error?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = valid,
+                onClick = { onPick(latitude!!, longitude!!) },
+            ) {
+                Text(stringResource(Res.string.okButtonLabel))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(Res.string.cancelButtonLabel))
+            }
+        },
+    )
+}
+
+/**
+ * `page_contact_pick`: request the read/write permission, list the device
+ * contacts, and hand the picked one back. Flutter shows a spinner while the
+ * contacts load and a settings shortcut when the permission was denied.
+ */
+@Composable
+private fun ContactPickerDialog(
+    services: AppServices,
+    onDismiss: () -> Unit,
+    onPick: (ContactEntry) -> Unit,
+) {
+    var contacts by remember { mutableStateOf<List<ContactEntry>?>(null) }
+    var denied by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(services) {
+        val directory = services.integrations.contacts
+        if (directory.requestReadWrite()) {
+            contacts = directory.all()
+        } else {
+            denied = true
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.pickContactTitle)) },
+        text = {
+            when {
+                denied -> Column {
+                    Text(stringResource(Res.string.permissionRequiredText))
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                services.integrations.contacts.openSettings()
+                            }
+                        },
+                    ) {
+                        Text(stringResource(Res.string.grantPermissionButtonLabel))
+                    }
+                }
+                contacts == null -> CircularProgressIndicator()
+                else -> LazyColumn(Modifier.heightIn(max = 400.dp)) {
+                    items(contacts.orEmpty(), key = { it.id }) { contact ->
+                        val name = contact.displayName?.ifEmpty { null }
+                            ?: stringResource(Res.string.noteTypeEmpty)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onPick(contact)
+                                    onDismiss()
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            val thumbnail = remember(contact.id, contact.photoThumbnail) {
+                                contact.photoThumbnail?.let { decodeImage(it) }
+                            }
+                            if (thumbnail != null) {
+                                Image(
+                                    bitmap = thumbnail,
+                                    contentDescription = name,
+                                    modifier = Modifier.size(40.dp).clip(CircleShape),
+                                    contentScale = ContentScale.Crop,
+                                )
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(name, style = MaterialTheme.typography.bodyLarge)
+                                contact.phones.forEach { phone ->
+                                    Text(
+                                        phone,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(Res.string.cancelButtonLabel))
+            }
+        },
+    )
+}
+
+/**
+ * `page_media_viewer`: an image fills the screen (the local file, or the
+ * inline thumbnail when the file has not downloaded yet); a video or audio
+ * note plays through [PlatformMediaPlayer]. Flutter's pager and zooming are
+ * still not here.
  */
 @Composable
 private fun MediaViewer(item: Item, onDismiss: () -> Unit) {
-    val path = remember(item.data) { MediaData.parse(item.data)?.path }
-    val image = remember(path, item.thumbnail) {
-        path?.let { decodeImageFile(it) }
-            ?: item.thumbnail?.let { decodeImage(it) }
+    val info = remember(item.data) { MediaData.parse(item.data) }
+    val path = info?.path
+    val image = remember(item.type, path, item.thumbnail) {
+        if (item.type != ItemType.IMAGE) {
+            null
+        } else {
+            path?.let { decodeImageFile(it) }
+                ?: item.thumbnail?.let { decodeImage(it) }
+        }
     }
     Dialog(
         onDismissRequest = onDismiss,
@@ -987,18 +1328,42 @@ private fun MediaViewer(item: Item, onDismiss: () -> Unit) {
                 .clickable(onClick = onDismiss),
             contentAlignment = Alignment.Center,
         ) {
-            if (image == null) {
-                Text(
-                    stringResource(Res.string.fileNotAvailableYet),
-                    color = Color.White,
-                )
-            } else {
-                Image(
-                    bitmap = image,
-                    contentDescription = item.text,
-                    modifier = Modifier.fillMaxWidth(),
-                    contentScale = ContentScale.Fit,
-                )
+            when (item.type) {
+                ItemType.VIDEO, ItemType.AUDIO -> {
+                    if (path == null) {
+                        Text(
+                            stringResource(Res.string.fileNotAvailableYet),
+                            color = Color.White,
+                        )
+                    } else {
+                        PlatformMediaPlayer(
+                            path = path,
+                            video = item.type == ItemType.VIDEO,
+                            modifier = if (item.type == ItemType.VIDEO) {
+                                Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio((info?.aspect ?: 16.0 / 9).toFloat())
+                            } else {
+                                Modifier.fillMaxWidth().height(200.dp)
+                            },
+                        )
+                    }
+                }
+                else -> {
+                    if (image == null) {
+                        Text(
+                            stringResource(Res.string.fileNotAvailableYet),
+                            color = Color.White,
+                        )
+                    } else {
+                        Image(
+                            bitmap = image,
+                            contentDescription = item.text,
+                            modifier = Modifier.fillMaxWidth(),
+                            contentScale = ContentScale.Fit,
+                        )
+                    }
+                }
             }
             TextButton(
                 onClick = onDismiss,

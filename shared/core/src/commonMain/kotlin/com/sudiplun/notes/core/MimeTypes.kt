@@ -22,7 +22,7 @@ object MimeTypes {
         "heic" to "image/heic",
         "heif" to "image/heif",
         "avif" to "image/avif",
-        // video and audio, so a picked one becomes a document-style note
+        // video and audio notes
         "mp4" to "video/mp4",
         "mov" to "video/quicktime",
         "webm" to "video/webm",
@@ -57,6 +57,10 @@ object MimeTypes {
     fun extension(name: String): String = name.substringAfterLast('.', "")
 
     fun isImage(mime: String): Boolean = mime.startsWith("image/")
+
+    fun isVideo(mime: String): Boolean = mime.startsWith("video/")
+
+    fun isAudio(mime: String): Boolean = mime.startsWith("audio/")
 
     /** `getFilePath`'s `mimeDirectory`, the first segment of the MIME type. */
     fun directory(mime: String): String = mime.substringBefore('/')

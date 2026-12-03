@@ -18,7 +18,7 @@ sync, and Compose UI code.
 | 2 | Supabase + `SyncEngine` | ✅ Maps, thumbnails, files, Realtime, offline integration test, `SyncContainer` wired into the shell |
 | 2–3 | Auth + onboarding | ✅ Sign-in/sign-up, device registration, password or 24-word master-key setup, Compose flow |
 | 3 | Platform services (keystore, biometrics, background sync, system integrations) | ✅ Backends + `AppServices` composition root wired into the shell |
-| 4 | Rich media & maps | 🚧 Image/doc notes, thumbnails and a media viewer; video/audio/location/contact and maps still open |
+| 4 | Rich media & maps | 🚧 Image/doc/location/contact/video/audio notes, thumbnails, pickers, a media viewer and playback; date notes and maps still open |
 | 5 | Full Compose UI port | 🚧 Home data layer + categories/groups/notes screens, localization resources |
 | 6 | CI/CD & release packaging | ⬜ Not started |
 
@@ -209,11 +209,20 @@ into the media directory under its SHA-256 hash, images get a 200 px PNG
 thumbnail, an `itemfile` link is recorded, and the change is queued with
 media upload steps. The note list shows the thumbnail or the document name
 and size; an image opens in a full-screen viewer and a document opens through
-the platform file handler. Deleting the only note that uses a file removes it
-and queues `deleteTask = 2`.
+the platform file handler. Location notes are created from a coordinate
+picker (fields plus "use current location") and open in the platform map app;
+contact notes are created from the device contact list (permission, photo and
+phones) and their row shows the name, phones and photo. Video and audio
+picked through Files become video/audio notes (`DND|#video|name` /
+`DND|#audio|name`) with their duration, video aspect and frame thumbnail;
+opening one plays it in the viewer (ExoPlayer on Android, the system player
+on the desktop). Deleting the only note that uses a file removes it and
+queues `deleteTask = 2`.
 
-Not ported yet: `group_id` edits, video/audio/location/contact/date notes and
-playback, the viewer's pager and zoom, search paging and the group/category
+Not ported yet: `group_id` edits, date notes, the map-based location
+picker, the contact's first/last/emails/addresses and "add to contacts",
+the viewer's pager/zoom and Flutter's audio waveform/seek UI, desktop video
+metadata/thumbnails, search paging and the group/category
 labels on results, creating groups from the DND page, the trash's Groups and
 Categories tabs with multi-select, drag-and-drop ordering and the settings
 pages. The Recent list and the `recentNotesMenuItemLabel` string are KMP
