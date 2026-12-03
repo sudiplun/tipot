@@ -69,6 +69,8 @@ dependencies {
     implementation(projects.composeApp)
     // MainActivity reads the build's Supabase keys into a SyncConfig.
     implementation(projects.shared.sync)
+    // Installs soundscape's AndroidContextHolder in the Application.
+    implementation(libs.soundscape.recorder)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.activity.core)
 }

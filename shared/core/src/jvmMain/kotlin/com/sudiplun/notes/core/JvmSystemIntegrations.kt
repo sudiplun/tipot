@@ -17,7 +17,10 @@ import java.util.concurrent.TimeUnit
  */
 class JvmSystemIntegrations(
     private val runner: ExternalCommandRunner = ExternalCommandRunner(),
-) : UrlLauncher, AppFileOpener, FilePicker {
+) : UrlLauncher, AppFileOpener, FilePicker, MicrophoneService {
+
+    /** No runtime microphone permission on the desktop. */
+    override suspend fun requestAccess(): Boolean = true
 
     override suspend fun canLaunch(url: String): Boolean =
         withContext(Dispatchers.IO) { commandAvailable("xdg-open") }

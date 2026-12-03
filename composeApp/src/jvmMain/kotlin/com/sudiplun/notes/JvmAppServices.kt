@@ -82,6 +82,7 @@ fun createDesktopAppServices(
             urlLauncher = integrations,
             filePicker = integrations,
             fileOpener = integrations,
+            microphone = integrations,
         ),
         sync = sync,
         account = account,

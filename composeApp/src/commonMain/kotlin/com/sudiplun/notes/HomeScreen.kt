@@ -157,6 +157,7 @@ import com.sudiplun.notes.resources.tuesdayLabel
 import com.sudiplun.notes.resources.useCurrentLocationTooltip
 import com.sudiplun.notes.resources.moveToTrashTooltip
 import com.sudiplun.notes.resources.noteBorderToggleLabel
+import com.sudiplun.notes.resources.microphonePermissionRequired
 import com.sudiplun.notes.resources.noteTypeAudio
 import com.sudiplun.notes.resources.noteTypeEmpty
 import com.sudiplun.notes.resources.noteTypeVideo
@@ -273,6 +274,7 @@ fun HomeScreen(
     var dialog by remember { mutableStateOf<HomeDialog?>(null) }
     var editing by remember { mutableStateOf<Item?>(null) }
     var viewing by remember { mutableStateOf<Item?>(null) }
+    var recordingDialog by remember { mutableStateOf(false) }
     var locationDialog by remember { mutableStateOf(false) }
     var contactDialog by remember { mutableStateOf(false) }
     var goToDatePicker by remember { mutableStateOf(false) }
@@ -349,6 +351,8 @@ fun HomeScreen(
     val recent by recentFlow.collectAsState(emptyList())
     val dndGroups by dndGroupsFlow.collectAsState(emptyList())
     val fileNotAvailable = stringResource(Res.string.fileNotAvailableYet)
+    val microphonePermissionRequired =
+        stringResource(Res.string.microphonePermissionRequired)
 
     // Flutter's Date/Time group setting (`date_time`) gates the date rows.
     var dateTimeOverride by remember(groupId) { mutableStateOf<Boolean?>(null) }
@@ -453,6 +457,41 @@ fun HomeScreen(
             }
                 .onSuccess { error = null }
                 .onFailure { error = it.message ?: it.toString() }
+        }
+    }
+
+    /**
+     * `PageItems._startRecording`: ask for the microphone permission first,
+     * then open the recorder. Flutter records only inside a group's notes,
+     * and so does this dialog.
+     */
+    fun startRecording() {
+        if (services.sync?.mediaIntake == null) return
+        scope.launch {
+            if (!services.integrations.microphone.requestAccess()) {
+                error = microphonePermissionRequired
+                return@launch
+            }
+            error = null
+            recordingDialog = true
+        }
+    }
+
+    /** Turns the finished recording into a media note, then removes the temp file. */
+    fun saveRecording(path: String) {
+        val intake = services.sync?.mediaIntake
+        val store = notes
+        val group = (level as? HomeLevel.Items)?.group
+        if (intake == null || store == null || group == null) return
+        scope.launch {
+            runCatching {
+                val prepared = intake.prepare(path)
+                    ?: error(fileNotAvailable)
+                store.createMediaItem(group.id!!, prepared)
+            }
+                .onSuccess { error = null }
+                .onFailure { error = it.message ?: it.toString() }
+            intake.discardRecording(path)
         }
     }
 
@@ -835,6 +874,9 @@ fun HomeScreen(
                                     .padding(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.End,
                             ) {
+                                TextButton(onClick = { startRecording() }) {
+                                    Text(stringResource(Res.string.noteTypeAudio))
+                                }
                                 TextButton(
                                     onClick = {
                                         attach {
@@ -880,6 +922,19 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+    }
+
+    if (recordingDialog) {
+        services.sync?.mediaIntake?.let { intake ->
+            AudioRecordingDialog(
+                intake = intake,
+                onDismiss = { recordingDialog = false },
+                onSaved = { path ->
+                    recordingDialog = false
+                    saveRecording(path)
+                },
+            )
         }
     }
 

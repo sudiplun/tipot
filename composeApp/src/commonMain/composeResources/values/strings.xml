@@ -85,6 +85,10 @@
     <string name="attachTooltip">Attach</string>
     <string name="addNoteTooltip">Add note</string>
     <string name="recordStopAudioTooltip">Record/stop audio</string>
+    <string name="recordAudioTitle">Record audio</string>
+    <string name="pauseRecordingLabel">Pause</string>
+    <string name="resumeRecordingLabel">Resume</string>
+    <string name="stopRecordingLabel">Stop</string>
     <string name="contactAttachmentLabel">Contact</string>
     <string name="locationAttachmentLabel">Location</string>
     <string name="latitudeLabel">Latitude</string>

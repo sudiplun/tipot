@@ -51,6 +51,19 @@ class MediaFileIntake(
     private val probe: MediaProbe = PlatformMediaProbe,
 ) {
 
+    /**
+     * The output path of a new recording: `record` writes into the temp
+     * directory, but the media directory is the one the app can always write,
+     * and [prepare] copies the file to its hash name before [discardRecording].
+     */
+    suspend fun recordingPath(fileName: String): String =
+        mediaPaths.filePath("audio", fileName)
+
+    /** Removes the temporary recording once it is taken in or cancelled. */
+    suspend fun discardRecording(path: String) {
+        files.delete(path)
+    }
+
     /** Returns null when the file cannot be read or has no known MIME type. */
     suspend fun prepare(sourcePath: String, displayName: String? = null): PreparedMedia? {
         val bytes = files.read(sourcePath) ?: return null

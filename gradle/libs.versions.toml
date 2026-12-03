@@ -10,6 +10,7 @@ koin = "4.2.2"
 coroutines = "1.11.0"
 serialization = "1.13.0"
 datetime = "0.8.0"
+soundscape = "0.4.0"
 ktor = "3.6.2"
 supabase = "3.9.0"
 lazysodium = "5.2.0"
@@ -49,6 +50,10 @@ supabase-functions = { module = "io.github.jan-tennert.supabase:functions-kt", v
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
 ktor-client-cio = { module = "io.ktor:ktor-client-cio", version.ref = "ktor" }
 ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
+
+soundscape-player = { module = "io.github.nadeemiqbal:soundscape-player", version.ref = "soundscape" }
+soundscape-recorder = { module = "io.github.nadeemiqbal:soundscape-recorder", version.ref = "soundscape" }
+soundscape-ui-compose = { module = "io.github.nadeemiqbal:soundscape-ui-compose", version.ref = "soundscape" }
 
 lazysodium-java = { module = "com.goterl:lazysodium-java", version.ref = "lazysodium" }
 lazysodium-android = { module = "com.goterl:lazysodium-android", version.ref = "lazysodium" }

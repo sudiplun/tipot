@@ -96,6 +96,7 @@ fun createAndroidAppServices(
             contacts = integrations,
             location = integrations,
             fileOpener = integrations,
+            microphone = integrations,
         ),
         sync = sync,
         account = account,

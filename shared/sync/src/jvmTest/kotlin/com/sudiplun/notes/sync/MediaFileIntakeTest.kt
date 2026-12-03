@@ -153,6 +153,20 @@ class MediaFileIntakeTest {
     }
 
     @Test
+    fun aRecordingPathSitsInTheAudioDirectoryUntilDiscarded() = runTest {
+        val files = FakeFiles()
+        val intake = MediaFileIntake(mediaPaths, files)
+
+        val path = intake.recordingPath("recording_123.wav")
+        assertEquals("/docs/audio/recording_123.wav", path)
+        files.data[path] = byteArrayOf(9)
+        assertTrue(files.exists(path))
+
+        intake.discardRecording(path)
+        assertTrue(path !in files.data)
+    }
+
+    @Test
     fun anUnreadableSourceIsSkipped() = runTest {
         val intake = MediaFileIntake(mediaPaths, FakeFiles())
 

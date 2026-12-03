@@ -127,6 +127,16 @@ interface LocationService {
 }
 
 /**
+ * The microphone permission behind `record`'s `AudioRecorder.hasPermission`.
+ *
+ * Desktop has no runtime permission, so the JVM implementation grants it.
+ */
+interface MicrophoneService {
+    /** Requests `RECORD_AUDIO` and reports whether recording may start. */
+    suspend fun requestAccess(): Boolean
+}
+
+/**
  * The map links the Flutter app builds in `getMapUrls`; they are also used in
  * shared notes, so the exact strings must not change.
  */
@@ -238,6 +248,10 @@ object UnsupportedFileOpener : AppFileOpener {
     override suspend fun open(path: String): Boolean = false
 }
 
+object UnsupportedMicrophoneService : MicrophoneService {
+    override suspend fun requestAccess(): Boolean = false
+}
+
 /** Aggregate the app holds after platform construction. */
 class SystemIntegrations(
     val share: ShareService = UnsupportedShareService,
@@ -247,6 +261,7 @@ class SystemIntegrations(
     val contacts: ContactDirectory = UnsupportedContactDirectory,
     val location: LocationService = UnsupportedLocationService,
     val fileOpener: AppFileOpener = UnsupportedFileOpener,
+    val microphone: MicrophoneService = UnsupportedMicrophoneService,
 ) {
     /** Convenience for `openLocationInMap`. */
     suspend fun openLocation(latitude: Double, longitude: Double): Boolean =

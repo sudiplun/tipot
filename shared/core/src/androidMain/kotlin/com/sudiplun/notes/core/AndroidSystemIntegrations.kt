@@ -49,7 +49,7 @@ import kotlin.coroutines.resume
 class AndroidSystemIntegrations(
     private val activity: ComponentActivity,
 ) : ShareService, UrlLauncher, AppFileOpener, FilePicker, MediaPicker,
-    ContactDirectory, LocationService {
+    ContactDirectory, LocationService, MicrophoneService {
 
     private val context: Context get() = activity.applicationContext
 
@@ -382,6 +382,9 @@ class AndroidSystemIntegrations(
 
     private fun locationManager(): LocationManager? =
         context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+
+    override suspend fun requestAccess(): Boolean =
+        ensurePermission(Manifest.permission.RECORD_AUDIO)
 
     private fun hasFineLocation(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==

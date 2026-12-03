@@ -46,6 +46,11 @@ kotlin {
 
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.koin.core)
+
+            // Audio recording and the recording waveform UI.
+            implementation(libs.soundscape.player)
+            implementation(libs.soundscape.recorder)
+            implementation(libs.soundscape.ui.compose)
         }
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
