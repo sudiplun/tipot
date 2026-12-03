@@ -1,8 +1,15 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.sudiplun.notes
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,14 +26,20 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -33,24 +47,33 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -63,20 +86,32 @@ import com.sudiplun.notes.core.LocationAccess
 import com.sudiplun.notes.core.LocationData
 import com.sudiplun.notes.core.LocationResult
 import com.sudiplun.notes.core.MediaData
+import com.sudiplun.notes.core.formatFullDate
 import com.sudiplun.notes.core.model.Category
+import com.sudiplun.notes.core.model.DateSection
+import com.sudiplun.notes.core.model.DateSections
 import com.sudiplun.notes.core.model.Group
+import com.sudiplun.notes.core.model.GroupData
 import com.sudiplun.notes.core.model.Item
+import com.sudiplun.notes.core.model.SearchHit
 import com.sudiplun.notes.resources.Res
 import com.sudiplun.notes.resources.addCategoryTitle
 import com.sudiplun.notes.resources.addGroupTitle
 import com.sudiplun.notes.resources.addNoteHint
 import com.sudiplun.notes.resources.addNoteTooltip
 import com.sudiplun.notes.resources.cancelButtonLabel
+import com.sudiplun.notes.resources.categoriesTabLabel
+import com.sudiplun.notes.resources.categoryLabel
+import com.sudiplun.notes.resources.categoryGroupSeparator
 import com.sudiplun.notes.resources.categoryTitleHint
 import com.sudiplun.notes.resources.changeTaskTypeTooltip
+import com.sudiplun.notes.resources.dateTimeToggleLabel
 import com.sudiplun.notes.resources.closeTooltip
+import com.sudiplun.notes.resources.colorLabel
 import com.sudiplun.notes.resources.contactAttachmentLabel
 import com.sudiplun.notes.resources.deleteGroupButtonLabel
+import com.sudiplun.notes.resources.editGroupMenuItemLabel
+import com.sudiplun.notes.resources.editGroupTitle
 import com.sudiplun.notes.resources.editNoteTooltip
 import com.sudiplun.notes.resources.emptyHomePageMessage
 import com.sudiplun.notes.resources.fileNotAvailableYet
@@ -87,37 +122,61 @@ import com.sudiplun.notes.resources.fileSizeUnitKilobytes
 import com.sudiplun.notes.resources.fileSizeUnitMegabytes
 import com.sudiplun.notes.resources.fileSizeZero
 import com.sudiplun.notes.resources.filesAttachmentLabel
+import com.sudiplun.notes.resources.goToDateLabel
 import com.sudiplun.notes.resources.grantPermissionButtonLabel
 import com.sudiplun.notes.resources.groupTitleHint
+import com.sudiplun.notes.resources.groupsTabLabel
 import com.sudiplun.notes.resources.imagesAttachmentLabel
 import com.sudiplun.notes.resources.latitudeLabel
 import com.sudiplun.notes.resources.locationAttachmentLabel
 import com.sudiplun.notes.resources.locationItemLabel
 import com.sudiplun.notes.resources.locationServicesTitle
 import com.sudiplun.notes.resources.longitudeLabel
+import com.sudiplun.notes.resources.mondayLabel
 import com.sudiplun.notes.resources.openSettingsButtonLabel
 import com.sudiplun.notes.resources.permissionRequiredText
+import com.sudiplun.notes.resources.saturdayLabel
+import com.sudiplun.notes.resources.sundayLabel
 import com.sudiplun.notes.resources.pickContactTitle
 import com.sudiplun.notes.resources.pleaseEnableLocationServicesContent
 import com.sudiplun.notes.resources.selectLocationTitle
+import com.sudiplun.notes.resources.thursdayLabel
+import com.sudiplun.notes.resources.wednesdayLabel
+import com.sudiplun.notes.resources.fridayLabel
+import com.sudiplun.notes.resources.yesterdayLabel
+import com.sudiplun.notes.resources.todayLabel
+import com.sudiplun.notes.resources.tuesdayLabel
 import com.sudiplun.notes.resources.useCurrentLocationTooltip
 import com.sudiplun.notes.resources.moveToTrashTooltip
+import com.sudiplun.notes.resources.noteBorderToggleLabel
 import com.sudiplun.notes.resources.noteTypeAudio
 import com.sudiplun.notes.resources.noteTypeEmpty
 import com.sudiplun.notes.resources.noteTypeVideo
+import com.sudiplun.notes.resources.notesTabLabel
 import com.sudiplun.notes.resources.okButtonLabel
 import com.sudiplun.notes.resources.pinUnpinNotesTooltip
 import com.sudiplun.notes.resources.recentNotesMenuItemLabel
+import com.sudiplun.notes.resources.reorderMenuItemLabel
+import com.sudiplun.notes.resources.reorderingTitle
 import com.sudiplun.notes.resources.restoreLabel
+import com.sudiplun.notes.resources.settingsTitle
 import com.sudiplun.notes.resources.searchHint
 import com.sudiplun.notes.resources.searchNotesTooltip
+import com.sudiplun.notes.resources.selectCategoryPlaceholder
 import com.sudiplun.notes.resources.signOutButtonLabel
 import com.sudiplun.notes.resources.starUnstarNotesTooltip
 import com.sudiplun.notes.resources.starredNotesMenuItemLabel
+import com.sudiplun.notes.resources.titleInputLabel
 import com.sudiplun.notes.resources.trashMenuItemLabel
 import com.sudiplun.notes.sync.NotesStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.datetime.Clock
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.Instant
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -136,6 +195,9 @@ private sealed interface HomeDialog {
     data object Category : HomeDialog
     data object Group : HomeDialog
     data object Item : HomeDialog
+
+    /** `createNoteGroup` from the DND page: a group in the hidden category. */
+    data object DndGroup : HomeDialog
 }
 
 /**
@@ -144,6 +206,24 @@ private sealed interface HomeDialog {
  * page.
  */
 private enum class HomeCollection { Recent, Search, Starred, Trash, Dnd }
+
+/** A home-list row waiting for its "move to trash" action. */
+private sealed interface ArchiveTarget {
+    val title: String
+
+    data class CategoryTarget(val category: Category) : ArchiveTarget {
+        override val title: String get() = category.title
+    }
+
+    data class GroupTarget(val group: Group) : ArchiveTarget {
+        override val title: String get() = group.title
+    }
+}
+
+/** The trash's tabs, in Flutter's order: notes, groups, categories. */
+private const val TRASH_NOTES = 0
+private const val TRASH_GROUPS = 1
+private const val TRASH_CATEGORIES = 2
 
 /** Flutter stores its hidden home-level category under this literal title. */
 private const val DND_TITLE = "DND"
@@ -174,18 +254,51 @@ private fun HomeLevel.title(): String? = when (this) {
 fun HomeScreen(
     services: AppServices,
     onSignOut: (() -> Unit)? = null,
+    settings: AppSettings? = null,
 ) {
     val notes = services.sync?.notes
     var level by remember(notes) { mutableStateOf<HomeLevel>(HomeLevel.Categories) }
+    // `page_settings` from the menu; the shell applies what it changes.
+    var settingsOpen by remember { mutableStateOf(false) }
+    var autoOpenedGroup by remember { mutableStateOf(false) }
     var collection by remember { mutableStateOf<HomeCollection?>(null) }
     var dialog by remember { mutableStateOf<HomeDialog?>(null) }
     var editing by remember { mutableStateOf<Item?>(null) }
     var viewing by remember { mutableStateOf<Item?>(null) }
     var locationDialog by remember { mutableStateOf(false) }
     var contactDialog by remember { mutableStateOf(false) }
+    var goToDatePicker by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
+    // `page_archived`: a tab per trash type and the rows selected in it.
+    // Switching tabs drops the selection, like Flutter's per-tab pages.
+    var trashTab by remember { mutableStateOf(TRASH_NOTES) }
+    var trashSelection by remember(trashTab) { mutableStateOf(emptySet<String>()) }
+    var archiveTarget by remember { mutableStateOf<ArchiveTarget?>(null) }
+    // `page_group_add_edit`: the group whose edit page is open.
+    var editingGroup by remember { mutableStateOf<Group?>(null) }
+
+    // Flutter's `autoopengroup` setting: open that group once at startup,
+    // after the settings row and the local rows have loaded.
+    LaunchedEffect(settings?.autoOpenGroupId, notes) {
+        val groupId = settings?.autoOpenGroupId.orEmpty()
+        if (autoOpenedGroup || groupId.isEmpty()) return@LaunchedEffect
+        val store = notes ?: return@LaunchedEffect
+        autoOpenedGroup = true
+        val group = runCatching {
+            store.activeGroups().firstOrNull { it.id == groupId }
+        }.getOrNull() ?: return@LaunchedEffect
+        val category = store.categories()
+            .firstOrNull { it.id == group.categoryId } ?: return@LaunchedEffect
+        level = HomeLevel.Items(category, group)
+    }
+    // Flutter's reorder mode: the FAB becomes a check, rows move by drag and
+    // the new order is persisted when the drag ends.
+    var reordering by remember(notes, level, collection) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val itemsListState = rememberLazyListState()
+    val collectionListState = rememberLazyListState()
+    val datePickerState = rememberDatePickerState()
 
     // The lists observe SQLDelight, so a row written by a local edit, a synced
     // fetch or Realtime appears without a manual reload.
@@ -206,6 +319,12 @@ fun HomeScreen(
     val archivedFlow = remember(notes) {
         notes?.archivedItemsFlow() ?: flowOf(emptyList())
     }
+    val archivedGroupsFlow = remember(notes) {
+        notes?.archivedGroupsFlow() ?: flowOf(emptyList())
+    }
+    val archivedCategoriesFlow = remember(notes) {
+        notes?.archivedCategoriesFlow() ?: flowOf(emptyList())
+    }
     val recentFlow = remember(notes) {
         notes?.recentItemsFlow() ?: flowOf(emptyList())
     }
@@ -217,9 +336,32 @@ fun HomeScreen(
     val items by itemsFlow.collectAsState(emptyList())
     val starred by starredFlow.collectAsState(emptyList())
     val archived by archivedFlow.collectAsState(emptyList())
+    val archivedGroups by archivedGroupsFlow.collectAsState(emptyList())
+    val archivedCategories by archivedCategoriesFlow.collectAsState(emptyList())
     val recent by recentFlow.collectAsState(emptyList())
     val dndGroups by dndGroupsFlow.collectAsState(emptyList())
     val fileNotAvailable = stringResource(Res.string.fileNotAvailableYet)
+
+    // Flutter's Date/Time group setting (`date_time`) gates the date rows.
+    var dateTimeOverride by remember(groupId) { mutableStateOf<Boolean?>(null) }
+    val showDateTime = dateTimeOverride ?: (level as? HomeLevel.Items)
+        ?.group?.let { GroupData.showDateTime(it.data) } ?: true
+    val itemSections = remember(items, showDateTime) {
+        if (showDateTime) DateSections.sections(items) else emptyList()
+    }
+    // `page_items.loadGroupSettings`: the `note_border` group setting draws
+    // each note on its rounded card and defaults to on.
+    val showNoteBorder = (level as? HomeLevel.Items)?.group
+        ?.let { GroupData.noteBorder(it.data) } ?: true
+    val collectionSections = remember(collection, recent, starred) {
+        when (collection) {
+            HomeCollection.Recent -> DateSections.sections(recent)
+            HomeCollection.Starred -> DateSections.sections(starred)
+            else -> emptyList()
+        }
+    }
+    LaunchedEffect(groupId) { itemsListState.scrollToItem(0) }
+    LaunchedEffect(collection) { collectionListState.scrollToItem(0) }
 
     /** Runs a store action, leaving the open editor where it is. */
     fun act(block: suspend (NotesStore) -> Unit) {
@@ -228,6 +370,22 @@ fun HomeScreen(
             runCatching { block(store) }
                 .onSuccess { error = null }
                 .onFailure { error = it.message ?: it.toString() }
+        }
+    }
+
+    /** Toggles the open group's Date/Time setting (`date_time`). */
+    fun toggleDateTime() {
+        val group = (level as? HomeLevel.Items)?.group ?: return
+        val target = !showDateTime
+        dateTimeOverride = target
+        val store = notes ?: return
+        scope.launch {
+            runCatching { store.setGroupDateTime(group.id!!, target) }
+                .onSuccess { error = null }
+                .onFailure {
+                    dateTimeOverride = null
+                    error = it.message ?: it.toString()
+                }
         }
     }
 
@@ -304,6 +462,55 @@ fun HomeScreen(
         }
     }
 
+    /**
+     * `page_archived`'s restore: Flutter loops the selection on the active
+     * tab and calls `update(["archived_at"])`; the flow then re-emits.
+     */
+    fun restoreTrashSelection() {
+        val store = notes ?: return
+        val ids = trashSelection.toList()
+        if (ids.isEmpty()) return
+        scope.launch {
+            runCatching {
+                ids.forEach { id ->
+                    when (trashTab) {
+                        TRASH_GROUPS -> store.restoreGroup(id)
+                        TRASH_CATEGORIES -> store.restoreCategory(id)
+                        else -> store.restoreItem(id)
+                    }
+                }
+            }
+                .onSuccess {
+                    trashSelection = emptySet()
+                    error = null
+                }
+                .onFailure { error = it.message ?: it.toString() }
+        }
+    }
+
+    /** `page_archived`'s permanent delete: the row cascades to its content. */
+    fun deleteTrashSelection() {
+        val store = notes ?: return
+        val ids = trashSelection.toList()
+        if (ids.isEmpty()) return
+        scope.launch {
+            runCatching {
+                ids.forEach { id ->
+                    when (trashTab) {
+                        TRASH_GROUPS -> store.deleteGroupCascade(id)
+                        TRASH_CATEGORIES -> store.deleteCategoryCascade(id)
+                        else -> store.deleteItem(id)
+                    }
+                }
+            }
+                .onSuccess {
+                    trashSelection = emptySet()
+                    error = null
+                }
+                .onFailure { error = it.message ?: it.toString() }
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -319,12 +526,21 @@ fun HomeScreen(
                             HomeCollection.Trash ->
                                 stringResource(Res.string.trashMenuItemLabel)
                             HomeCollection.Dnd -> DND_TITLE
-                            null -> level.title() ?: "Note Safe"
+                            null -> if (reordering) {
+                                stringResource(Res.string.reorderingTitle)
+                            } else {
+                                level.title() ?: "Note Safe"
+                            }
                         },
                     )
                 },
                 navigationIcon = {
-                    if (collection != null) {
+                    if (reordering) {
+                        // Flutter's PopScope: back leaves reorder mode first.
+                        TextButton(onClick = { reordering = false }) {
+                            Text("←", style = MaterialTheme.typography.titleLarge)
+                        }
+                    } else if (collection != null) {
                         TextButton(onClick = { collection = null }) {
                             Text("←", style = MaterialTheme.typography.titleLarge)
                         }
@@ -335,6 +551,17 @@ fun HomeScreen(
                     }
                 },
                 actions = {
+                    if (collection == HomeCollection.Trash && trashSelection.isNotEmpty()) {
+                        TextButton(onClick = { restoreTrashSelection() }) {
+                            Text(stringResource(Res.string.restoreLabel))
+                        }
+                        TextButton(onClick = { deleteTrashSelection() }) {
+                            Text(
+                                stringResource(Res.string.deleteGroupButtonLabel),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
                     if (notes != null) {
                         Box {
                             TextButton(onClick = { menuOpen = true }) {
@@ -344,6 +571,57 @@ fun HomeScreen(
                                 expanded = menuOpen,
                                 onDismissRequest = { menuOpen = false },
                             ) {
+                                if (collection == null &&
+                                    (level is HomeLevel.Categories ||
+                                        level is HomeLevel.Groups)
+                                ) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(stringResource(Res.string.reorderMenuItemLabel))
+                                        },
+                                        onClick = {
+                                            reordering = true
+                                            menuOpen = false
+                                        },
+                                    )
+                                }
+                                if (level is HomeLevel.Items ||
+                                    collection == HomeCollection.Recent ||
+                                    collection == HomeCollection.Starred
+                                ) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(stringResource(Res.string.goToDateLabel))
+                                        },
+                                        onClick = {
+                                            goToDatePicker = true
+                                            menuOpen = false
+                                        },
+                                    )
+                                }
+                                if (level is HomeLevel.Items) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(stringResource(Res.string.editGroupMenuItemLabel))
+                                        },
+                                        onClick = {
+                                            editingGroup = (level as? HomeLevel.Items)?.group
+                                            menuOpen = false
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(stringResource(Res.string.dateTimeToggleLabel))
+                                        },
+                                        trailingIcon = {
+                                            if (showDateTime) Text("\u2713")
+                                        },
+                                        onClick = {
+                                            toggleDateTime()
+                                            menuOpen = false
+                                        },
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = {
                                         Text(stringResource(Res.string.recentNotesMenuItemLabel))
@@ -383,6 +661,17 @@ fun HomeScreen(
                                         menuOpen = false
                                     },
                                 )
+                                if (settings != null) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(stringResource(Res.string.settingsTitle))
+                                        },
+                                        onClick = {
+                                            settingsOpen = true
+                                            menuOpen = false
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -395,17 +684,31 @@ fun HomeScreen(
             )
         },
         floatingActionButton = {
-            if (notes != null && collection == null) {
+            if (notes != null &&
+                (collection == null || collection == HomeCollection.Dnd)
+            ) {
                 FloatingActionButton(
                     onClick = {
-                        dialog = when (level) {
-                            HomeLevel.Categories -> HomeDialog.Category
-                            is HomeLevel.Groups -> HomeDialog.Group
-                            is HomeLevel.Items -> HomeDialog.Item
+                        if (collection == HomeCollection.Dnd) {
+                            // Flutter's FAB on the home list creates a
+                            // home-level (DND) group.
+                            dialog = HomeDialog.DndGroup
+                        } else if (reordering) {
+                            // Flutter's check FAB ends reorder mode.
+                            reordering = false
+                        } else {
+                            dialog = when (level) {
+                                HomeLevel.Categories -> HomeDialog.Category
+                                is HomeLevel.Groups -> HomeDialog.Group
+                                is HomeLevel.Items -> HomeDialog.Item
+                            }
                         }
                     },
                 ) {
-                    Text("+", style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        if (reordering) "\u2713" else "+",
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
                 }
             }
         },
@@ -421,30 +724,66 @@ fun HomeScreen(
             when (collection) {
                 HomeCollection.Recent -> CollectionList(
                     items = recent,
+                    sections = collectionSections,
+                    listState = collectionListState,
                     onClick = { editing = it },
                 )
                 HomeCollection.Search -> SearchPage(
                     notes = notes,
                     onClick = { editing = it },
                 )
-                HomeCollection.Dnd -> GroupList(dndGroups) { group ->
-                    // Open the group's notes; back returns to the DND page.
-                    act {
-                        val category = it.dndCategory()
-                        level = HomeLevel.Items(category, group)
-                        collection = null
-                    }
-                }
+                HomeCollection.Dnd -> GroupList(
+                    groups = dndGroups,
+                    onClick = { group ->
+                        // Open the group's notes; back returns to the DND page.
+                        act {
+                            val category = it.dndCategory()
+                            level = HomeLevel.Items(category, group)
+                            collection = null
+                        }
+                    },
+                    onLongClick = { group -> editingGroup = group },
+                )
                 HomeCollection.Starred -> CollectionList(
                     items = starred,
+                    sections = collectionSections,
+                    listState = collectionListState,
                     onClick = { editing = it },
                 )
-                HomeCollection.Trash -> CollectionList(
-                    items = archived,
-                    onClick = { editing = it },
-                    onRestore = { item -> act { it.restoreItem(item.id!!) } },
-                    onDelete = { item -> act { it.deleteItem(item.id!!) } },
-                )
+                HomeCollection.Trash -> Column(Modifier.fillMaxSize()) {
+                    TabRow(selectedTabIndex = trashTab) {
+                        Tab(
+                            selected = trashTab == TRASH_NOTES,
+                            onClick = { trashTab = TRASH_NOTES },
+                            text = { Text(stringResource(Res.string.notesTabLabel)) },
+                        )
+                        Tab(
+                            selected = trashTab == TRASH_GROUPS,
+                            onClick = { trashTab = TRASH_GROUPS },
+                            text = { Text(stringResource(Res.string.groupsTabLabel)) },
+                        )
+                        Tab(
+                            selected = trashTab == TRASH_CATEGORIES,
+                            onClick = { trashTab = TRASH_CATEGORIES },
+                            text = { Text(stringResource(Res.string.categoriesTabLabel)) },
+                        )
+                    }
+                    TrashList(
+                        tab = trashTab,
+                        notes = archived,
+                        groups = archivedGroups,
+                        categories = archivedCategories,
+                        selection = trashSelection,
+                        listState = collectionListState,
+                        onToggle = { id ->
+                            trashSelection = if (id in trashSelection) {
+                                trashSelection - id
+                            } else {
+                                trashSelection + id
+                            }
+                        },
+                    )
+                }
                 null -> when (val current = level) {
                     HomeLevel.Categories -> HomeList(
                         entries = homeEntries,
@@ -454,10 +793,31 @@ fun HomeScreen(
                                 level = HomeLevel.Items(it.dndCategory(), group, fromHome = true)
                             }
                         },
+                        onLongClick = { entry ->
+                            when (entry) {
+                                is NotesStore.HomeEntry.CategoryEntry ->
+                                    archiveTarget =
+                                        ArchiveTarget.CategoryTarget(entry.category)
+                                is NotesStore.HomeEntry.GroupEntry ->
+                                    editingGroup = entry.group
+                            }
+                        },
+                        reordering = reordering,
+                        onReorderFinished = { ordered ->
+                            act { it.saveHomeOrder(ordered) }
+                        },
                     )
-                    is HomeLevel.Groups -> GroupList(groups) { group ->
-                        level = HomeLevel.Items(current.category, group)
-                    }
+                    is HomeLevel.Groups -> GroupList(
+                        groups = groups,
+                        onClick = { group ->
+                            level = HomeLevel.Items(current.category, group)
+                        },
+                        onLongClick = { group -> editingGroup = group },
+                        reordering = reordering,
+                        onReorderFinished = { ordered ->
+                            act { it.saveGroupOrder(ordered.mapNotNull { group -> group.id }) }
+                        },
+                    )
                     is HomeLevel.Items -> Column(Modifier.fillMaxSize()) {
                         if (notes != null) {
                             // Flutter's attachment menu: images and files.
@@ -499,6 +859,10 @@ fun HomeScreen(
                         }
                         NoteList(
                             items = items,
+                            sections = itemSections,
+                            showDateTime = showDateTime,
+                            noteBorder = showNoteBorder,
+                            listState = itemsListState,
                             onClick = { editing = it },
                             onToggleCompleted = { item, completed ->
                                 act { it.setItemCompleted(item.id!!, completed) }
@@ -521,16 +885,36 @@ fun HomeScreen(
         HomeDialog.Group -> {
             val category = (level as? HomeLevel.Groups)?.category
             if (category != null) {
-                TextInputDialog(
-                    title = stringResource(Res.string.addGroupTitle),
-                    hint = stringResource(Res.string.groupTitleHint),
+                GroupCreationDialog(
                     onDismiss = { dialog = null },
-                    onConfirm = { title ->
-                        mutate { it.createGroup(category.id!!, title) }
+                    onConfirm = { title, showDateTime ->
+                        mutate { it.createGroup(category.id!!, title, showDateTime) }
                     },
                 )
             }
         }
+        HomeDialog.DndGroup -> GroupCreationDialog(
+            onDismiss = { dialog = null },
+            onConfirm = { title, showDateTime ->
+                // Flutter creates the group and then opens its notes page.
+                dialog = null
+                val store = notes
+                if (store != null) {
+                    scope.launch {
+                        runCatching {
+                            val category = store.dndCategory()
+                            category to store.createGroup(category.id!!, title, showDateTime)
+                        }
+                            .onSuccess { (category, group) ->
+                                error = null
+                                collection = null
+                                level = HomeLevel.Items(category, group)
+                            }
+                            .onFailure { error = it.message ?: it.toString() }
+                    }
+                }
+            },
+        )
         HomeDialog.Item -> {
             val group = (level as? HomeLevel.Items)?.group
             if (group != null) {
@@ -543,6 +927,44 @@ fun HomeScreen(
             }
         }
         null -> {}
+    }
+
+    if (goToDatePicker) {
+        DatePickerDialog(
+            onDismissRequest = { goToDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    enabled = datePickerState.selectedDateMillis != null,
+                    onClick = {
+                        val millis = datePickerState.selectedDateMillis
+                        if (millis != null) {
+                            val timeZone = TimeZone.currentSystemDefault()
+                            val date = Instant.fromEpochMilliseconds(millis)
+                                .toLocalDateTime(timeZone).date
+                            val sections =
+                                if (collection == null) itemSections else collectionSections
+                            val listState =
+                                if (collection == null) itemsListState else collectionListState
+                            scope.launch {
+                                listState.animateScrollToItem(
+                                    DateSections.rowIndex(sections, date),
+                                )
+                            }
+                        }
+                        goToDatePicker = false
+                    },
+                ) {
+                    Text(stringResource(Res.string.okButtonLabel))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { goToDatePicker = false }) {
+                    Text(stringResource(Res.string.cancelButtonLabel))
+                }
+            },
+        ) {
+            DatePicker(state = datePickerState)
+        }
     }
 
     editing?.let { item ->
@@ -582,6 +1004,83 @@ fun HomeScreen(
             },
         )
     }
+
+    // Flutter's home-list long press offers "move to trash" for a category
+    // (`page_home.archiveCategoryGroup`) and a group
+    // (`page_category_groups.archiveGroup`).
+    archiveTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { archiveTarget = null },
+            text = { Text(target.title) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        archiveTarget = null
+                        val store = notes
+                        if (store != null) {
+                            scope.launch {
+                                runCatching {
+                                    when (target) {
+                                        is ArchiveTarget.CategoryTarget ->
+                                            store.archiveCategory(target.category.id!!)
+                                        is ArchiveTarget.GroupTarget ->
+                                            store.archiveGroup(target.group.id!!)
+                                    }
+                                }
+                                    .onSuccess { error = null }
+                                    .onFailure { error = it.message ?: it.toString() }
+                            }
+                        }
+                    },
+                ) {
+                    Text(stringResource(Res.string.moveToTrashTooltip))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { archiveTarget = null }) {
+                    Text(stringResource(Res.string.cancelButtonLabel))
+                }
+            },
+        )
+    }
+
+    if (settingsOpen && settings != null) {
+        SettingsScreen(
+            services = services,
+            settings = settings,
+            darkMode = settings.darkMode ?: isSystemInDarkTheme(),
+            onDismiss = { settingsOpen = false },
+        )
+    }
+
+    // Flutter's `page_group_add_edit`: rename, recolor, move, the two
+    // settings and delete (which moves the group to the trash).
+    editingGroup?.let { group ->
+        val store = notes
+        if (store != null) {
+            GroupEditDialog(
+                group = group,
+                notes = store,
+                onDismiss = { editingGroup = null },
+                onSave = { title, color, categoryId, data ->
+                    editingGroup = null
+                    mutate {
+                        it.updateGroup(
+                            groupId = group.id!!,
+                            title = title,
+                            categoryId = categoryId,
+                            color = color,
+                            data = data,
+                        )
+                    }
+                },
+                onDelete = {
+                    editingGroup = null
+                    mutate { it.archiveGroup(group.id!!) }
+                },
+            )
+        }
+    }
 }
 
 /** Flutter's image filter for `FilePicker.pickFiles` on the attachment menu. */
@@ -599,9 +1098,22 @@ private fun HomeList(
     entries: List<NotesStore.HomeEntry>,
     onCategory: (Category) -> Unit,
     onGroup: (Group) -> Unit,
+    onLongClick: (NotesStore.HomeEntry) -> Unit = {},
+    reordering: Boolean = false,
+    onReorderFinished: (List<NotesStore.HomeEntry>) -> Unit = {},
 ) {
     if (entries.isEmpty()) {
         EmptyHome()
+        return
+    }
+    if (reordering) {
+        ReorderableList(
+            items = entries,
+            key = { it.id.ifEmpty { it.title } },
+            onReorderFinished = onReorderFinished,
+        ) { entry ->
+            Card { HomeEntryRow(entry) }
+        }
         return
     }
     LazyColumn(
@@ -611,28 +1123,52 @@ private fun HomeList(
     ) {
         items(entries, key = { it.id.ifEmpty { it.title } }) { entry ->
             Card(
-                modifier = Modifier.clickable {
-                    when (entry) {
-                        is NotesStore.HomeEntry.CategoryEntry -> onCategory(entry.category)
-                        is NotesStore.HomeEntry.GroupEntry -> onGroup(entry.group)
-                    }
-                },
+                modifier = Modifier.combinedClickable(
+                    onClick = {
+                        when (entry) {
+                            is NotesStore.HomeEntry.CategoryEntry -> onCategory(entry.category)
+                            is NotesStore.HomeEntry.GroupEntry -> onGroup(entry.group)
+                        }
+                    },
+                    onLongClick = { onLongClick(entry) },
+                ),
             ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Dot(colorOf(entry.color))
-                    Text(entry.title, style = MaterialTheme.typography.titleMedium)
-                }
+                HomeEntryRow(entry)
             }
         }
     }
 }
 
 @Composable
-private fun GroupList(groups: List<Group>, onClick: (Group) -> Unit) {
+private fun HomeEntryRow(entry: NotesStore.HomeEntry) {
+    Row(
+        modifier = Modifier.padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Dot(colorOf(entry.color))
+        Text(entry.title, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+private fun GroupList(
+    groups: List<Group>,
+    onClick: (Group) -> Unit,
+    onLongClick: ((Group) -> Unit)? = null,
+    reordering: Boolean = false,
+    onReorderFinished: (List<Group>) -> Unit = {},
+) {
+    if (reordering) {
+        ReorderableList(
+            items = groups,
+            key = { it.id ?: it.title },
+            onReorderFinished = onReorderFinished,
+        ) { group ->
+            Card { GroupRow(group) }
+        }
+        return
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -640,34 +1176,190 @@ private fun GroupList(groups: List<Group>, onClick: (Group) -> Unit) {
     ) {
         items(groups, key = { it.id ?: it.title }) { group ->
             Card(
-                modifier = Modifier.clickable { onClick(group) },
+                modifier = Modifier.combinedClickable(
+                    onClick = { onClick(group) },
+                    onLongClick = { onLongClick?.invoke(group) },
+                ),
             ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Dot(colorOf(group.color))
-                    Text(group.title, style = MaterialTheme.typography.titleMedium)
-                }
+                GroupRow(group)
             }
         }
     }
 }
 
 @Composable
-private fun NoteList(
-    items: List<Item>,
-    onClick: (Item) -> Unit,
-    onToggleCompleted: (Item, Boolean) -> Unit,
-    onOpenMedia: (Item) -> Unit = {},
+private fun GroupRow(group: Group) {
+    Row(
+        modifier = Modifier.padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Dot(colorOf(group.color))
+        Text(group.title, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+/**
+ * Flutter's `ReorderableListView` in reorder mode: every row carries a handle
+ * that swaps it with its neighbour as it passes it, and the new order is
+ * persisted once the drag ends. The working order lives here so a store write
+ * does not fight the drag; the caller saves it through [onReorderFinished].
+ */
+@Composable
+private fun <T> ReorderableList(
+    items: List<T>,
+    key: (T) -> String,
+    onReorderFinished: (List<T>) -> Unit,
+    itemContent: @Composable (T) -> Unit,
 ) {
+    val local = remember(items) { items.toMutableStateList() }
+    val listState = rememberLazyListState()
+    var dragging by remember { mutableStateOf<Int?>(null) }
+    var offset by remember { mutableStateOf(0f) }
+
+    /** Moves the dragged row across its neighbours as the pointer travels. */
+    fun dragStep(delta: Float) {
+        val index = dragging ?: return
+        offset += delta
+        val height = listState.layoutInfo.visibleItemsInfo
+            .firstOrNull { it.index == index }?.size ?: return
+        if (height <= 0) return
+        var current = index
+        while (offset > height / 2f && current < local.lastIndex) {
+            local.add(current + 1, local.removeAt(current))
+            current++
+            offset -= height
+        }
+        while (offset < -height / 2f && current > 0) {
+            local.add(current - 1, local.removeAt(current))
+            current--
+            offset += height
+        }
+        dragging = current
+    }
+
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(items, key = { it.id ?: it.text }) { item ->
+        itemsIndexed(local, key = { _, item -> key(item) }) { index, item ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Box(Modifier.weight(1f)) { itemContent(item) }
+                val itemKey = key(item)
+                Text(
+                    "\u2261",
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .pointerInput(itemKey) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    val at = local.indexOfFirst { key(it) == itemKey }
+                                    if (at >= 0) {
+                                        dragging = at
+                                        offset = 0f
+                                    }
+                                },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    dragStep(amount.y)
+                                },
+                                onDragEnd = {
+                                    if (dragging != null) {
+                                        onReorderFinished(local.toList())
+                                    }
+                                    dragging = null
+                                    offset = 0f
+                                },
+                                onDragCancel = {
+                                    dragging = null
+                                    offset = 0f
+                                },
+                            )
+                        },
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** The centered date row Flutter renders between days of notes. */
+@Composable
+private fun DateHeader(date: LocalDate) {
+    val timeZone = TimeZone.currentSystemDefault()
+    val today = Clock.System.now().toLocalDateTime(timeZone).date
+    val daysAgo = today.toEpochDays() - date.toEpochDays()
+    val label = when {
+        daysAgo <= 0 -> stringResource(Res.string.todayLabel)
+        daysAgo == 1 -> stringResource(Res.string.yesterdayLabel)
+        daysAgo < 7 -> when (date.dayOfWeek) {
+            DayOfWeek.MONDAY -> stringResource(Res.string.mondayLabel)
+            DayOfWeek.TUESDAY -> stringResource(Res.string.tuesdayLabel)
+            DayOfWeek.WEDNESDAY -> stringResource(Res.string.wednesdayLabel)
+            DayOfWeek.THURSDAY -> stringResource(Res.string.thursdayLabel)
+            DayOfWeek.FRIDAY -> stringResource(Res.string.fridayLabel)
+            DayOfWeek.SATURDAY -> stringResource(Res.string.saturdayLabel)
+            DayOfWeek.SUNDAY -> stringResource(Res.string.sundayLabel)
+        }
+        else -> formatFullDate(date.year, date.monthNumber, date.dayOfMonth)
+    }
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Text(
+            label,
+            modifier = Modifier
+                .background(
+                    MaterialTheme.colorScheme.surfaceVariant,
+                    RoundedCornerShape(18.dp),
+                )
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun NoteList(
+    items: List<Item>,
+    sections: List<DateSection>,
+    showDateTime: Boolean,
+    listState: LazyListState,
+    onClick: (Item) -> Unit,
+    onToggleCompleted: (Item, Boolean) -> Unit,
+    onOpenMedia: (Item) -> Unit = {},
+    noteBorder: Boolean = true,
+) {
+    val rows: List<Any> = remember(items, sections, showDateTime) {
+        if (showDateTime) sections.flatMap { section ->
+            listOf(section.date) + section.notes
+        } else {
+            items
+        }
+    }
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(
+            rows,
+            key = { row ->
+                if (row is LocalDate) "date-$row"
+                else (row as Item).id ?: (row as Item).text
+            },
+        ) { row ->
+            if (row is LocalDate) {
+                DateHeader(row)
+            } else {
+            val item = row as Item
             val task = item.type == ItemType.TASK || item.type == ItemType.COMPLETED_TASK
             val completed = item.type == ItemType.COMPLETED_TASK
             val image = item.type == ItemType.IMAGE
@@ -739,7 +1431,23 @@ private fun NoteList(
                             Text("\u25B6", color = Color.White, fontSize = 18.sp)
                         }
                     }
-                    Column(Modifier.weight(1f)) {
+                    // `page_items`: with the `note_border` setting on, the
+                    // note sits on its own rounded surface; off, only the
+                    // text remains.
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(
+                                if (noteBorder) {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                } else {
+                                    Color.Transparent
+                                },
+                                RoundedCornerShape(20.dp),
+                            )
+                            .padding(8.dp),
+                    ) {
+                    Column(Modifier.fillMaxWidth()) {
                         when {
                             image && thumbnail != null -> Unit
                             image -> Text(
@@ -847,7 +1555,9 @@ private fun NoteList(
                             }
                         }
                     }
+                    }
                 }
+            }
             }
         }
     }
@@ -865,29 +1575,62 @@ private fun SearchPage(
     onClick: (Item) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
-    var results by remember { mutableStateOf(emptyList<Item>()) }
+    var searchedQuery by remember { mutableStateOf("") }
+    var hits by remember { mutableStateOf(emptyList<SearchHit>()) }
     var error by remember { mutableStateOf<String?>(null) }
+    var hasMore by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val separator = stringResource(Res.string.categoryGroupSeparator)
 
-    // Flutter waits 400 ms after the last keystroke, ignores one-character
-    // queries and keeps the old list while the new query runs; clearing here
-    // is the simpler equivalent.
+    // Flutter waits 400 ms after the last keystroke, ignores queries shorter
+    // than two characters and replaces the list with the first page.
     LaunchedEffect(notes, query) {
         val trimmed = query.trim()
         if (trimmed.length < 2) {
-            results = emptyList()
+            hits = emptyList()
+            hasMore = false
             error = null
+            searchedQuery = ""
             return@LaunchedEffect
         }
         delay(400)
-        runCatching { notes?.search(trimmed) ?: emptyList() }
-            .onSuccess {
-                results = it
+        loading = true
+        runCatching { notes?.searchHits(trimmed) ?: emptyList() }
+            .onSuccess { page ->
+                hits = page
+                // `_hasMore`: a short page is the last one.
+                hasMore = page.size == NotesStore.SEARCH_PAGE_SIZE
+                searchedQuery = trimmed
                 error = null
             }
             .onFailure {
-                results = emptyList()
+                hits = emptyList()
+                hasMore = false
                 error = it.message ?: it.toString()
             }
+        loading = false
+    }
+
+    // `_searchAfterScroll`: the next page loads when the end of the list is
+    // close, so scrolling keeps filling the page ten rows at a time.
+    val lastVisible by remember {
+        derivedStateOf { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+    }
+    LaunchedEffect(lastVisible, hasMore, loading, searchedQuery, hits.size) {
+        if (!hasMore || loading || hits.isEmpty()) return@LaunchedEffect
+        if (lastVisible < hits.lastIndex - 2) return@LaunchedEffect
+        val store = notes ?: return@LaunchedEffect
+        loading = true
+        runCatching {
+            store.searchHits(searchedQuery, NotesStore.SEARCH_PAGE_SIZE, hits.size)
+        }
+            .onSuccess { page ->
+                hits = hits + page
+                hasMore = page.size == NotesStore.SEARCH_PAGE_SIZE
+            }
+            .onFailure { error = it.message ?: it.toString() }
+        loading = false
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
@@ -901,31 +1644,110 @@ private fun SearchPage(
         error?.let { message ->
             Text(message, color = MaterialTheme.colorScheme.error)
         }
-        CollectionList(items = results, onClick = onClick)
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(hits, key = { hit -> hit.item.id ?: hit.item.text }) { hit ->
+                SearchResultRow(
+                    hit = hit,
+                    separator = separator,
+                    onClick = { onClick(hit.item) },
+                )
+            }
+            if (loading && hits.isNotEmpty()) {
+                item {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                }
+            }
+        }
     }
 }
 
 /**
- * The cross-group note lists: `page_starred`, and `page_archived`'s Notes tab
- * with its restore and permanent-delete actions.
+ * `page_search`'s row: the `Category > Group` header (the hidden `DND`
+ * category is dropped), the note text and a trash mark when the note or its
+ * group is archived. Tapping an archived row does nothing, like Flutter.
+ */
+@Composable
+private fun SearchResultRow(
+    hit: SearchHit,
+    separator: String,
+    onClick: () -> Unit,
+) {
+    Card(Modifier.clickable(enabled = !hit.isTrashed, onClick = onClick)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    hit.header(separator),
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (hit.isTrashed) {
+                    Text(
+                        "\uD83D\uDDD1",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.inversePrimary,
+                    )
+                }
+            }
+            Text(
+                hit.item.text,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * The cross-group note lists (`page_starred`). The trash's restore and
+ * permanent delete act on a selection from the page's top bar instead.
  */
 @Composable
 private fun CollectionList(
     items: List<Item>,
+    sections: List<DateSection>,
+    listState: LazyListState,
     onClick: (Item) -> Unit,
-    onRestore: ((Item) -> Unit)? = null,
-    onDelete: ((Item) -> Unit)? = null,
 ) {
     if (items.isEmpty()) {
         EmptyHome()
         return
     }
+    val rows: List<Any> = remember(sections) {
+        sections.flatMap { section -> listOf(section.date) + section.notes }
+    }
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(items, key = { it.id ?: it.text }) { item ->
+        items(
+            rows,
+            key = { row ->
+                if (row is LocalDate) "date-$row"
+                else (row as Item).id ?: (row as Item).text
+            },
+        ) { row ->
+            if (row is LocalDate) {
+                DateHeader(row)
+            } else {
+            val item = row as Item
             Card(
                 modifier = Modifier.clickable { onClick(item) },
             ) {
@@ -934,28 +1756,84 @@ private fun CollectionList(
                         item.text.ifEmpty { stringResource(Res.string.noteTypeEmpty) },
                         style = MaterialTheme.typography.bodyLarge,
                     )
-                    if (onRestore != null || onDelete != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            onRestore?.let { restore ->
-                                TextButton(onClick = { restore(item) }) {
-                                    Text(stringResource(Res.string.restoreLabel))
-                                }
-                            }
-                            onDelete?.let { delete ->
-                                TextButton(onClick = { delete(item) }) {
-                                    Text(
-                                        stringResource(Res.string.deleteGroupButtonLabel),
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                }
-                            }
-                        }
-                    }
+                }
+            }
+            }
+        }
+    }
+}
+
+/**
+ * `page_archived`: the trash's three tabs. Flutter selects rows with a tap
+ * and restores or permanently deletes the selection from the page's top bar;
+ * here the same selection drives those actions.
+ */
+@Composable
+private fun TrashList(
+    tab: Int,
+    notes: List<Item>,
+    groups: List<Group>,
+    categories: List<Category>,
+    selection: Set<String>,
+    listState: LazyListState,
+    onToggle: (String) -> Unit,
+) {
+    val rows: List<TrashRow> = remember(tab, notes, groups, categories) {
+        when (tab) {
+            TRASH_GROUPS -> groups.map {
+                TrashRow(it.id ?: it.title, it.title, colorOf(it.color))
+            }
+            TRASH_CATEGORIES -> categories.map {
+                TrashRow(it.id ?: it.title, it.title, colorOf(it.color))
+            }
+            else -> notes.map { TrashRow(it.id ?: it.text, it.text, null) }
+        }
+    }
+    if (rows.isEmpty()) {
+        EmptyHome()
+        return
+    }
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(rows, key = { it.id }) { row ->
+            Card(
+                modifier = Modifier.combinedClickable(
+                    onClick = { onToggle(row.id) },
+                    onLongClick = { onToggle(row.id) },
+                ),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Checkbox(
+                        checked = row.id in selection,
+                        onCheckedChange = { onToggle(row.id) },
+                    )
+                    row.color?.let { Dot(it) }
+                    Text(
+                        row.title.ifEmpty {
+                            stringResource(Res.string.noteTypeEmpty)
+                        },
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
                 }
             }
         }
     }
 }
+
+/** One row of the trash, with the color a group or category shows. */
+private data class TrashRow(
+    val id: String,
+    val title: String,
+    val color: Color?,
+)
 
 @Composable
 private fun EmptyHome() {
@@ -969,6 +1847,248 @@ private fun EmptyHome() {
 @Composable
 private fun Dot(color: Color) {
     Box(Modifier.size(14.dp).background(color, CircleShape))
+}
+
+/**
+ * `page_group_add_edit` for an existing group. Flutter's colour picker is a
+ * full spectrum dialog; the app palette ([NotesStore.COLORS]) is offered
+ * directly here. "No category" moves the group back to the hidden `DND`
+ * category, like the page's X button, and Delete moves the group to the
+ * trash (`archiveGroup`).
+ */
+@Composable
+private fun GroupEditDialog(
+    group: Group,
+    notes: NotesStore,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, String?) -> Unit,
+    onDelete: () -> Unit,
+) {
+    var title by remember(group.id) { mutableStateOf(group.title) }
+    var color by remember(group.id) { mutableStateOf(group.color) }
+    var categoryId by remember(group.id) { mutableStateOf(group.categoryId) }
+    var showDateTime by remember(group.id) {
+        mutableStateOf(GroupData.showDateTime(group.data))
+    }
+    var noteBorder by remember(group.id) {
+        mutableStateOf(GroupData.noteBorder(group.data))
+    }
+    var categoryMenu by remember { mutableStateOf(false) }
+    var dndCategoryId by remember(notes) { mutableStateOf("") }
+    val categoriesFlow = remember(notes) { notes.categoriesFlow() }
+    val categories by categoriesFlow.collectAsState(emptyList())
+    // `ModelCategory.getDND` recreates the hidden row when it is gone.
+    LaunchedEffect(notes) {
+        dndCategoryId = runCatching { notes.dndCategory().id ?: "" }
+            .getOrDefault("")
+    }
+    val categoryTitle = categories.firstOrNull { it.id == categoryId }?.title
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(stringResource(Res.string.closeTooltip))
+                    }
+                    Text(
+                        stringResource(Res.string.editGroupTitle),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    TextButton(
+                        onClick = {
+                            val text = title.trim()
+                            if (text.isNotEmpty()) {
+                                onSave(
+                                    text,
+                                    color,
+                                    categoryId,
+                                    GroupData.setSettings(
+                                        group.data,
+                                        showDateTime,
+                                        noteBorder,
+                                    ),
+                                )
+                            }
+                        },
+                    ) {
+                        Text(stringResource(Res.string.okButtonLabel))
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(Res.string.titleInputLabel)) },
+                        placeholder = { Text(stringResource(Res.string.groupTitleHint)) },
+                        singleLine = true,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        stringResource(Res.string.colorLabel),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        NotesStore.COLORS.forEach { hex ->
+                            val selected = hex.equals(color, ignoreCase = true)
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(colorOf(hex))
+                                    .then(
+                                        if (selected) {
+                                            Modifier.border(
+                                                2.dp,
+                                                MaterialTheme.colorScheme.onSurface,
+                                                CircleShape,
+                                            )
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .clickable { color = hex },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        stringResource(Res.string.categoryLabel),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Box {
+                        TextButton(onClick = { categoryMenu = true }) {
+                            Text(
+                                categoryTitle
+                                    ?: stringResource(Res.string.selectCategoryPlaceholder),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = categoryMenu,
+                            onDismissRequest = { categoryMenu = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(stringResource(Res.string.selectCategoryPlaceholder))
+                                },
+                                onClick = {
+                                    categoryId = dndCategoryId
+                                    categoryMenu = false
+                                },
+                            )
+                            categories.forEach { category ->
+                                DropdownMenuItem(
+                                    text = { Text(category.title) },
+                                    onClick = {
+                                        categoryId = category.id ?: ""
+                                        categoryMenu = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(stringResource(Res.string.dateTimeToggleLabel))
+                        Switch(
+                            checked = showDateTime,
+                            onCheckedChange = { showDateTime = it },
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(stringResource(Res.string.noteBorderToggleLabel))
+                        Switch(
+                            checked = noteBorder,
+                            onCheckedChange = { noteBorder = it },
+                        )
+                    }
+                }
+                TextButton(onClick = onDelete) {
+                    Text(
+                        stringResource(Res.string.deleteGroupButtonLabel),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Flutter's group add page: a title plus the Date/Time switch. */
+@Composable
+private fun GroupCreationDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (String, Boolean) -> Unit,
+) {
+    var title by remember { mutableStateOf("") }
+    var showDateTime by remember { mutableStateOf(true) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.addGroupTitle)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text(stringResource(Res.string.groupTitleHint)) },
+                    singleLine = true,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(Res.string.dateTimeToggleLabel))
+                    Switch(
+                        checked = showDateTime,
+                        onCheckedChange = { showDateTime = it },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = title.isNotBlank(),
+                onClick = { onConfirm(title.trim(), showDateTime) },
+            ) {
+                Text(stringResource(Res.string.okButtonLabel))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(Res.string.cancelButtonLabel))
+            }
+        },
+    )
 }
 
 @Composable

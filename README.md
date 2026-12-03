@@ -18,7 +18,7 @@ sync, and Compose UI code.
 | 2 | Supabase + `SyncEngine` | ✅ Maps, thumbnails, files, Realtime, offline integration test, `SyncContainer` wired into the shell |
 | 2–3 | Auth + onboarding | ✅ Sign-in/sign-up, device registration, password or 24-word master-key setup, Compose flow |
 | 3 | Platform services (keystore, biometrics, background sync, system integrations) | ✅ Backends + `AppServices` composition root wired into the shell |
-| 4 | Rich media & maps | 🚧 Image/doc/location/contact/video/audio notes, thumbnails, pickers, a media viewer and playback; date notes and maps still open |
+| 4 | Rich media & maps | 🚧 Image/doc/location/contact/video/audio notes, thumbnails, pickers, a media viewer, playback, date sections and a jump-to-date picker; maps still open |
 | 5 | Full Compose UI port | 🚧 Home data layer + categories/groups/notes screens, localization resources |
 | 6 | CI/CD & release packaging | ⬜ Not started |
 
@@ -188,10 +188,23 @@ seed) are queued once and uploaded.
   DND: `search(query)` uses the FTS5/FTS4 tables through `FtsManager` (with
   the `LIKE` fallback) on the injected dispatcher, `recentItemsFlow` orders
   active notes by `updated_at`, `starredItemsFlow` / `archivedItemsFlow` feed
-  the other two views (trash rows can be restored via `restoreItem` or
-  deleted permanently), and `dndGroupsFlow` lists the home-level groups in
+  the other two views, and `dndGroupsFlow` lists the home-level groups in
   the hidden `DND` category, which `dndCategory()` recreates when missing.
-  Those groups also appear on the home list itself. The lists collect the store's Flows; the SQLite dispatcher is
+  Those groups also appear on the home list itself. The Trash page is ported
+  from `page_archived` with its three tabs: notes, groups and categories
+  (`archivedItemsFlow` / `archivedGroupsFlow` / `archivedCategoriesFlow`).
+  Tapping a row selects it and the top bar restores or permanently deletes the
+  selection (`restoreItem` / `restoreGroup` / `restoreCategory`,
+  `deleteItem` / `deleteGroupCascade` / `deleteCategoryCascade`; the cascade
+  deletes in Flutter's order and queues every row's change). A long press on
+  a category or group card moves it to the trash (`archiveCategory` /
+  `archiveGroup`), and the hidden `DND` category can be neither archived nor
+  deleted. The `⋮` menu's `reorderMenuItemLabel` turns the home list or a
+  category's group list into Flutter's reorder mode: the title reads
+  `reorderingTitle`, each row gains a drag handle, and the dragged row swaps
+  with its neighbour as it passes it; dropping the row persists the index as
+  the row's `position` (`saveHomeOrder` / `saveGroupOrder`, one queued change
+  per row) and the FAB's check ends the mode. The lists collect the store's Flows; the SQLite dispatcher is
   injected (`SyncContainer.queryDispatcher`, `Dispatchers.IO` on both
   platforms).
 - the driver opens the file with `foreign_keys = ON` (Flutter's
@@ -217,16 +230,56 @@ picked through Files become video/audio notes (`DND|#video|name` /
 `DND|#audio|name`) with their duration, video aspect and frame thumbnail;
 opening one plays it in the viewer (ExoPlayer on Android, the system player
 on the desktop). Deleting the only note that uses a file removes it and
-queues `deleteTask = 2`.
+queues `deleteTask = 2`. The group note list groups notes under
+`Today`/`Yesterday`/weekday/full-date rows when the group's `date_time`
+setting is on (the same rows appear on recent/starred and in search
+results; the trash keeps Flutter's flat list), a "Go to date…" picker scrolls
+to a chosen day in the group and recent/starred lists, and the group add
+dialog plus the notes menu toggle the Date/Time setting.
 
-Not ported yet: `group_id` edits, date notes, the map-based location
+A group's long press (home, category and DND lists) or the notes menu's
+`editGroupMenuItemLabel` opens the full-screen group edit page: title, colour
+chosen from the app palette, category (with a "no category" entry that moves
+it back to the hidden `DND` category), the Date/Time and Note border switches,
+and Delete, which moves the group to the trash. Saving goes through
+`NotesStore.updateGroup`, which rewrites title, `category_id`, colour and the
+`data` map and queues one group change; a blank title is rejected. The whole
+group edit page is one `Dialog` and reads its categories from a Flow. With
+the Note border setting on (the default) each note in a group is drawn on its
+rounded `surfaceContainerLow` card, and off removes it.
+
+The home menu's `settingsTitle` entry opens the ported settings page
+(`page_settings` down to its Restore row): dark-mode theme, biometric Lock,
+time format, 10% font-size steps, the auto-open group, and zip Backup /
+Restore. Values live in the local `setting` table under Flutter's keys, so a
+device that ran both apps keeps its choices. Theme, font scale and the
+auto-open group apply immediately (the first two through `AppSettings` in the
+shell). Backup writes the four table dumps plus the media folder into
+`<backup_dir>_<yyyyMMdd>.zip` — the same layout Flutter produces — sharing it
+on Android and saving it through the platform dialog on the desktop; Restore
+extracts the zip and re-inserts every row. The language picker is not ported
+because Compose resources 1.8.2 has no public runtime-locale API, and the
+rows below Restore (review, share, desktop link, logging, version) are out of
+scope; time format is stored but the KMP lists show date-only rows.
+
+Search is paged like `page_search`: ten results per request, the next page
+appended as the end of the list comes into view, and every row shows its
+`Category > Group` header (with the hidden `DND` category dropped) plus a
+trash mark when the note or its group is archived. Tapping a live result
+opens the editor; an archived one is inert.
+
+The DND page's FAB creates a home-level group: the same title/Date-Time
+dialog as a category's groups, filed under the hidden `DND` category, and the
+new group's notes page opens right after (`createNoteGroup`'s behaviour).
+
+Not ported yet: `group_id` edits, the map-based location
 picker, the contact's first/last/emails/addresses and "add to contacts",
 the viewer's pager/zoom and Flutter's audio waveform/seek UI, desktop video
-metadata/thumbnails, search paging and the group/category
-labels on results, creating groups from the DND page, the trash's Groups and
-Categories tabs with multi-select, drag-and-drop ordering and the settings
-pages. The Recent list and the `recentNotesMenuItemLabel` string are KMP
-additions, not Flutter behaviour.
+metadata/thumbnails, Flutter's full-spectrum colour picker and `task_mode`,
+the pre-2024 `NTS*.zip` legacy restore and the trash's restored/deleted
+snackbars. The Recent list
+and the `recentNotesMenuItemLabel` string are KMP additions, not Flutter
+behaviour.
 
 ## Localization
 

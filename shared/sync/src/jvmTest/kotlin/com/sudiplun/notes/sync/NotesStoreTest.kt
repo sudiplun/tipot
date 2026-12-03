@@ -6,6 +6,7 @@ import com.sudiplun.notes.core.FtsBackend
 import com.sudiplun.notes.core.ItemType
 import com.sudiplun.notes.core.MediaData
 import com.sudiplun.notes.core.SyncChangeTask
+import com.sudiplun.notes.core.model.GroupData
 import com.sudiplun.notes.crypto.CryptoService
 import com.sudiplun.notes.database.ChangeQueue
 import com.sudiplun.notes.database.FtsManager
@@ -27,6 +28,8 @@ import kotlinx.serialization.json.long
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -149,6 +152,71 @@ class NotesStoreTest {
         notes.createGroup(category.id!!, "Second")
 
         assertEquals(listOf("First", "Second"), notes.groups(category.id!!).map { it.title })
+    }
+
+    @Test
+    fun createGroupCanStartWithDateTimeOff() = runTest {
+        val notes = store()
+        val category = notes.createCategory("Work")
+
+        val group = notes.createGroup(category.id!!, "Notes", showDateTime = false)
+
+        assertFalse(GroupData.showDateTime(group.data))
+    }
+
+    @Test
+    fun setGroupDateTimeTogglesTheSettingAndQueuesAGroupChange() = runTest {
+        val notes = store()
+        keysReady()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Notes")
+
+        notes.setGroupDateTime(group.id!!, false)
+        val off = notes.groups(category.id!!).single()
+        assertFalse(GroupData.showDateTime(off.data))
+        assertEquals("itemgroup", plaintext(off.id!!)["table"]!!.jsonPrimitive.content)
+
+        notes.setGroupDateTime(group.id!!, true)
+        val on = notes.groups(category.id!!).single()
+        assertTrue(GroupData.showDateTime(on.data))
+    }
+
+    @Test
+    fun updateGroupWritesTitleCategoryAndColorAndQueuesAGroupChange() = runTest {
+        val notes = store()
+        keysReady()
+        val work = notes.createCategory("Work")
+        val home = notes.createCategory("Home")
+        val group = notes.createGroup(work.id!!, "Notes")
+
+        notes.updateGroup(
+            groupId = group.id!!,
+            title = "Shopping",
+            categoryId = home.id!!,
+            color = "#FF9800",
+            data = null,
+        )
+
+        assertTrue(notes.groups(work.id!!).isEmpty())
+        val moved = notes.groups(home.id!!).single()
+        assertEquals("Shopping", moved.title)
+        assertEquals("#FF9800", moved.color)
+        val plain = plaintext(moved.id!!)
+        assertEquals("itemgroup", plain["table"]!!.jsonPrimitive.content)
+        assertEquals("Shopping", plain["title"]!!.jsonPrimitive.content)
+        assertEquals(home.id!!, plain["category_id"]!!.jsonPrimitive.content)
+        assertEquals("#FF9800", plain["color"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun updateGroupNeedsATitle() = runTest {
+        val notes = store()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Notes")
+
+        assertFailsWith<IllegalArgumentException> {
+            notes.updateGroup(group.id!!, "  ", category.id!!, "#00BCD4", null)
+        }
     }
 
     @Test
@@ -870,5 +938,207 @@ class NotesStoreTest {
         assertTrue(failure.isFailure)
         assertTrue(notes.items(group.id!!).isEmpty())
         assertNull(queue.get("user-1|"))
+    }
+
+    @Test
+    fun movingAGroupToTheTrashHidesItAndQueuesTheChange() = runTest {
+        val notes = store()
+        keysReady()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Notes")
+
+        val trashed = notes.archiveGroup(group.id!!)
+
+        assertTrue(trashed!!.archivedAt > 0)
+        assertTrue(notes.groups(category.id!!).isEmpty())
+        assertEquals(listOf("Notes"), notes.archivedGroups().map { it.title })
+        val plain = plaintext(group.id!!)
+        assertEquals("itemgroup", plain["table"]!!.jsonPrimitive.content)
+        assertEquals(
+            trashed.archivedAt,
+            plain["archived_at"]!!.jsonPrimitive.long,
+        )
+        assertEquals(0, plain["deleted"]!!.jsonPrimitive.int)
+    }
+
+    @Test
+    fun movingACategoryToTheTrashHidesItFromTheHomeList() = runTest {
+        val notes = store()
+        keysReady()
+        val category = notes.createCategory("Work")
+
+        val trashed = notes.archiveCategory(category.id!!)
+
+        assertTrue(trashed!!.archivedAt > 0)
+        assertTrue(notes.categories().isEmpty())
+        assertTrue(notes.homeEntries().none { it.id == category.id })
+        assertEquals(listOf("Work"), notes.archivedCategories().map { it.title })
+        val plain = plaintext(category.id!!)
+        assertEquals("category", plain["table"]!!.jsonPrimitive.content)
+        assertEquals(trashed.archivedAt, plain["archived_at"]!!.jsonPrimitive.long)
+    }
+
+    @Test
+    fun restoringATrashedGroupOrCategoryBringsItBack() = runTest {
+        val notes = store()
+        keysReady()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Notes")
+        val item = notes.createItem(group.id!!, "one")
+        notes.archiveItem(item.id!!)
+        notes.archiveGroup(group.id!!)
+        notes.archiveCategory(category.id!!)
+
+        notes.restoreGroup(group.id!!)
+        notes.restoreCategory(category.id!!)
+
+        assertTrue(notes.archivedGroups().isEmpty())
+        assertTrue(notes.archivedCategories().isEmpty())
+        assertEquals(listOf("Notes"), notes.groups(category.id!!).map { it.title })
+        assertEquals(listOf("Work"), notes.categories().map { it.title })
+        assertTrue(notes.items(group.id!!).isEmpty(), "the note stays in the trash")
+        assertEquals(listOf("one"), notes.archivedItems().map { it.text })
+        assertEquals(0L, plaintext(group.id!!)["archived_at"]!!.jsonPrimitive.long)
+        assertEquals(0L, plaintext(category.id!!)["archived_at"]!!.jsonPrimitive.long)
+    }
+
+    @Test
+    fun deletingATrashedGroupCascadesToItsNotes() = runTest {
+        val notes = store()
+        keysReady()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Notes")
+        val first = notes.createItem(group.id!!, "one")
+        val second = notes.createItem(group.id!!, "two")
+        notes.archiveGroup(group.id!!)
+
+        assertTrue(notes.deleteGroupCascade(group.id!!))
+
+        assertTrue(notes.archivedGroups().isEmpty())
+        assertNull(database.notesQueries.selectGroupById(group.id!!).executeAsOneOrNull())
+        assertNull(database.notesQueries.selectItemById(first.id!!).executeAsOneOrNull())
+        assertNull(database.notesQueries.selectItemById(second.id!!).executeAsOneOrNull())
+        // Every note is deleted with its own queued change, then the group.
+        assertEquals(1, plaintext(first.id!!)["deleted"]!!.jsonPrimitive.int)
+        val groupChange = changeRow(group.id!!)
+        assertEquals(SyncChangeTask.PUSH_MAP_DELETE_THUMBNAIL.value, groupChange.type)
+        val plain = plaintext(group.id!!)
+        assertEquals("itemgroup", plain["table"]!!.jsonPrimitive.content)
+        assertEquals(1, plain["deleted"]!!.jsonPrimitive.int)
+    }
+
+    @Test
+    fun deletingATrashedCategoryCascadesToGroupsAndNotes() = runTest {
+        val notes = store()
+        keysReady()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Notes")
+        val item = notes.createItem(group.id!!, "one")
+        notes.archiveCategory(category.id!!)
+
+        assertTrue(notes.deleteCategoryCascade(category.id!!))
+
+        assertNull(database.notesQueries.selectCategoryById(category.id!!).executeAsOneOrNull())
+        assertNull(database.notesQueries.selectGroupById(group.id!!).executeAsOneOrNull())
+        assertNull(database.notesQueries.selectItemById(item.id!!).executeAsOneOrNull())
+        val categoryChange = changeRow(category.id!!)
+        assertEquals(SyncChangeTask.PUSH_MAP_DELETE_THUMBNAIL.value, categoryChange.type)
+        val plain = plaintext(category.id!!)
+        assertEquals("category", plain["table"]!!.jsonPrimitive.content)
+        assertEquals(1, plain["deleted"]!!.jsonPrimitive.int)
+        assertEquals(1, plaintext(group.id!!)["deleted"]!!.jsonPrimitive.int)
+        assertEquals(1, plaintext(item.id!!)["deleted"]!!.jsonPrimitive.int)
+        assertTrue(notes.categories().isEmpty())
+    }
+
+    @Test
+    fun reorderingTheHomeListWritesIndexPositions() = runTest {
+        val notes = store()
+        keysReady()
+        val first = notes.createCategory("First")
+        val second = notes.createCategory("Second")
+
+        // page_home._saveGroupPositions: the list index becomes the position.
+        notes.saveHomeOrder(notes.homeEntries().reversed())
+
+        assertEquals(listOf("Second", "First"), notes.categories().map { it.title })
+        assertEquals(0, plaintext(second.id!!)["position"]!!.jsonPrimitive.int)
+        assertEquals(1, plaintext(first.id!!)["position"]!!.jsonPrimitive.int)
+        assertEquals("category", plaintext(second.id!!)["table"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun reorderingGroupsWritesTheirPositions() = runTest {
+        val notes = store()
+        keysReady()
+        val category = notes.createCategory("Work")
+        val first = notes.createGroup(category.id!!, "First")
+        val second = notes.createGroup(category.id!!, "Second")
+
+        notes.saveGroupOrder(listOf(second.id!!, first.id!!))
+
+        assertEquals(listOf("Second", "First"), notes.groups(category.id!!).map { it.title })
+        assertEquals(0, plaintext(second.id!!)["position"]!!.jsonPrimitive.int)
+        assertEquals(1, plaintext(first.id!!)["position"]!!.jsonPrimitive.int)
+        assertEquals("itemgroup", plaintext(first.id!!)["table"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun searchHitsCarryTheirCategoryAndGroupLabels() = runTest {
+        val notes = store()
+        val work = notes.createCategory("Work")
+        val group = notes.createGroup(work.id!!, "Groceries")
+        notes.createItem(group.id!!, "buy milk")
+        val dnd = notes.dndCategory()
+        val dndGroup = notes.createGroup(dnd.id!!, "Inbox")
+        notes.createItem(dndGroup.id!!, "call the milkman")
+
+        val hits = notes.searchHits("milk")
+
+        assertEquals(2, hits.size)
+        assertEquals(
+            "Work > Groceries",
+            hits.first { it.item.text == "buy milk" }.header(" > "),
+        )
+        // The hidden DND category is dropped from the header, like Flutter.
+        assertEquals(
+            "Inbox",
+            hits.first { it.item.text == "call the milkman" }.header(" > "),
+        )
+        assertTrue(hits.none { it.isTrashed })
+    }
+
+    @Test
+    fun searchHitsPageTenAtATimeAndFlagTrashedRows() = runTest {
+        val notes = store()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Notes")
+        repeat(12) { index -> notes.createItem(group.id!!, "note $index") }
+
+        val first = notes.searchHits("note")
+        val second = notes.searchHits("note", NotesStore.SEARCH_PAGE_SIZE, first.size)
+
+        assertEquals(NotesStore.SEARCH_PAGE_SIZE, first.size)
+        assertEquals(2, second.size)
+        assertEquals(0, first.map { it.item.id }.intersect(second.map { it.item.id }.toSet()).size)
+
+        notes.archiveGroup(group.id!!)
+        assertTrue(notes.searchHits("note").all { it.isTrashed })
+    }
+
+    @Test
+    fun theHiddenDndCategoryCannotBeTrashedOrDeleted() = runTest {
+        val notes = store()
+        keysReady()
+        val dnd = notes.dndCategory()
+
+        assertNull(notes.archiveCategory(dnd.id))
+        assertFalse(notes.deleteCategoryCascade(dnd.id))
+
+        assertEquals(
+            "DND",
+            database.notesQueries.selectCategoryById(dnd.id).executeAsOne().title,
+        )
+        assertEquals(0L, queue.count())
     }
 }

@@ -12,6 +12,7 @@ import com.sudiplun.notes.account.AccountController
 import com.sudiplun.notes.auth.JvmDeviceInfo
 import com.sudiplun.notes.auth.SecureStorageSessionManager
 import com.sudiplun.notes.database.JvmDriverFactory
+import com.sudiplun.notes.sync.JvmBackupArchives
 import com.sudiplun.notes.sync.JvmFileSystem
 import com.sudiplun.notes.sync.JvmMediaPaths
 import com.sudiplun.notes.sync.LocalMediaPaths
@@ -48,6 +49,9 @@ fun createDesktopAppServices(
                 )
             },
             fileSystem = JvmFileSystem(),
+            archives = JvmBackupArchives(),
+            // `getApplicationDocumentsDirectory` on the desktop.
+            documentsDir = JvmMediaPaths.defaultDocumentsDir().path,
             scope = scope,
             // SQLite queries for the home Flows run off the UI thread.
             queryDispatcher = Dispatchers.IO,

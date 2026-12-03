@@ -8,6 +8,7 @@ import com.sudiplun.notes.database.ChangeQueue
 import com.sudiplun.notes.database.DatabaseDriverFactory
 import com.sudiplun.notes.database.FtsManager
 import com.sudiplun.notes.database.NoteSafeDatabase
+import com.sudiplun.notes.database.SettingStore
 import com.sudiplun.notes.database.openNoteSafeDatabase
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.Auth
@@ -121,10 +122,14 @@ fun createNoteSafeSupabaseClient(
 class SyncContainer(
     private val config: SyncConfig,
     private val driverFactory: DatabaseDriverFactory,
-    secureStorage: SecureStorage,
+    private val secureStorage: SecureStorage,
     private val mediaPaths: suspend () -> LocalMediaPaths,
     private val fileSystem: LocalFileSystem,
     private val scope: CoroutineScope,
+    /** The platform zip backend for the settings page's backup/restore. */
+    private val archives: BackupArchives? = null,
+    /** Flutter's `getApplicationDocumentsDirectory`, for the backup zips. */
+    private val documentsDir: String = "",
     private val createClient: (SyncConfig) -> SupabaseClient = ::createNoteSafeSupabaseClient,
     private val crypto: CryptoService = CryptoService(),
     /** Blocking SQLite work for the store's Flows; platforms pass their IO pool. */
@@ -165,6 +170,14 @@ class SyncContainer(
     var mediaIntake: MediaFileIntake? = null
         private set
 
+    /** The local `setting` table the settings page reads and writes. */
+    var settings: SettingStore? = null
+        private set
+
+    /** Backup/restore over the open database; null without an [archives]. */
+    var backup: BackupService? = null
+        private set
+
     private var boot: Boot? = null
     private var sessionRef: SyncSession? = null
     private var mirrorJob: Job? = null
@@ -200,6 +213,16 @@ class SyncContainer(
                 mediaPaths = paths,
             )
             mediaIntake = MediaFileIntake(paths, fileSystem, ImageThumbnails::create)
+            settings = SettingStore(database)
+            backup = archives?.let {
+                BackupService(
+                    database = database,
+                    secureStorage = secureStorage,
+                    files = fileSystem,
+                    archives = it,
+                    documentsDir = documentsDir,
+                )
+            }
             notes = NotesStore(
                 database = database,
                 changes = ChangeQueue(database),

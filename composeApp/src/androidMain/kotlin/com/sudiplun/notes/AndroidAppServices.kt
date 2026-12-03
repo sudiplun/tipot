@@ -14,6 +14,7 @@ import com.sudiplun.notes.account.AccountController
 import com.sudiplun.notes.auth.AndroidDeviceInfo
 import com.sudiplun.notes.auth.SecureStorageSessionManager
 import com.sudiplun.notes.database.AndroidDriverFactory
+import com.sudiplun.notes.sync.AndroidBackupArchives
 import com.sudiplun.notes.sync.AndroidFileSystem
 import com.sudiplun.notes.sync.AndroidMediaPaths
 import com.sudiplun.notes.sync.LocalMediaPaths
@@ -63,6 +64,9 @@ fun createAndroidAppServices(
                 )
             },
             fileSystem = AndroidFileSystem(),
+            archives = AndroidBackupArchives(),
+            // Flutter's `getApplicationDocumentsDirectory` is filesDir here.
+            documentsDir = activity.filesDir.absolutePath,
             scope = scope,
             // SQLite queries for the home Flows run off the main thread.
             queryDispatcher = Dispatchers.IO,

@@ -152,6 +152,10 @@ SELECT * FROM category WHERE title = ? LIMIT 1;
 selectActiveCategories:
 SELECT * FROM category WHERE archived_at = 0;
 
+-- The trash's Categories tab: `ModelCategory.getArchived`.
+selectArchivedCategories:
+SELECT * FROM category WHERE archived_at > 0 ORDER BY position ASC;
+
 insertCategory:
 INSERT INTO category(id, profile_id, title, color, position, archived_at, at, state, updated_at, thumbnail)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
@@ -199,6 +203,10 @@ SELECT * FROM itemgroup WHERE id = ?;
 
 selectGroupsInCategory:
 SELECT * FROM itemgroup WHERE category_id = ? AND archived_at = 0;
+
+-- The trash's Groups tab: `ModelGroup.getArchived`.
+selectArchivedGroups:
+SELECT * FROM itemgroup WHERE archived_at > 0 ORDER BY position ASC;
 
 selectLatestGroup:
 SELECT * FROM itemgroup ORDER BY at DESC LIMIT 1;
@@ -339,6 +347,19 @@ UPDATE setting SET value = ?, at = ? WHERE id = ?;
 
 deleteSetting:
 DELETE FROM setting WHERE id = ?;
+
+-- Backup restore (`utils/backup_restore.dart` re-inserts each dumped row).
+insertBackupCategory:
+INSERT OR REPLACE INTO category(id, profile_id, title, color, position, archived_at, at, state, updated_at, thumbnail)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+insertBackupGroup:
+INSERT OR REPLACE INTO itemgroup(id, category_id, title, pinned, position, archived_at, color, at, updated_at, thumbnail, data, state)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+insertBackupItem:
+INSERT OR REPLACE INTO item(id, group_id, text, starred, pinned, archived_at, type, data, at, updated_at, thumbnail, state)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- ---------------------------------------------------------------------------
 -- change (sync queue)

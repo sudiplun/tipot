@@ -15,7 +15,9 @@ import com.sudiplun.notes.database.Itemgroup as GroupRow
 import com.sudiplun.notes.database.NoteSafeDatabase
 import com.sudiplun.notes.core.model.Category as CategoryModel
 import com.sudiplun.notes.core.model.Group as GroupModel
+import com.sudiplun.notes.core.model.GroupData
 import com.sudiplun.notes.core.model.Item as ItemModel
+import com.sudiplun.notes.core.model.SearchHit
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -83,6 +85,14 @@ class NotesStore(
     fun archivedItems(): List<ItemModel> =
         queries.selectArchivedItems().executeAsList().map { it.toModel() }
 
+    /** `ModelGroup.getArchived`: the trash's Groups tab, by position. */
+    fun archivedGroups(): List<GroupModel> =
+        groupModels(queries.selectArchivedGroups().executeAsList())
+
+    /** `ModelCategory.getArchived`: the trash's Categories tab, by position. */
+    fun archivedCategories(): List<CategoryModel> =
+        categoryModels(queries.selectArchivedCategories().executeAsList())
+
     /**
      * One row of Flutter's home list (`ModelCategoryGroup.all`): a visible
      * category, or a group filed under the hidden [DND] category, ordered
@@ -142,6 +152,18 @@ class NotesStore(
             queries.selectGroupsInCategory(dndCategoryId()).executeAsList(),
         )
 
+    /**
+     * `ModelGroup.allActive`: every group that is not in the trash, in
+     * `position` order, for the settings page's auto-open picker.
+     */
+    suspend fun activeGroups(): List<GroupModel> = withContext(queryDispatcher) {
+        groupModels(
+            queries.selectAllGroups().executeAsList()
+                .filter { it.archived_at == 0L }
+                .sortedBy { it.position },
+        )
+    }
+
     /** The hidden category the home-level groups live in. */
     suspend fun dndCategory(): CategoryModel = withContext(queryDispatcher) {
         queries.selectCategoryById(dndCategoryId()).executeAsOne().toModel()
@@ -171,6 +193,14 @@ class NotesStore(
     fun archivedItemsFlow(): Flow<List<ItemModel>> =
         queries.selectArchivedItems().asFlow().mapToList(queryDispatcher)
             .map { rows -> rows.map { it.toModel() } }
+
+    fun archivedGroupsFlow(): Flow<List<GroupModel>> =
+        queries.selectArchivedGroups().asFlow().mapToList(queryDispatcher)
+            .map(::groupModels)
+
+    fun archivedCategoriesFlow(): Flow<List<CategoryModel>> =
+        queries.selectArchivedCategories().asFlow().mapToList(queryDispatcher)
+            .map(::categoryModels)
 
     fun recentItemsFlow(): Flow<List<ItemModel>> =
         queries.selectRecentItems().asFlow().mapToList(queryDispatcher)
@@ -252,6 +282,27 @@ class NotesStore(
                     .executeAsList()
             }
             rows.map { it.toModel() }
+        }
+    }
+
+    /**
+     * `ModelSearchItem.all`: one page of [search] results with the group and
+     * category each note belongs to, for the labels `page_search` shows above
+     * the row. A page is ten rows like Flutter's `_limit`.
+     */
+    suspend fun searchHits(
+        query: String,
+        limit: Int = SEARCH_PAGE_SIZE,
+        offset: Int = 0,
+    ): List<SearchHit> = withContext(queryDispatcher) {
+        search(query, limit, offset).map { item ->
+            val group = queries.selectGroupById(item.groupId).executeAsOneOrNull()
+                ?.let { groupModels(listOf(it)).firstOrNull() }
+            val category = group?.let {
+                queries.selectCategoryById(it.categoryId).executeAsOneOrNull()
+                    ?.let { row -> categoryModels(listOf(row)).firstOrNull() }
+            }
+            SearchHit(item = item, group = group, category = category)
         }
     }
 
@@ -395,9 +446,16 @@ class NotesStore(
      * next palette color (the first group gets index 0 like Flutter's
      * position count).
      */
-    suspend fun createGroup(categoryId: String, title: String): GroupModel {
+    suspend fun createGroup(
+        categoryId: String,
+        title: String,
+        showDateTime: Boolean = true,
+    ): GroupModel {
         val count = queries.selectGroupsInCategoryAll(categoryId).executeAsList().size
         val at = now()
+        // A new Flutter group has no data map until its Date/Time switch is
+        // turned off; the default is on, so only Off writes `date_time`.
+        val data = if (showDateTime) null else GroupData.setShowDateTime(null, false)
         val group = GroupModel(
             id = randomId(),
             categoryId = categoryId,
@@ -406,6 +464,7 @@ class NotesStore(
             color = colorFor(count),
             at = at,
             updatedAt = at,
+            data = data,
         )
         queries.insertGroup(
             id = group.id!!,
@@ -418,11 +477,203 @@ class NotesStore(
             at = at,
             updated_at = at,
             thumbnail = null,
-            data_ = null,
+            data_ = data,
             state = 0,
         )
         enqueue(TABLE_GROUP, group.toMap())
         return group
+    }
+
+    /**
+     * Flutter's `PageGroupAddEdit.setShowDateTime`: keep the group's other
+     * settings, write `date_time` and queue the group change. The note list
+     * reads the setting back through [GroupData.showDateTime].
+     */
+    suspend fun setGroupDateTime(
+        groupId: String,
+        show: Boolean,
+        pushToSync: Boolean = true,
+    ): GroupModel? = editGroup(groupId, pushToSync) {
+        it.copy(data = GroupData.setShowDateTime(it.data, show))
+    }
+
+    /**
+     * `ModelGroup.update(["archived_at"])` from the home list: a group moved to
+     * the trash is stamped with `now` and hidden from its category, exactly
+     * like Flutter's `archiveGroup` / `archiveCategoryGroup`.
+     */
+    suspend fun archiveGroup(
+        groupId: String,
+        pushToSync: Boolean = true,
+    ): GroupModel? = editGroup(groupId, pushToSync) { it.copy(archivedAt = now()) }
+
+    /** The trash's Groups tab restore: `archived_at = 0`.
+     *  Flutter loops the selection and calls `update(["archived_at"])`.
+     */
+    suspend fun restoreGroup(
+        groupId: String,
+        pushToSync: Boolean = true,
+    ): GroupModel? = editGroup(groupId, pushToSync) { it.copy(archivedAt = 0) }
+
+    /**
+     * `ModelGroup.update(["thumbnail", "title", "category_id", "color",
+     * "data"])` from `page_group_add_edit.saveGroup`. The title may not be
+     * blank (Flutter's OK does nothing in that case), and the group's
+     * thumbnail is left as it is.
+     */
+    suspend fun updateGroup(
+        groupId: String,
+        title: String,
+        categoryId: String,
+        color: String,
+        data: String?,
+        pushToSync: Boolean = true,
+    ): GroupModel? {
+        require(title.isNotBlank()) { "a group needs a title" }
+        return editGroup(groupId, pushToSync) {
+            it.copy(title = title, categoryId = categoryId, color = color, data = data)
+        }
+    }
+
+    /**
+     * `page_home._saveGroupPositions`: the list index becomes `position` for
+     * every home row (categories and DND home-level groups interleaved), and
+     * each row's change is queued, exactly like Dart's loop over
+     * `_categoriesGroupsDisplayList`.
+     */
+    suspend fun saveHomeOrder(entries: List<HomeEntry>) {
+        entries.forEachIndexed { index, entry ->
+            if (entry.id.isEmpty()) return@forEachIndexed
+            when (entry) {
+                is HomeEntry.CategoryEntry ->
+                    editCategory(entry.id, true) { it.copy(position = index) }
+                is HomeEntry.GroupEntry ->
+                    editGroup(entry.id, true) { it.copy(position = index) }
+            }
+        }
+    }
+
+    /**
+     * `page_category_groups._saveGroupPositions`: the order inside one
+     * category, index as `position`, one queued change per group.
+     */
+    suspend fun saveGroupOrder(groupIds: List<String>) {
+        groupIds.forEachIndexed { index, groupId ->
+            editGroup(groupId, true) { it.copy(position = index) }
+        }
+    }
+
+    /** `ModelCategory.update(["archived_at"])`: a category moved to the trash. */
+    suspend fun archiveCategory(
+        categoryId: String,
+        pushToSync: Boolean = true,
+    ): CategoryModel? {
+        // Flutter refuses to delete the hidden DND category; the same row is
+        // what holds the home-level groups, so it cannot be archived either.
+        if (queries.selectCategoryById(categoryId).executeAsOneOrNull()?.title == DND) {
+            return null
+        }
+        return editCategory(categoryId, pushToSync) { it.copy(archivedAt = now()) }
+    }
+
+    /** The trash's Categories tab restore: `archived_at = 0`. */
+    suspend fun restoreCategory(
+        categoryId: String,
+        pushToSync: Boolean = true,
+    ): CategoryModel? = editCategory(categoryId, pushToSync) {
+        it.copy(archivedAt = 0)
+    }
+
+    /**
+     * `ModelGroup.deleteCascade(withServerSync = true)`: every note in the
+     * group is deleted through [deleteItem] (so a file only this note uses is
+     * removed too), then the group row and its delete change.
+     */
+    suspend fun deleteGroupCascade(groupId: String): Boolean {
+        val existing = queries.selectGroupById(groupId).executeAsOneOrNull() ?: return false
+        val model = existing.toModel()
+        queries.selectItemsInGroupAll(groupId).executeAsList()
+            .forEach { deleteItem(it) }
+        queries.deleteGroup(groupId)
+        enqueue(TABLE_GROUP, model.copy(updatedAt = now()).toMap(), deleteTask = DELETE_TASK)
+        return true
+    }
+
+    /**
+     * `ModelCategory.deleteCascade(withServerSync = true)`: every group in the
+     * category (archived ones included) cascades, then the category row and its
+     * delete change. `ModelCategory.delete` returns 0 for the DND category.
+     */
+    suspend fun deleteCategoryCascade(categoryId: String): Boolean {
+        val existing = queries.selectCategoryById(categoryId).executeAsOneOrNull()
+            ?: return false
+        val model = existing.toModel()
+        if (model.title == DND) return false
+        queries.selectGroupsInCategoryAll(categoryId).executeAsList()
+            .forEach { deleteGroupCascade(it) }
+        queries.deleteCategory(categoryId)
+        enqueue(TABLE_CATEGORY, model.copy(updatedAt = now()).toMap(), deleteTask = DELETE_TASK)
+        return true
+    }
+
+    /**
+     * The shared half of `ModelGroup.update(attrs)`: rewrite every column from
+     * the transformed model, advance `updated_at` when the change is pushed,
+     * and queue the map change.
+     */
+    private suspend fun editGroup(
+        groupId: String,
+        pushToSync: Boolean,
+        transform: (GroupModel) -> GroupModel,
+    ): GroupModel? {
+        val existing = queries.selectGroupById(groupId).executeAsOneOrNull()
+            ?: return null
+        val updated = transform(existing.toModel()).let {
+            it.copy(updatedAt = if (pushToSync) now() else it.updatedAt)
+        }
+        queries.updateGroup(
+            category_id = updated.categoryId,
+            title = updated.title,
+            pinned = updated.pinned.toLong(),
+            position = updated.position.toLong(),
+            archived_at = updated.archivedAt,
+            color = updated.color,
+            at = updated.at,
+            updated_at = updated.updatedAt,
+            thumbnail = MapCodec.bytesToBase64(updated.thumbnail),
+            data_ = updated.data,
+            state = updated.state.toLong(),
+            id = groupId,
+        )
+        if (pushToSync) enqueue(TABLE_GROUP, updated.toMap())
+        return updated
+    }
+
+    /** The category half of `ModelCategory.update(attrs)`; see [editGroup]. */
+    private suspend fun editCategory(
+        categoryId: String,
+        pushToSync: Boolean,
+        transform: (CategoryModel) -> CategoryModel,
+    ): CategoryModel? {
+        val existing = queries.selectCategoryById(categoryId).executeAsOneOrNull()
+            ?: return null
+        val updated = transform(existing.toModel()).let {
+            it.copy(updatedAt = if (pushToSync) now() else it.updatedAt)
+        }
+        queries.updateCategory(
+            profile_id = updated.profileId,
+            title = updated.title,
+            color = updated.color,
+            position = updated.position.toLong(),
+            archived_at = updated.archivedAt,
+            at = updated.at,
+            state = updated.state.toLong(),
+            updated_at = updated.updatedAt,
+            thumbnail = MapCodec.bytesToBase64(updated.thumbnail),
+            id = categoryId,
+        )
+        if (pushToSync) enqueue(TABLE_CATEGORY, updated.toMap())
+        return updated
     }
 
     /** `ModelItem.insert()` for a text note; the rich types come later. */
@@ -831,6 +1082,9 @@ class NotesStore(
     companion object {
         /** Hidden category that holds groups and notes with no category. */
         const val DND = "DND"
+
+        /** Flutter `page_search`'s `_limit`: ten rows per request. */
+        const val SEARCH_PAGE_SIZE = 10
 
         const val TABLE_CATEGORY = "category"
         const val TABLE_GROUP = "itemgroup"

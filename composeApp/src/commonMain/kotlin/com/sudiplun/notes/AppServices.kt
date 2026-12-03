@@ -8,6 +8,8 @@ import com.sudiplun.notes.core.SecureStorage
 import com.sudiplun.notes.core.SecureStorageDefaults
 import com.sudiplun.notes.core.SystemIntegrations
 import com.sudiplun.notes.account.AccountController
+import com.sudiplun.notes.database.SettingStore
+import com.sudiplun.notes.sync.BackupService
 import com.sudiplun.notes.sync.SyncContainer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -36,6 +38,12 @@ class AppServices(
 ) {
     /** The location permission flow from `page_location_pick.dart`. */
     val location: LocationAccess get() = LocationAccess(integrations.location)
+
+    /** The local `setting` table (`ModelSetting`) for the settings page. */
+    val settings: SettingStore? get() = sync?.settings
+
+    /** Zip backup/restore (`utils/backup_restore.dart`), when configured. */
+    val backup: BackupService? get() = sync?.backup
 
     private var started = false
 
