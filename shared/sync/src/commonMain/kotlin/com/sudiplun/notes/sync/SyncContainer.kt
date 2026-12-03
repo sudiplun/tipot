@@ -1,6 +1,7 @@
 package com.sudiplun.notes.sync
 
 import com.sudiplun.notes.core.FtsBackend
+import com.sudiplun.notes.core.ImageThumbnails
 import com.sudiplun.notes.core.SecureStorage
 import com.sudiplun.notes.crypto.CryptoService
 import com.sudiplun.notes.database.ChangeQueue
@@ -160,6 +161,10 @@ class SyncContainer(
     var notes: NotesStore? = null
         private set
 
+    /** Image/document intake for the home screens; null until [start]. */
+    var mediaIntake: MediaFileIntake? = null
+        private set
+
     private var boot: Boot? = null
     private var sessionRef: SyncSession? = null
     private var mirrorJob: Job? = null
@@ -184,6 +189,7 @@ class SyncContainer(
             val fts = FtsManager(opened.driver)
             ftsBackend = fts.ensureBackend()
             val preferences = SqlDelightSyncPreferences(database)
+            val paths = mediaPaths()
             this.client = client
             this.preferences = preferences
             boot = Boot(
@@ -191,8 +197,9 @@ class SyncContainer(
                 preferences = preferences,
                 client = client,
                 sessionProvider = sessionFactory(client, preferences),
-                mediaPaths = mediaPaths(),
+                mediaPaths = paths,
             )
+            mediaIntake = MediaFileIntake(paths, fileSystem, ImageThumbnails::create)
             notes = NotesStore(
                 database = database,
                 changes = ChangeQueue(database),
@@ -203,6 +210,8 @@ class SyncContainer(
                 queryDispatcher = queryDispatcher,
                 fts = fts,
                 ftsBackend = ftsBackend ?: FtsBackend.PLAIN,
+                mediaPaths = paths,
+                files = fileSystem,
             )
         }
         ensureEngine()

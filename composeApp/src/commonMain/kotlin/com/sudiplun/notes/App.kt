@@ -64,13 +64,13 @@ fun App(services: AppServices) {
         MaterialTheme {
             val account = services.account
             if (account == null) {
-                HomeScreen(services.sync?.notes)
+                HomeScreen(services)
             } else {
                 LaunchedEffect(account) { account.start() }
                 val state by account.state.collectAsState()
                 if (state is AccountUiState.Ready) {
                     SeedDefaults(services)
-                    HomeScreen(services.sync?.notes, onSignOut = account::signOut)
+                    HomeScreen(services, onSignOut = account::signOut)
                 } else {
                     AccountFlow(account)
                 }

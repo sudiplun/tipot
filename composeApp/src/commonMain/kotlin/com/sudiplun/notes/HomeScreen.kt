@@ -1,5 +1,6 @@
 package com.sudiplun.notes
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -40,11 +41,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
 import com.sudiplun.notes.core.ItemType
+import com.sudiplun.notes.core.MediaData
 import com.sudiplun.notes.core.model.Category
 import com.sudiplun.notes.core.model.Group
 import com.sudiplun.notes.core.model.Item
@@ -60,7 +65,16 @@ import com.sudiplun.notes.resources.closeTooltip
 import com.sudiplun.notes.resources.deleteGroupButtonLabel
 import com.sudiplun.notes.resources.editNoteTooltip
 import com.sudiplun.notes.resources.emptyHomePageMessage
+import com.sudiplun.notes.resources.fileNotAvailableYet
+import com.sudiplun.notes.resources.fileSizeFormat
+import com.sudiplun.notes.resources.fileSizeUnitBytes
+import com.sudiplun.notes.resources.fileSizeUnitGigabytes
+import com.sudiplun.notes.resources.fileSizeUnitKilobytes
+import com.sudiplun.notes.resources.fileSizeUnitMegabytes
+import com.sudiplun.notes.resources.fileSizeZero
+import com.sudiplun.notes.resources.filesAttachmentLabel
 import com.sudiplun.notes.resources.groupTitleHint
+import com.sudiplun.notes.resources.imagesAttachmentLabel
 import com.sudiplun.notes.resources.moveToTrashTooltip
 import com.sudiplun.notes.resources.noteTypeEmpty
 import com.sudiplun.notes.resources.okButtonLabel
@@ -130,13 +144,15 @@ private fun HomeLevel.title(): String? = when (this) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
-    notes: NotesStore?,
+    services: AppServices,
     onSignOut: (() -> Unit)? = null,
 ) {
+    val notes = services.sync?.notes
     var level by remember(notes) { mutableStateOf<HomeLevel>(HomeLevel.Categories) }
     var collection by remember { mutableStateOf<HomeCollection?>(null) }
     var dialog by remember { mutableStateOf<HomeDialog?>(null) }
     var editing by remember { mutableStateOf<Item?>(null) }
+    var viewing by remember { mutableStateOf<Item?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -173,12 +189,52 @@ fun HomeScreen(
     val archived by archivedFlow.collectAsState(emptyList())
     val recent by recentFlow.collectAsState(emptyList())
     val dndGroups by dndGroupsFlow.collectAsState(emptyList())
+    val fileNotAvailable = stringResource(Res.string.fileNotAvailableYet)
 
     /** Runs a store action, leaving the open editor where it is. */
     fun act(block: suspend (NotesStore) -> Unit) {
         val store = notes ?: return
         scope.launch {
             runCatching { block(store) }
+                .onSuccess { error = null }
+                .onFailure { error = it.message ?: it.toString() }
+        }
+    }
+
+    /** Opens an image in the viewer and a document through the OS handler. */
+    fun openMedia(item: Item) {
+        when (item.type) {
+            ItemType.IMAGE -> viewing = item
+            ItemType.DOCUMENT -> {
+                val path = MediaData.parse(item.data)?.path
+                if (path == null) {
+                    error = fileNotAvailable
+                } else {
+                    scope.launch {
+                        val opened = runCatching {
+                            services.integrations.fileOpener.open(path)
+                        }.getOrDefault(false)
+                        if (!opened) error = fileNotAvailable
+                    }
+                }
+            }
+            else -> editing = item
+        }
+    }
+
+    /**
+     * `PageItems.processFiles`: each picked file is copied into the media
+     * directory (named by its hash) and becomes an image or document note.
+     */
+    fun attach(pick: suspend () -> List<String>) {
+        val intake = services.sync?.mediaIntake ?: return
+        val store = notes ?: return
+        val group = (level as? HomeLevel.Items)?.group ?: return
+        scope.launch {
+            runCatching {
+                pick().mapNotNull { intake.prepare(it) }
+                    .forEach { store.createMediaItem(group.id!!, it) }
+            }
                 .onSuccess { error = null }
                 .onFailure { error = it.message ?: it.toString() }
         }
@@ -352,13 +408,48 @@ fun HomeScreen(
                     is HomeLevel.Groups -> GroupList(groups) { group ->
                         level = HomeLevel.Items(current.category, group)
                     }
-                    is HomeLevel.Items -> NoteList(
-                        items = items,
-                        onClick = { editing = it },
-                        onToggleCompleted = { item, completed ->
-                            act { it.setItemCompleted(item.id!!, completed) }
-                        },
-                    )
+                    is HomeLevel.Items -> Column(Modifier.fillMaxSize()) {
+                        if (notes != null) {
+                            // Flutter's attachment menu: images and files.
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.End,
+                            ) {
+                                TextButton(
+                                    onClick = {
+                                        attach {
+                                            services.integrations.filePicker
+                                                .pickFiles(IMAGE_EXTENSIONS)
+                                                .map { it.path }
+                                        }
+                                    },
+                                ) {
+                                    Text(stringResource(Res.string.imagesAttachmentLabel))
+                                }
+                                TextButton(
+                                    onClick = {
+                                        attach {
+                                            services.integrations.filePicker
+                                                .pickFiles()
+                                                .map { it.path }
+                                        }
+                                    },
+                                ) {
+                                    Text(stringResource(Res.string.filesAttachmentLabel))
+                                }
+                            }
+                        }
+                        NoteList(
+                            items = items,
+                            onClick = { editing = it },
+                            onToggleCompleted = { item, completed ->
+                                act { it.setItemCompleted(item.id!!, completed) }
+                            },
+                            onOpenMedia = ::openMedia,
+                        )
+                    }
                 }
             }
         }
@@ -410,7 +501,16 @@ fun HomeScreen(
             onArchive = { mutate { it.archiveItem(item.id!!) } },
         )
     }
+
+    viewing?.let { item ->
+        MediaViewer(item = item, onDismiss = { viewing = null })
+    }
 }
+
+/** Flutter's image filter for `FilePicker.pickFiles` on the attachment menu. */
+private val IMAGE_EXTENSIONS = listOf(
+    "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "avif",
+)
 
 /**
  * Flutter's `ModelCategoryGroup.all` list: categories and DND home-level
@@ -483,6 +583,7 @@ private fun NoteList(
     items: List<Item>,
     onClick: (Item) -> Unit,
     onToggleCompleted: (Item, Boolean) -> Unit,
+    onOpenMedia: (Item) -> Unit = {},
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -492,8 +593,21 @@ private fun NoteList(
         items(items, key = { it.id ?: it.text }) { item ->
             val task = item.type == ItemType.TASK || item.type == ItemType.COMPLETED_TASK
             val completed = item.type == ItemType.COMPLETED_TASK
+            val image = item.type == ItemType.IMAGE
+            val document = item.type == ItemType.DOCUMENT
+            // The thumbnail is a PNG stored inline on the row; decoding it
+            // once per note keeps the list cheap to scroll.
+            val thumbnail = remember(item.id, item.thumbnail) {
+                item.thumbnail?.let { decodeImage(it) }
+            }
+            val info = remember(item.data) {
+                if (image || document) MediaData.parse(item.data) else null
+            }
+            val title = info?.title ?: item.text
             Card(
-                modifier = Modifier.clickable { onClick(item) },
+                modifier = Modifier.clickable {
+                    if (image || document) onOpenMedia(item) else onClick(item)
+                },
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -508,12 +622,49 @@ private fun NoteList(
                             onCheckedChange = { onToggleCompleted(item, it) },
                         )
                     }
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            item.text.ifEmpty { stringResource(Res.string.noteTypeEmpty) },
-                            style = MaterialTheme.typography.bodyLarge,
-                            textDecoration = if (completed) TextDecoration.LineThrough else null,
+                    if (image && thumbnail != null) {
+                        Image(
+                            bitmap = thumbnail,
+                            contentDescription = title,
+                            modifier = Modifier.size(56.dp),
+                            contentScale = ContentScale.Crop,
                         )
+                    }
+                    Column(Modifier.weight(1f)) {
+                        when {
+                            image && thumbnail != null -> Unit
+                            image -> Text(
+                                stringResource(Res.string.fileNotAvailableYet),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            document -> {
+                                Text(
+                                    info?.title ?: item.text,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    textDecoration = if (completed) {
+                                        TextDecoration.LineThrough
+                                    } else {
+                                        null
+                                    },
+                                )
+                                Text(
+                                    readableFileSize(info?.size),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            else -> Text(
+                                item.text.ifEmpty {
+                                    stringResource(Res.string.noteTypeEmpty)
+                                },
+                                style = MaterialTheme.typography.bodyLarge,
+                                textDecoration = if (completed) {
+                                    TextDecoration.LineThrough
+                                } else {
+                                    null
+                                },
+                            )
+                        }
                         if (item.starred == 1 || item.pinned == 1) {
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (item.pinned == 1) {
@@ -810,6 +961,83 @@ private fun NoteEditorDialog(
             }
         },
     )
+}
+
+/**
+ * `page_media_viewer` for the image notes the app can display: the image
+ * fills the screen (the local file, or the inline thumbnail when the file has
+ * not downloaded yet) and a close button dismisses it. Flutter's pager,
+ * zooming and the video player are not here yet.
+ */
+@Composable
+private fun MediaViewer(item: Item, onDismiss: () -> Unit) {
+    val path = remember(item.data) { MediaData.parse(item.data)?.path }
+    val image = remember(path, item.thumbnail) {
+        path?.let { decodeImageFile(it) }
+            ?: item.thumbnail?.let { decodeImage(it) }
+    }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (image == null) {
+                Text(
+                    stringResource(Res.string.fileNotAvailableYet),
+                    color = Color.White,
+                )
+            } else {
+                Image(
+                    bitmap = image,
+                    contentDescription = item.text,
+                    modifier = Modifier.fillMaxWidth(),
+                    contentScale = ContentScale.Fit,
+                )
+            }
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+            ) {
+                Text(
+                    stringResource(Res.string.closeTooltip),
+                    color = Color.White,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Dart's `readableFileSizeFromBytes`: bytes below 1024 stay whole, larger
+ * sizes are divided down and rounded to two decimals.
+ */
+@Composable
+private fun readableFileSize(bytes: Long?): String {
+    if (bytes == null || bytes <= 0L) return stringResource(Res.string.fileSizeZero)
+    val units = listOf(
+        stringResource(Res.string.fileSizeUnitBytes),
+        stringResource(Res.string.fileSizeUnitKilobytes),
+        stringResource(Res.string.fileSizeUnitMegabytes),
+        stringResource(Res.string.fileSizeUnitGigabytes),
+    )
+    var value = bytes.toDouble()
+    var unit = 0
+    while (value >= 1024.0 && unit < units.lastIndex) {
+        value /= 1024.0
+        unit++
+    }
+    val rounded = if (unit == 0) {
+        value.toLong().toString()
+    } else {
+        (kotlin.math.round(value * 100) / 100).toString()
+    }
+    return stringResource(Res.string.fileSizeFormat, rounded, units[unit])
 }
 
 /** Parses the Dart `#RRGGBB`/`#AARRGGBB` strings stored on rows. */

@@ -18,7 +18,7 @@ sync, and Compose UI code.
 | 2 | Supabase + `SyncEngine` | ✅ Maps, thumbnails, files, Realtime, offline integration test, `SyncContainer` wired into the shell |
 | 2–3 | Auth + onboarding | ✅ Sign-in/sign-up, device registration, password or 24-word master-key setup, Compose flow |
 | 3 | Platform services (keystore, biometrics, background sync, system integrations) | ✅ Backends + `AppServices` composition root wired into the shell |
-| 4 | Rich media & maps | ⬜ Not started |
+| 4 | Rich media & maps | 🚧 Image/doc notes, thumbnails and a media viewer; video/audio/location/contact and maps still open |
 | 5 | Full Compose UI port | 🚧 Home data layer + categories/groups/notes screens, localization resources |
 | 6 | CI/CD & release packaging | ⬜ Not started |
 
@@ -203,12 +203,21 @@ A fresh database is seeded like Flutter: `NotesStore.seedDefaults` inserts
 `Notes`/`Tasks` with their localized groups and starter notes once, guarded by
 a local `seeded_defaults` preference and an empty-category check.
 
-Not ported yet: `data` / `group_id` edits, rich notes (media, location,
-contact, date), search paging and the group/category labels on results,
-creating groups from the DND page, the trash's Groups and Categories tabs
-with multi-select, drag-and-drop ordering and the settings pages. The Recent list and the `recentNotesMenuItemLabel` string are
-KMP additions, not Flutter behaviour. A fresh install starts empty; the Flutter app
-seeds `Notes` and `Tasks` on first run.
+Image and document notes are created from a group's attachment buttons
+(`MediaFileIntake` + `NotesStore.createMediaItem`): the picked file is copied
+into the media directory under its SHA-256 hash, images get a 200 px PNG
+thumbnail, an `itemfile` link is recorded, and the change is queued with
+media upload steps. The note list shows the thumbnail or the document name
+and size; an image opens in a full-screen viewer and a document opens through
+the platform file handler. Deleting the only note that uses a file removes it
+and queues `deleteTask = 2`.
+
+Not ported yet: `group_id` edits, video/audio/location/contact/date notes and
+playback, the viewer's pager and zoom, search paging and the group/category
+labels on results, creating groups from the DND page, the trash's Groups and
+Categories tabs with multi-select, drag-and-drop ordering and the settings
+pages. The Recent list and the `recentNotesMenuItemLabel` string are KMP
+additions, not Flutter behaviour.
 
 ## Localization
 

@@ -5,6 +5,7 @@ import app.cash.sqldelight.coroutines.mapToList
 import com.sudiplun.notes.core.FtsBackend
 import com.sudiplun.notes.core.ItemType
 import com.sudiplun.notes.core.MapCodec
+import com.sudiplun.notes.core.MediaData
 import com.sudiplun.notes.database.Category as CategoryRow
 import com.sudiplun.notes.database.ChangeQueue
 import com.sudiplun.notes.database.FtsManager
@@ -53,6 +54,10 @@ class NotesStore(
     private val fts: FtsManager? = null,
     /** What [FtsManager.ensureBackend] chose for this database. */
     private val ftsBackend: FtsBackend = FtsBackend.PLAIN,
+    /** Resolves media paths for created notes and the delete task. */
+    private val mediaPaths: LocalMediaPaths? = null,
+    /** Plaintext access for deleting a note's media file. */
+    private val files: LocalFileSystem? = null,
 ) {
     private val queries get() = database.notesQueries
 
@@ -455,6 +460,60 @@ class NotesStore(
     }
 
     /**
+     * The media half of `ModelItem.insert()`: an image or document note whose
+     * `data` carries the local path, MIME type, hashed file name and size,
+     * plus the thumbnail for an image. The `itemfile` link lets deletion
+     * tell whether the file is shared with another note.
+     *
+     * The change is queued with `mediaChanges = true`, so the push step also
+     * uploads the file and its thumbnail, exactly like `PageItems` calling
+     * `SyncUtils.encryptAndPushChange` with the Dart default.
+     */
+    suspend fun createMediaItem(groupId: String, media: PreparedMedia): ItemModel {
+        val at = now()
+        val image = media.type == ItemType.IMAGE
+        val data = JsonObject(
+            buildMap<String, JsonElement> {
+                put("path", JsonPrimitive(media.path))
+                put("mime", JsonPrimitive(media.mime))
+                put("name", JsonPrimitive(media.fileName))
+                put("size", JsonPrimitive(media.size))
+                // Dart's data map only carries `title` for documents.
+                if (!image) put("title", JsonPrimitive(media.title))
+            },
+        ).toString()
+        val item = ItemModel(
+            id = randomId(),
+            groupId = groupId,
+            text = "DND|${if (image) "#image" else "#document"}|${media.fileName}",
+            type = media.type,
+            thumbnail = media.thumbnail,
+            data = data,
+            at = at,
+            updatedAt = at,
+        )
+        database.transaction {
+            queries.insertItem(
+                id = item.id!!,
+                group_id = item.groupId,
+                text = item.text,
+                starred = 0,
+                pinned = 0,
+                archived_at = 0,
+                type = item.type.value.toLong(),
+                data_ = item.data,
+                at = at,
+                updated_at = at,
+                thumbnail = MapCodec.bytesToBase64(media.thumbnail),
+                state = 0,
+            )
+            queries.insertItemFile(item.id!!, media.fileName)
+        }
+        enqueue(TABLE_ITEM, item.toMap(), mediaChanges = true)
+        return item
+    }
+
+    /**
      * `ModelItem.update(["text"])`: rewrites the text, bumps `updated_at` (only
      * when the change is pushed, like `updatedRowColumns`) and queues the map
      * change. Returns the updated note, or null when the row is gone.
@@ -567,12 +626,32 @@ class NotesStore(
     suspend fun deleteItem(itemId: String): ItemModel? {
         val existing = queries.selectItemById(itemId).executeAsOneOrNull() ?: return null
         val model = existing.toModel()
+        // Dart deletes the media file here when no other note shares it.
+        val deleteTask = mediaDeleteTask(existing, itemId)
         database.transaction {
             queries.deleteItemFile(itemId)
             queries.deleteItem(itemId)
         }
-        enqueue(TABLE_ITEM, model.copy(updatedAt = now()).toMap(), deleteTask = DELETE_TASK)
+        enqueue(TABLE_ITEM, model.copy(updatedAt = now()).toMap(), deleteTask = deleteTask)
         return model
+    }
+
+    /**
+     * `ModelItem.delete`'s file branch: `deleteTask = 2` only when this is
+     * the single note pointing at an existing media file, which is then
+     * removed. The thumbnail itself goes with `deleteTask = 1`'s server step.
+     */
+    private suspend fun mediaDeleteTask(row: ItemRow, itemId: String): Int {
+        if (mediaPaths == null) return DELETE_TASK
+        val files = files ?: return DELETE_TASK
+        val path = MediaData.parse(row.data_)?.path ?: return DELETE_TASK
+        val fileName = path.substringAfterLast('/')
+        val ids = queries.selectItemIdsByHash(fileName).executeAsList()
+        if (ids.size == 1 && ids.first() == itemId && files.exists(path)) {
+            files.delete(path)
+            return DELETE_TASK_FILE
+        }
+        return DELETE_TASK
     }
 
     /**
@@ -663,6 +742,9 @@ class NotesStore(
 
         /** Dart's default `deleteTask`: delete the row and its thumbnail. */
         const val DELETE_TASK = 1
+
+        /** `deleteTask = 2`: also delete the media file, shared by no row. */
+        const val DELETE_TASK_FILE = 2
 
         /** Local preference that records the fresh-install seed (not synced). */
         const val SEEDED_DEFAULTS = "seeded_defaults"

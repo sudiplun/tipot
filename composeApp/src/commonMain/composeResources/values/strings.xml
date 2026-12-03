@@ -89,6 +89,7 @@
     <string name="locationAttachmentLabel">Location</string>
     <string name="cameraAttachmentLabel">Camera</string>
     <string name="filesAttachmentLabel">Files</string>
+    <string name="imagesAttachmentLabel">Images</string>
     <string name="checklistAttachmentLabel">Checklist</string>
     <string name="accessKeyInputTitle">Enable Sync</string>
     <string name="accessKeyInputDescription">Please enter your 24-word recovery phrase or load a .txt file containing it.</string>

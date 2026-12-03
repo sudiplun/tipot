@@ -3,6 +3,7 @@ package com.sudiplun.notes.sync
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.sudiplun.notes.core.FtsBackend
 import com.sudiplun.notes.core.ItemType
+import com.sudiplun.notes.core.MediaData
 import com.sudiplun.notes.core.SyncChangeTask
 import com.sudiplun.notes.crypto.CryptoService
 import com.sudiplun.notes.database.ChangeQueue
@@ -46,6 +47,8 @@ class NotesStoreTest {
     private fun store(
         dispatcher: CoroutineDispatcher = Dispatchers.Default,
         withFts: Boolean = true,
+        mediaPaths: LocalMediaPaths? = null,
+        files: LocalFileSystem? = null,
     ): NotesStore {
         driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         NoteSafeDatabase.Schema.create(driver)
@@ -67,6 +70,8 @@ class NotesStoreTest {
             queryDispatcher = dispatcher,
             fts = if (withFts) fts else null,
             ftsBackend = backend,
+            mediaPaths = mediaPaths,
+            files = files,
         )
     }
 
@@ -517,6 +522,101 @@ class NotesStoreTest {
         assertTrue(seed())
         assertTrue(!seed(), "the preference marker stops a second seed")
         assertEquals(2, notes.homeEntries().size)
+    }
+
+    private class FakeFiles : LocalFileSystem {
+        val data = mutableMapOf<String, ByteArray>()
+
+        override suspend fun read(path: String): ByteArray? = data[path]
+
+        override suspend fun write(path: String, bytes: ByteArray) {
+            data[path] = bytes
+        }
+
+        override suspend fun exists(path: String): Boolean = path in data
+
+        override suspend fun delete(path: String) {
+            data.remove(path)
+        }
+    }
+
+    private val mediaPaths = object : LocalMediaPaths {
+        override suspend fun filePath(mimeDirectory: String, fileName: String): String =
+            "/docs/$mimeDirectory/$fileName"
+
+        override suspend fun exists(path: String): Boolean = path.startsWith("/docs/")
+    }
+
+    @Test
+    fun imageNoteCopiesItsFileAndQueuesTheMediaChange() = runTest {
+        val files = FakeFiles()
+        files.data["/tmp/cat.png"] = byteArrayOf(1, 2, 3, 4)
+        val notes = store(mediaPaths = mediaPaths, files = files)
+        keysReady()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Cats")
+        val thumbnail = byteArrayOf(9, 9, 9)
+        val intake = MediaFileIntake(mediaPaths, files) { thumbnail }
+
+        val media = assertNotNull(intake.prepare("/tmp/cat.png"))
+        assertEquals(ItemType.IMAGE, media.type)
+        assertEquals("image/png", media.mime)
+        assertEquals(4L, media.size)
+        assertEquals("/docs/image/${media.fileName}", media.path)
+        assertTrue(files.data.containsKey(media.path), "the file is copied into media")
+
+        val item = notes.createMediaItem(group.id!!, media)
+
+        assertEquals(ItemType.IMAGE, item.type)
+        assertEquals(thumbnail.toList(), item.thumbnail?.toList())
+        val stored = database.notesQueries.selectItemById(item.id!!).executeAsOne()
+        assertEquals(ItemType.IMAGE.value.toLong(), stored.type)
+        assertEquals(1, database.notesQueries.selectItemIdsByHash(media.fileName)
+            .executeAsList().count())
+        val plain = plaintext(item.id!!)
+        assertEquals("item", plain["table"]!!.jsonPrimitive.content)
+        assertTrue(plain["data"]!!.jsonPrimitive.content.contains(media.fileName))
+        assertEquals(1, plain["thumbnail"]!!.jsonPrimitive.int, "the thumbnail is pushed")
+    }
+
+    @Test
+    fun deletingTheOnlyNoteUsingAFileRemovesIt() = runTest {
+        val files = FakeFiles()
+        files.data["/tmp/cat.png"] = byteArrayOf(1, 2, 3, 4)
+        val notes = store(mediaPaths = mediaPaths, files = files)
+        keysReady()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Cats")
+        val intake = MediaFileIntake(mediaPaths, files)
+        val media = assertNotNull(intake.prepare("/tmp/cat.png"))
+        val item = notes.createMediaItem(group.id!!, media)
+
+        notes.deleteItem(item.id!!)
+
+        assertTrue(!files.data.containsKey(media.path), "the unshared file is deleted")
+        assertEquals(2, plaintext(item.id!!)["deleted"]!!.jsonPrimitive.int)
+    }
+
+    @Test
+    fun deletingOneOfTwoNotesUsingAFileKeepsIt() = runTest {
+        val files = FakeFiles()
+        files.data["/tmp/cat.png"] = byteArrayOf(1, 2, 3, 4)
+        val notes = store(mediaPaths = mediaPaths, files = files)
+        keysReady()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Cats")
+        val intake = MediaFileIntake(mediaPaths, files)
+        val first = notes.createMediaItem(group.id!!, assertNotNull(intake.prepare("/tmp/cat.png")))
+        // A second note pointing at the same hashed file, as a synced row can.
+        val second = notes.createMediaItem(group.id!!, assertNotNull(intake.prepare("/tmp/cat.png")))
+        val name = MediaData.parse(second.data)!!.name!!
+
+        notes.deleteItem(first.id!!)
+
+        assertTrue(files.data.containsKey("/docs/image/$name"), "the shared file stays")
+        assertEquals(1, plaintext(first.id!!)["deleted"]!!.jsonPrimitive.int)
+        assertEquals(1, database.notesQueries.selectItemIdsByHash(name)
+            .executeAsList().count())
     }
 
     @Test
