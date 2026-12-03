@@ -20,7 +20,7 @@ gaps and packaging deferred until after the mobile release.
 | 2 | Supabase + `SyncEngine` | ✅ Maps, thumbnails, files, Realtime, offline integration test, `SyncContainer` wired into the shell |
 | 2–3 | Auth + onboarding | ✅ Sign-in/sign-up, device registration, password or 24-word master-key setup, Compose flow |
 | 3 | Platform services (keystore, biometrics, background sync, system integrations) | ✅ Backends + `AppServices` composition root wired into the shell |
-| 4 | Rich media & maps | 🚧 Image/doc/location/contact/video/audio notes, thumbnails, pickers, a paged media viewer with zoom, playback, date sections and a jump-to-date picker; audio recording, the waveform/seek UI and the map picker are open |
+| 4 | Rich media & maps | 🚧 Image/doc/location/contact/video/audio notes, thumbnails, pickers, a paged media viewer with zoom, playback, audio recording with a live waveform and a recorded WAV's playback waveform + seek bar, and a MapLibre map picker on Android; contact detail is open |
 | 5 | Full Compose UI port | 🚧 Home, editor, search, trash, ordering, group edit, settings and DND screens are in; the settings language row and the rows below Restore are out |
 | 6 | CI/CD & release packaging | ⬜ Android release first, desktop packaging after the mobile release |
 
@@ -235,7 +235,15 @@ phones) and their row shows the name, phones and photo. Video and audio
 picked through Files become video/audio notes (`DND|#video|name` /
 `DND|#audio|name`) with their duration, video aspect and frame thumbnail;
 opening one plays it in the viewer (ExoPlayer on Android, the system player
-on the desktop). The viewer is a vertical pager over the group's live media
+on the desktop). Audio can also be recorded in the app: the Audio attachment
+button asks for the microphone permission, opens a recorder with a live
+waveform, a pause-aware timer, pause/resume, Stop (which saves the note) and
+Cancel, using soundscape's `Recorder` and Compose `Waveform`, and the
+finished WAV goes through `MediaFileIntake` like a picked file. Opening
+that WAV shows its playback page: the peak envelope (`WaveformSamples`),
+soundscape's `Scrubber` with the position/duration and a play/pause control,
+all on `soundscape-player`; an mp3/m4a note keeps the platform player
+(ExoPlayer on Android, the system player on the desktop). The viewer is a vertical pager over the group's live media
 notes, oldest first, with a page counter and pinch-to-zoom (3.5x) on images,
 so swiping moves between the group's photos and videos. Deleting the only
 note that uses a file removes it and
@@ -281,9 +289,9 @@ The DND page's FAB creates a home-level group: the same title/Date-Time
 dialog as a category's groups, filed under the hidden `DND` category, and the
 new group's notes page opens right after (`createNoteGroup`'s behaviour).
 
-Not ported yet: `group_id` edits, the map-based location
-picker, the contact's first/last/emails/addresses and "add to contacts",
-Flutter's audio waveform/seek UI, desktop video metadata/thumbnails,
+Not ported yet: `group_id` edits, the contact's
+first/last/emails/addresses and "add to contacts",
+desktop video metadata/thumbnails,
 Flutter's
  full-spectrum colour picker and `task_mode`,
 the pre-2024 `NTS*.zip` legacy restore and the trash's restored/deleted
@@ -321,3 +329,9 @@ python3 ntsapp-kmp/scripts/arb_to_compose_resources.py
   overrides both.
 - **kotlinx-datetime 0.8** moved `Clock` and `Instant` to `kotlin.time`, and
   `LocalDate.toEpochDays()` returns `Long`.
+- **soundscape 0.4.0** (`soundscape-player`, `soundscape-recorder`,
+  `soundscape-ui-compose`) is the KMP audio library. Its Android recorder only writes PCM/WAV (no AAC), so
+  recordings are `audio/wav`. It needs `AndroidContextHolder.install(this)` in
+  `Application.onCreate` (`NoteSafeApplication`) and the `RECORD_AUDIO`
+  permission; the desktop recorder uses `javax.sound.sampled` and needs no
+  runtime permission.
