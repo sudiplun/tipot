@@ -151,9 +151,10 @@ Implemented in `shared:sync`:
 `OnboardingStep.Ready` exactly when the sync session has a user, a `device_id`
 and the master key.
 
-Remaining: `checkDeviceStatus` (removed device → sign out), the OTP / password
-reset / key-change screens, and the Flutter `pushLocalChanges` migration step
-(only needed for a pre-sync local database).
+Remaining: `checkDeviceStatus` (removed device → sign out), and the OTP /
+password reset / key-change screens. `pushLocalChanges` is ported: when the
+keys come into place, rows created before encryption existed (the fresh-install
+seed) are queued once and uploaded.
 
 ## Home (Phase 5, started)
 
@@ -177,7 +178,8 @@ reset / key-change screens, and the Flutter `pushLocalChanges` migration step
 - the home screen navigates categories → groups → notes with the add dialogs
   (`addCategoryTitle`, `addGroupTitle`, `addNoteTooltip`), the
   `emptyHomePageMessage` empty state and Sign Out in the top bar; tapping a
-  note opens an editor that saves the text, deletes the note, converts it to a
+  note opens an editor that rewrites the text as you type (debounced, and
+  flushed when the dialog closes), deletes the note, converts it to a
   checklist task (or back), stars, pins and archives it
   (`updateItem` / `deleteItem` / `setItemType` / `setItemCompleted` /
   `setItemStarred` / `setItemPinned` / `archiveItem`, all queued as changes).
@@ -196,6 +198,10 @@ reset / key-change screens, and the Flutter `pushLocalChanges` migration step
   `onConfigure`), plus `journal_mode = WAL` and `busy_timeout = 5000`
   (`configureNoteSafeDatabase`), so the sync writer and the off-thread Flow
   readers wait for each other instead of failing with `SQLITE_BUSY`.
+
+A fresh database is seeded like Flutter: `NotesStore.seedDefaults` inserts
+`Notes`/`Tasks` with their localized groups and starter notes once, guarded by
+a local `seeded_defaults` preference and an empty-category check.
 
 Not ported yet: `data` / `group_id` edits, rich notes (media, location,
 contact, date), search paging and the group/category labels on results,
