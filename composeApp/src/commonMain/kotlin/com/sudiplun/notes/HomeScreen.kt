@@ -179,9 +179,9 @@ import com.sudiplun.notes.resources.trashMenuItemLabel
 import com.sudiplun.notes.sync.NotesStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 import kotlinx.datetime.DayOfWeek
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -1307,11 +1307,12 @@ private fun <T> ReorderableList(
 private fun DateHeader(date: LocalDate) {
     val timeZone = TimeZone.currentSystemDefault()
     val today = Clock.System.now().toLocalDateTime(timeZone).date
+    // kotlinx-datetime 0.8 returns Long epoch days.
     val daysAgo = today.toEpochDays() - date.toEpochDays()
     val label = when {
-        daysAgo <= 0 -> stringResource(Res.string.todayLabel)
-        daysAgo == 1 -> stringResource(Res.string.yesterdayLabel)
-        daysAgo < 7 -> when (date.dayOfWeek) {
+        daysAgo <= 0L -> stringResource(Res.string.todayLabel)
+        daysAgo == 1L -> stringResource(Res.string.yesterdayLabel)
+        daysAgo < 7L -> when (date.dayOfWeek) {
             DayOfWeek.MONDAY -> stringResource(Res.string.mondayLabel)
             DayOfWeek.TUESDAY -> stringResource(Res.string.tuesdayLabel)
             DayOfWeek.WEDNESDAY -> stringResource(Res.string.wednesdayLabel)

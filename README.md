@@ -5,8 +5,10 @@ Multiplatform. The Flutter project at the repository root remains the reference
 implementation; this directory is built in parallel until feature parity is
 reached. See [`../PLAN.md`](../PLAN.md) for the phased migration plan.
 
-Targets: **Android + Linux Desktop first**, sharing domain, crypto, database,
-sync, and Compose UI code.
+Targets: **Android first, Linux Desktop second**, sharing domain, crypto,
+database, sync, and Compose UI code. Mobile is the release-blocking target;
+desktop stays in the same build as the development loop, with its remaining
+gaps and packaging deferred until after the mobile release.
 
 ## Status
 
@@ -18,15 +20,16 @@ sync, and Compose UI code.
 | 2 | Supabase + `SyncEngine` | ✅ Maps, thumbnails, files, Realtime, offline integration test, `SyncContainer` wired into the shell |
 | 2–3 | Auth + onboarding | ✅ Sign-in/sign-up, device registration, password or 24-word master-key setup, Compose flow |
 | 3 | Platform services (keystore, biometrics, background sync, system integrations) | ✅ Backends + `AppServices` composition root wired into the shell |
-| 4 | Rich media & maps | 🚧 Image/doc/location/contact/video/audio notes, thumbnails, pickers, a media viewer, playback, date sections and a jump-to-date picker; maps still open |
-| 5 | Full Compose UI port | 🚧 Home data layer + categories/groups/notes screens, localization resources |
-| 6 | CI/CD & release packaging | ⬜ Not started |
+| 4 | Rich media & maps | 🚧 Image/doc/location/contact/video/audio notes, thumbnails, pickers, a paged media viewer with zoom, playback, date sections and a jump-to-date picker; audio recording, the waveform/seek UI and the map picker are open |
+| 5 | Full Compose UI port | 🚧 Home, editor, search, trash, ordering, group edit, settings and DND screens are in; the settings language row and the rows below Restore are out |
+| 6 | CI/CD & release packaging | ⬜ Android release first, desktop packaging after the mobile release |
 
 ## Modules
 
 | Module | Responsibility |
 | --- | --- |
-| `composeApp` | Compose Multiplatform app (Android + JVM desktop), `AppServices` composition root, ARB-derived resources |
+| `androidApp` | Android entry point: `MainActivity`, manifest, theme and the `BuildConfig` Supabase keys (AGP 9 needs the app plugin in its own module) |
+| `composeApp` | Compose Multiplatform shared UI + JVM desktop app, `AppServices` composition root, ARB-derived resources |
 | `shared:core` | Wire enums, map codec, models, secure storage, biometric auth, background sync, system integrations |
 | `shared:crypto` | Argon2id13, XSalsa20-Poly1305 secretbox, XChaCha20-Poly1305 secretstream, BIP39 |
 | `shared:database` | SQLDelight schema (v17), platform drivers, runtime FTS5/FTS4 manager |
@@ -37,19 +40,21 @@ sync, and Compose UI code.
 ## Prerequisites
 
 - JDK 21 (the build is verified with `/usr/lib/jvm/java-21`)
+- Gradle 9.9.3 through the wrapper (AGP 9.5 requires Gradle 9.6+)
 - A **full JDK with `jmods/`** for desktop packaging (`jpackage`/`jlink`).
   Distro JRE images and some JDK packages omit `jmods`; use Temurin/Adoptium
   or install the matching `java-21-openjdk-jmods` package.
-- Android SDK with `compileSdk = 36`, `minSdk = 24`
+- Android SDK with `compileSdk 37.1` (`platforms;android-37.1`), `minSdk = 24`
 - Dart 3.x only for the crypto interop scripts and ARB conversion
 
 ## Build & test
 
 ```bash
 cd ntsapp-kmp
-JAVA_HOME=/usr/lib/jvm/java-21 ./gradlew testAll          # JVM unit tests
-JAVA_HOME=/usr/lib/jvm/java-21 ./gradlew :composeApp:assembleDebug
-JAVA_HOME=/usr/lib/jvm/java-21 ./gradlew :composeApp:run  # desktop app
+JAVA_HOME=/usr/lib/jvm/java-21 ./gradlew testAll             # JVM unit tests
+JAVA_HOME=/usr/lib/jvm/java-21 ./gradlew :androidApp:assembleDebug  # Android APK
+JAVA_HOME=/usr/lib/jvm/java-21 ./gradlew :composeApp:jvmJar  # desktop jar
+JAVA_HOME=/usr/lib/jvm/java-21 ./gradlew :composeApp:run     # desktop app
 ```
 
 ## Supabase configuration
@@ -57,8 +62,9 @@ JAVA_HOME=/usr/lib/jvm/java-21 ./gradlew :composeApp:run  # desktop app
 The Flutter app reads `SUPABASE_URL` / `SUPABASE_KEY` from
 `--dart-define-from-file=.env`. The KMP build mirrors that:
 
-- **Android**: the repo-root `.env` is read at configuration time and emitted
-  as `BuildConfig` fields (an exported variable wins). Rebuild the APK after
+- **Android**: the repo-root `.env` is read at configuration time by
+  `androidApp/` and emitted as `BuildConfig` fields (an exported variable
+  wins). Rebuild the APK after
   editing `.env`.
 - **Desktop**: the app reads the environment, then the nearest `.env` walking
   up from the working directory.
@@ -303,7 +309,15 @@ python3 ntsapp-kmp/scripts/arb_to_compose_resources.py
   Both are used through a shared `jvmAndroidMain` source set.
 - **SQLDelight** cannot model FTS virtual tables, so `FtsManager` creates the
   FTS5/FTS4 tables and triggers with raw SQL at runtime.
-- **Ktor 3.2.4** is forced via a resolution strategy: Ktor 3.2.0 contained a
-  method name with a space that D8 rejects below DEX 040.
-- **AGP 8.13.2** is required for that DEX support; Kotlin stays on 2.2.0 because
-  supabase-kt 3.3+ requires Kotlin 2.3+.
+- **Ktor 3.6.2** is pinned in the catalog and forced via a resolution strategy,
+  so `supabase-kt` and the modules agree on one Ktor version.
+- **AGP 9.5.3 / Gradle 9.9.3 / Kotlin 2.5.0 / Compose 1.13.0** are the current
+  stable stack (upgraded 2026-12-03). AGP 9 forbids the Android application
+  plugin in a KMP module, so the entry point lives in `androidApp/` and the other
+  modules use `com.android.kotlin.multiplatform.library`. Compose 1.13 needs
+  `compileSdk 37.1`.
+- **supabase-kt 3.9** changed `SessionManager`: `loadSession()` is non-null and
+  `loadSessionOrNull()` is the nullable one; `SecureStorageSessionManager`
+  overrides both.
+- **kotlinx-datetime 0.8** moved `Clock` and `Instant` to `kotlin.time`, and
+  `LocalDate.toEpochDays()` returns `Long`.

@@ -1,6 +1,6 @@
 plugins {
     alias(libs.plugins.androidApplication) apply false
-    alias(libs.plugins.androidLibrary) apply false
+    alias(libs.plugins.androidMultiplatformLibrary) apply false
     alias(libs.plugins.kotlinMultiplatform) apply false
     alias(libs.plugins.kotlinAndroid) apply false
     alias(libs.plugins.kotlinSerialization) apply false
@@ -9,13 +9,12 @@ plugins {
     alias(libs.plugins.sqldelight) apply false
 }
 
-// ktor 3.2.0 contains a method name with a space, which D8 rejects below DEX
-// 040; 3.2.1+ fixed it. supabase-kt 3.2.0 still requests 3.2.0 transitively.
+// supabase-kt and the modules must agree on one Ktor version.
 subprojects {
     configurations.configureEach {
         resolutionStrategy.eachDependency {
             if (requested.group == "io.ktor") {
-                useVersion("3.2.4")
+                useVersion(libs.versions.ktor.get())
             }
         }
     }

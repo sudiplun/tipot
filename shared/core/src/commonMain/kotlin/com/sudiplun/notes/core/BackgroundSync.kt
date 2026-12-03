@@ -39,12 +39,14 @@ class PeriodicBackgroundSync(
     private val mutex = Mutex()
     private var job: Job? = null
 
-    override suspend fun enable() = mutex.withLock {
-        if (job?.isActive == true) return
-        job = scope.launch {
-            while (isActive) {
-                delay(intervalMillis)
-                runCatching { trigger() }
+    override suspend fun enable() {
+        mutex.withLock {
+            if (job?.isActive == true) return
+            job = scope.launch {
+                while (isActive) {
+                    delay(intervalMillis)
+                    runCatching { trigger() }
+                }
             }
         }
     }

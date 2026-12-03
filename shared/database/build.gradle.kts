@@ -1,12 +1,19 @@
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
-    alias(libs.plugins.androidLibrary)
+    alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.sqldelight)
 }
 
 kotlin {
     jvm()
-    androidTarget {
+    android {
+        namespace = "com.sudiplun.notes.database"
+        compileSdk {
+            version = release(37) {
+                minorApiLevel = 1
+            }
+        }
+        minSdk = 24
         compilerOptions {
             jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
         }
@@ -43,17 +50,5 @@ sqldelight {
             // legacy file are handled in Phase 2 (see LegacyMigrationPlan.md).
             schemaOutputDirectory.set(file("src/commonMain/sqldelight/databases"))
         }
-    }
-}
-
-android {
-    namespace = "com.sudiplun.notes.database"
-    compileSdk = 36
-    defaultConfig {
-        minSdk = 24
-    }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
     }
 }

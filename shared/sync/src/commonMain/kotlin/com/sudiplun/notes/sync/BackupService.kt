@@ -4,7 +4,8 @@ import com.sudiplun.notes.core.SecureStorage
 import com.sudiplun.notes.core.SecureStorageDefaults
 import com.sudiplun.notes.database.NoteSafeDatabase
 import com.sudiplun.notes.database.SettingStore
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
+import kotlinx.datetime.todayIn
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 import kotlinx.serialization.json.Json

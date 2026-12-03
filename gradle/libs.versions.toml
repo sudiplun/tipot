@@ -1,16 +1,17 @@
 [versions]
-# AGP 8.13+ ships a D8 that supports DEX 040 method names (required by ktor 3.2).
-agp = "8.13.2"
-kotlin = "2.2.0"
-compose = "1.8.2"
-sqldelight = "2.1.0"
-koin = "4.1.0"
-coroutines = "1.10.2"
-serialization = "1.9.0"
-datetime = "0.6.2"
-ktor = "3.2.4"
-# 3.2.0 is built with Kotlin 2.2.0, matching our toolchain (3.3+ needs 2.3+).
-supabase = "3.2.0"
+# AGP 9.5 + Gradle 9.9 + Kotlin 2.5 + Compose 1.13: the current stable stack.
+# Compose 1.13 requires compileSdk 37.1 and AGP 9, and AGP 9 forbids the
+# Android application plugin in a KMP module (see androidApp/).
+agp = "9.5.3"
+kotlin = "2.5.0"
+compose = "1.13.0"
+sqldelight = "2.4.1"
+koin = "4.2.2"
+coroutines = "1.11.0"
+serialization = "1.13.0"
+datetime = "0.8.0"
+ktor = "3.6.2"
+supabase = "3.9.0"
 lazysodium = "5.2.0"
 jna = "5.17.0"
 androidx-activity = "1.10.1"
@@ -64,7 +65,7 @@ kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotl
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }
-androidLibrary = { id = "com.android.library", version.ref = "agp" }
+androidMultiplatformLibrary = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
 kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 kotlinAndroid = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlinSerialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

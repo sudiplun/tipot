@@ -98,7 +98,12 @@ class SecureStorageSessionManager(
         secureStorage.write(KEY, json.encodeToString(UserSession.serializer(), session))
     }
 
-    override suspend fun loadSession(): UserSession? {
+    // supabase-kt 3.9 split this into a non-null `loadSession` and a
+    // nullable `loadSessionOrNull`; the absent-session case must stay null.
+    override suspend fun loadSession(): UserSession =
+        loadSessionOrNull() ?: error("No stored Supabase session")
+
+    override suspend fun loadSessionOrNull(): UserSession? {
         val stored = secureStorage.read(KEY) ?: return null
         return runCatching {
             json.decodeFromString(UserSession.serializer(), stored)

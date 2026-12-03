@@ -28,7 +28,7 @@ object MapCodec {
     }
 
     /** Dart's nowUtc: DateTime.now().toUtc().millisecondsSinceEpoch. */
-    fun nowUtc(): Long = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+    fun nowUtc(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
 
     @OptIn(ExperimentalEncodingApi::class)
     fun bytesToBase64(bytes: ByteArray?): String? =
