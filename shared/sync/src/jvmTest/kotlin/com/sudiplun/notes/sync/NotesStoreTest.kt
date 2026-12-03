@@ -1084,6 +1084,39 @@ class NotesStoreTest {
     }
 
     @Test
+    fun mediaViewerPagesTheGroupsLiveMediaOldestFirst() = runTest {
+        val notes = store()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Photos")
+        notes.createItem(group.id!!, "a text note")
+        // `type > 100000 && type < 130000` is Flutter's media range.
+        fun media(id: String, at: Long, archivedAt: Long = 0) =
+            database.notesQueries.insertItem(
+                id = id,
+                group_id = group.id!!,
+                text = id,
+                starred = 0,
+                pinned = 0,
+                archived_at = archivedAt,
+                type = 110000,
+                data_ = null,
+                at = at,
+                updated_at = at,
+                thumbnail = null,
+                state = 0,
+            )
+        media("newer", at = 200)
+        media("older", at = 100)
+        media("trashed", at = 150, archivedAt = 200)
+
+        // The pager's index grows towards newer items, like the Dart queries.
+        assertEquals(
+            listOf("older", "newer"),
+            notes.mediaItems(group.id!!).map { it.text },
+        )
+    }
+
+    @Test
     fun searchHitsCarryTheirCategoryAndGroupLabels() = runTest {
         val notes = store()
         val work = notes.createCategory("Work")

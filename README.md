@@ -229,7 +229,10 @@ phones) and their row shows the name, phones and photo. Video and audio
 picked through Files become video/audio notes (`DND|#video|name` /
 `DND|#audio|name`) with their duration, video aspect and frame thumbnail;
 opening one plays it in the viewer (ExoPlayer on Android, the system player
-on the desktop). Deleting the only note that uses a file removes it and
+on the desktop). The viewer is a vertical pager over the group's live media
+notes, oldest first, with a page counter and pinch-to-zoom (3.5x) on images,
+so swiping moves between the group's photos and videos. Deleting the only
+note that uses a file removes it and
 queues `deleteTask = 2`. The group note list groups notes under
 `Today`/`Yesterday`/weekday/full-date rows when the group's `date_time`
 setting is on (the same rows appear on recent/starred and in search
@@ -274,8 +277,9 @@ new group's notes page opens right after (`createNoteGroup`'s behaviour).
 
 Not ported yet: `group_id` edits, the map-based location
 picker, the contact's first/last/emails/addresses and "add to contacts",
-the viewer's pager/zoom and Flutter's audio waveform/seek UI, desktop video
-metadata/thumbnails, Flutter's full-spectrum colour picker and `task_mode`,
+Flutter's audio waveform/seek UI, desktop video metadata/thumbnails,
+Flutter's
+ full-spectrum colour picker and `task_mode`,
 the pre-2024 `NTS*.zip` legacy restore and the trash's restored/deleted
 snackbars. The Recent list
 and the `recentNotesMenuItemLabel` string are KMP additions, not Flutter

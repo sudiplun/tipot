@@ -153,6 +153,15 @@ class NotesStore(
         )
 
     /**
+     * `page_media_viewer`'s pager: a group's live media notes, oldest
+     * first, so one page down is the next newer item — the ordering the
+     * Dart `getPrevious/NextMediaItemInGroup` queries use.
+     */
+    suspend fun mediaItems(groupId: String): List<ItemModel> = withContext(queryDispatcher) {
+        queries.selectMediaItemsInGroup(groupId).executeAsList().map { it.toModel() }
+    }
+
+    /**
      * `ModelGroup.allActive`: every group that is not in the trash, in
      * `position` order, for the settings page's auto-open picker.
      */

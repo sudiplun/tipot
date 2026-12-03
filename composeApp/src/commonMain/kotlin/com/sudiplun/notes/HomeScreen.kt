@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.horizontalScroll
@@ -29,6 +30,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -60,6 +63,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -68,7 +72,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.KeyboardType
@@ -981,7 +989,11 @@ fun HomeScreen(
     }
 
     viewing?.let { item ->
-        MediaViewer(item = item, onDismiss = { viewing = null })
+        MediaViewer(
+            item = item,
+            notes = notes,
+            onDismiss = { viewing = null },
+        )
     }
 
     val activeGroup = (level as? HomeLevel.Items)?.group
@@ -2420,70 +2432,54 @@ private fun ContactPickerDialog(
 }
 
 /**
- * `page_media_viewer`: an image fills the screen (the local file, or the
- * inline thumbnail when the file has not downloaded yet); a video or audio
- * note plays through [PlatformMediaPlayer]. Flutter's pager and zooming are
- * still not here.
+ * `page_media_viewer`: a vertical pager over the group's live media notes,
+ * oldest first so swiping down moves to the next newer note (Flutter's
+ * `PageView` with a `getNextMediaItemInGroup` lookahead), and pinch-to-zoom
+ * on images (`InteractiveViewer(maxScale: 3.5)` in Dart). A video or audio
+ * note plays through [PlatformMediaPlayer], and the inline thumbnail stands
+ * in while a file has not downloaded yet.
  */
 @Composable
-private fun MediaViewer(item: Item, onDismiss: () -> Unit) {
-    val info = remember(item.data) { MediaData.parse(item.data) }
-    val path = info?.path
-    val image = remember(item.type, path, item.thumbnail) {
-        if (item.type != ItemType.IMAGE) {
-            null
-        } else {
-            path?.let { decodeImageFile(it) }
-                ?: item.thumbnail?.let { decodeImage(it) }
-        }
+private fun MediaViewer(item: Item, notes: NotesStore?, onDismiss: () -> Unit) {
+    var media by remember(item.id) { mutableStateOf<List<Item>?>(null) }
+    LaunchedEffect(item.id, notes) {
+        // Flutter loads the neighbouring media after the page opens; the
+        // fallback keeps a note that is alone (or not yet synced) viewable.
+        val loaded = runCatching { notes?.mediaItems(item.groupId) }
+            .getOrNull()
+            .orEmpty()
+        media = if (loaded.isEmpty()) listOf(item) else loaded
     }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black)
-                .clickable(onClick = onDismiss),
-            contentAlignment = Alignment.Center,
-        ) {
-            when (item.type) {
-                ItemType.VIDEO, ItemType.AUDIO -> {
-                    if (path == null) {
-                        Text(
-                            stringResource(Res.string.fileNotAvailableYet),
-                            color = Color.White,
-                        )
-                    } else {
-                        PlatformMediaPlayer(
-                            path = path,
-                            video = item.type == ItemType.VIDEO,
-                            modifier = if (item.type == ItemType.VIDEO) {
-                                Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio((info?.aspect ?: 16.0 / 9).toFloat())
-                            } else {
-                                Modifier.fillMaxWidth().height(200.dp)
-                            },
-                        )
-                    }
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            val list = media
+            if (list == null) {
+                CircularProgressIndicator(
+                    modifier = Modifier.align(Alignment.Center),
+                    color = Color.White,
+                )
+            } else {
+                val start = list.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
+                val pagerState = rememberPagerState(initialPage = start) {
+                    list.size
                 }
-                else -> {
-                    if (image == null) {
-                        Text(
-                            stringResource(Res.string.fileNotAvailableYet),
-                            color = Color.White,
-                        )
-                    } else {
-                        Image(
-                            bitmap = image,
-                            contentDescription = item.text,
-                            modifier = Modifier.fillMaxWidth(),
-                            contentScale = ContentScale.Fit,
-                        )
-                    }
+                VerticalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize(),
+                    // Only the visible page may own a player or decoder.
+                    beyondViewportPageCount = 0,
+                ) { page ->
+                    MediaPage(list[page])
                 }
+                Text(
+                    "${pagerState.currentPage + 1} / ${list.size}",
+                    modifier = Modifier.align(Alignment.TopCenter).padding(16.dp),
+                    color = Color.White,
+                )
             }
             TextButton(
                 onClick = onDismiss,
@@ -2497,6 +2493,82 @@ private fun MediaViewer(item: Item, onDismiss: () -> Unit) {
         }
     }
 }
+
+/** One page of the viewer: `renderMedia` for the note at [item]. */
+@Composable
+private fun MediaPage(item: Item) {
+    val info = remember(item.data) { MediaData.parse(item.data) }
+    val path = info?.path
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        when (item.type) {
+            ItemType.VIDEO, ItemType.AUDIO -> {
+                if (path == null) {
+                    Text(
+                        stringResource(Res.string.fileNotAvailableYet),
+                        color = Color.White,
+                    )
+                } else {
+                    PlatformMediaPlayer(
+                        path = path,
+                        video = item.type == ItemType.VIDEO,
+                        modifier = if (item.type == ItemType.VIDEO) {
+                            Modifier
+                                .fillMaxWidth()
+                                .aspectRatio((info?.aspect ?: 16.0 / 9).toFloat())
+                        } else {
+                            Modifier.fillMaxWidth().height(200.dp)
+                        },
+                    )
+                }
+            }
+            else -> {
+                val image = remember(item.id, item.thumbnail, path) {
+                    path?.let { decodeImageFile(it) }
+                        ?: item.thumbnail?.let { decodeImage(it) }
+                }
+                if (image == null) {
+                    Text(
+                        stringResource(Res.string.fileNotAvailableYet),
+                        color = Color.White,
+                    )
+                } else {
+                    ZoomableImage(image, item.text)
+                }
+            }
+        }
+    }
+}
+
+/** Dart's `InteractiveViewer(maxScale: 3.5)`: pinch to zoom, drag to pan. */
+@Composable
+private fun ZoomableImage(image: ImageBitmap, description: String) {
+    var scale by remember(image) { mutableFloatStateOf(1f) }
+    var translation by remember(image) { mutableStateOf(Offset.Zero) }
+    Image(
+        bitmap = image,
+        contentDescription = description,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .graphicsLayer(
+                scaleX = scale,
+                scaleY = scale,
+                translationX = translation.x,
+                translationY = translation.y,
+            )
+            .pointerInput(image) {
+                detectTransformGestures { _, pan, zoom, _ ->
+                    scale = (scale * zoom).coerceIn(1f, MEDIA_VIEWER_MAX_ZOOM)
+                    // A zoomed-out image is pinned back to the centre.
+                    translation = if (scale > 1f) translation + pan else Offset.Zero
+                }
+            },
+    )
+}
+
+/** Flutter's `InteractiveViewer(maxScale: 3.5)`. */
+private const val MEDIA_VIEWER_MAX_ZOOM = 3.5f
 
 /**
  * Dart's `readableFileSizeFromBytes`: bytes below 1024 stay whole, larger

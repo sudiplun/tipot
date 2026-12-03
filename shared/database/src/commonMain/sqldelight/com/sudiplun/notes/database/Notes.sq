@@ -311,6 +311,11 @@ SELECT id FROM item WHERE group_id = ?;
 searchItemsLike:
 SELECT * FROM item WHERE text LIKE ? ORDER BY at DESC LIMIT ? OFFSET ?;
 
+-- `page_media_viewer`'s pager: a group's live media notes, oldest first, so
+-- the next page is the next newer item (ModelItem.getNextMediaItemInGroup).
+selectMediaItemsInGroup:
+SELECT * FROM item WHERE type > 100000 AND type < 130000 AND group_id = ? AND archived_at = 0 ORDER BY at ASC;
+
 -- The recent list: active notes across every group, last touched first.
 selectRecentItems:
 SELECT * FROM item WHERE archived_at = 0 ORDER BY updated_at DESC LIMIT 100;
