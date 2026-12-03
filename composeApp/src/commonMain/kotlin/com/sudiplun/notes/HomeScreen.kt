@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import com.sudiplun.notes.core.ItemType
 import com.sudiplun.notes.core.model.Category
 import com.sudiplun.notes.core.model.Group
@@ -55,6 +56,7 @@ import com.sudiplun.notes.resources.addNoteTooltip
 import com.sudiplun.notes.resources.cancelButtonLabel
 import com.sudiplun.notes.resources.categoryTitleHint
 import com.sudiplun.notes.resources.changeTaskTypeTooltip
+import com.sudiplun.notes.resources.closeTooltip
 import com.sudiplun.notes.resources.deleteGroupButtonLabel
 import com.sudiplun.notes.resources.editNoteTooltip
 import com.sudiplun.notes.resources.emptyHomePageMessage
@@ -695,7 +697,12 @@ private fun TextInputDialog(
  * the long-press menu — turn a note into a checklist task (and back), tick a
  * task off, star it, pin it, move it to the trash or delete it. Each action is
  * applied immediately, like `ModelItem.update([...])`, so the dialog stays put
- * for the next one; OK only rewrites the text.
+ * for the next one.
+ *
+ * Unlike Flutter (which saves from its OK button), the text is saved after a
+ * short pause in typing and again when the dialog closes, so closing it with
+ * a pending edit never loses the last keystrokes. Blank text is not saved,
+ * matching Dart's `saveItem` guard.
  */
 @Composable
 private fun NoteEditorDialog(
@@ -710,6 +717,7 @@ private fun NoteEditorDialog(
 ) {
     var current by remember(item.id) { mutableStateOf(item) }
     var value by remember(item.id) { mutableStateOf(item.text) }
+    var saved by remember(item.id) { mutableStateOf(item.text.trim()) }
     val task = current.type == ItemType.TASK || current.type == ItemType.COMPLETED_TASK
     val completed = current.type == ItemType.COMPLETED_TASK
 
@@ -718,8 +726,24 @@ private fun NoteEditorDialog(
         onTypeChange(type)
     }
 
+    // Typing restarts the timer, so one change is queued per pause rather
+    // than one per keystroke.
+    LaunchedEffect(value) {
+        val trimmed = value.trim()
+        if (trimmed.isEmpty() || trimmed == saved) return@LaunchedEffect
+        delay(700)
+        onSave(trimmed)
+        saved = trimmed
+    }
+
+    fun close() {
+        val trimmed = value.trim()
+        if (trimmed.isNotEmpty() && trimmed != saved) onSave(trimmed)
+        onDismiss()
+    }
+
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = ::close,
         title = { Text(stringResource(Res.string.editNoteTooltip)) },
         text = {
             Column {
@@ -778,17 +802,11 @@ private fun NoteEditorDialog(
                 }
             }
         },
+        // The text is already saved, so OK becomes a plain close button and
+        // Cancel (which would only discard the last pause) is gone.
         confirmButton = {
-            TextButton(
-                enabled = value.isNotBlank() && value.trim() != item.text,
-                onClick = { onSave(value.trim()) },
-            ) {
-                Text(stringResource(Res.string.okButtonLabel))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(Res.string.cancelButtonLabel))
+            TextButton(onClick = ::close) {
+                Text(stringResource(Res.string.closeTooltip))
             }
         },
     )
