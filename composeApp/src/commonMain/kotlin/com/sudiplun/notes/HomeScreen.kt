@@ -94,6 +94,7 @@ import com.sudiplun.notes.core.LocationAccess
 import com.sudiplun.notes.core.LocationData
 import com.sudiplun.notes.core.LocationResult
 import com.sudiplun.notes.core.MediaData
+import com.sudiplun.notes.core.WaveformSamples
 import com.sudiplun.notes.core.formatFullDate
 import com.sudiplun.notes.core.model.Category
 import com.sudiplun.notes.core.model.DateSection
@@ -178,6 +179,7 @@ import com.sudiplun.notes.resources.starredNotesMenuItemLabel
 import com.sudiplun.notes.resources.titleInputLabel
 import com.sudiplun.notes.resources.trashMenuItemLabel
 import com.sudiplun.notes.sync.NotesStore
+import com.sudiplun.notes.sync.SyncContainer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlin.time.Clock
@@ -1047,6 +1049,7 @@ fun HomeScreen(
         MediaViewer(
             item = item,
             notes = notes,
+            sync = services.sync,
             onDismiss = { viewing = null },
         )
     }
@@ -2496,7 +2499,12 @@ private fun ContactPickerDialog(
  * in while a file has not downloaded yet.
  */
 @Composable
-private fun MediaViewer(item: Item, notes: NotesStore?, onDismiss: () -> Unit) {
+private fun MediaViewer(
+    item: Item,
+    notes: NotesStore?,
+    sync: SyncContainer?,
+    onDismiss: () -> Unit,
+) {
     var media by remember(item.id) { mutableStateOf<List<Item>?>(null) }
     LaunchedEffect(item.id, notes) {
         // Flutter loads the neighbouring media after the page opens; the
@@ -2529,7 +2537,7 @@ private fun MediaViewer(item: Item, notes: NotesStore?, onDismiss: () -> Unit) {
                     // Only the visible page may own a player or decoder.
                     beyondViewportPageCount = 0,
                 ) { page ->
-                    MediaPage(list[page])
+                    MediaPage(list[page], notes, sync)
                 }
                 Text(
                     "${pagerState.currentPage + 1} / ${list.size}",
@@ -2550,14 +2558,30 @@ private fun MediaViewer(item: Item, notes: NotesStore?, onDismiss: () -> Unit) {
     }
 }
 
+/**
+ * The waveform of an audio note, or null for a non-WAV file (the page then
+ * keeps the platform player). Reading the file is an I/O call, so it runs
+ * after the page is composed.
+ */
+@Composable
+private fun rememberAudioSamples(path: String?, sync: SyncContainer?): FloatArray? {
+    var samples by remember(path) { mutableStateOf<FloatArray?>(null) }
+    LaunchedEffect(path, sync) {
+        samples = path
+            ?.let { sync?.readMediaBytes(it) }
+            ?.let { WaveformSamples.fromWav(it) }
+    }
+    return samples
+}
+
 /** One page of the viewer: `renderMedia` for the note at [item]. */
 @Composable
-private fun MediaPage(item: Item) {
+private fun MediaPage(item: Item, notes: NotesStore?, sync: SyncContainer?) {
     val info = remember(item.data) { MediaData.parse(item.data) }
     val path = info?.path
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         when (item.type) {
-            ItemType.VIDEO, ItemType.AUDIO -> {
+            ItemType.VIDEO -> {
                 if (path == null) {
                     Text(
                         stringResource(Res.string.fileNotAvailableYet),
@@ -2566,14 +2590,33 @@ private fun MediaPage(item: Item) {
                 } else {
                     PlatformMediaPlayer(
                         path = path,
-                        video = item.type == ItemType.VIDEO,
-                        modifier = if (item.type == ItemType.VIDEO) {
-                            Modifier
-                                .fillMaxWidth()
-                                .aspectRatio((info?.aspect ?: 16.0 / 9).toFloat())
-                        } else {
-                            Modifier.fillMaxWidth().height(200.dp)
-                        },
+                        video = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio((info?.aspect ?: 16.0 / 9).toFloat()),
+                    )
+                }
+            }
+            ItemType.AUDIO -> {
+                // A recorded PCM WAV gets the waveform page; other formats
+                // keep the platform player (ExoPlayer on Android).
+                val samples = rememberAudioSamples(path, sync)
+                if (path == null) {
+                    Text(
+                        stringResource(Res.string.fileNotAvailableYet),
+                        color = Color.White,
+                    )
+                } else if (samples != null) {
+                    AudioNotePlayer(
+                        path = path,
+                        samples = samples,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    PlatformMediaPlayer(
+                        path = path,
+                        video = false,
+                        modifier = Modifier.fillMaxWidth().height(200.dp),
                     )
                 }
             }

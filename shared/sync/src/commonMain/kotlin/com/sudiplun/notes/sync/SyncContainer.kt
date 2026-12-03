@@ -162,6 +162,9 @@ class SyncContainer(
     var engine: SyncEngine? = null
         private set
 
+    /** Reads a media file for the audio waveform; null when it is absent. */
+    suspend fun readMediaBytes(path: String): ByteArray? = fileSystem.read(path)
+
     /** Local note CRUD for the home screens; null until [start] opened the DB. */
     var notes: NotesStore? = null
         private set
