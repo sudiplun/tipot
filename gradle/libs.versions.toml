@@ -11,6 +11,7 @@ coroutines = "1.11.0"
 serialization = "1.13.0"
 datetime = "0.8.0"
 soundscape = "0.4.0"
+maplibre = "0.20.0"
 ktor = "3.6.2"
 supabase = "3.9.0"
 lazysodium = "5.2.0"
@@ -50,6 +51,9 @@ supabase-functions = { module = "io.github.jan-tennert.supabase:functions-kt", v
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
 ktor-client-cio = { module = "io.ktor:ktor-client-cio", version.ref = "ktor" }
 ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
+
+maplibre-compose = { module = "org.maplibre.compose:maplibre-compose", version.ref = "maplibre" }
+maplibre-runtime-opengl-android = { module = "org.maplibre.compose:maplibre-compose-runtime-opengl-android", version.ref = "maplibre" }
 
 soundscape-player = { module = "io.github.nadeemiqbal:soundscape-player", version.ref = "soundscape" }
 soundscape-recorder = { module = "io.github.nadeemiqbal:soundscape-recorder", version.ref = "soundscape" }

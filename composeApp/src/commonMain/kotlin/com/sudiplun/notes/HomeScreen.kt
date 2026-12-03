@@ -92,6 +92,7 @@ import com.sudiplun.notes.core.ContactEntry
 import com.sudiplun.notes.core.ItemType
 import com.sudiplun.notes.core.LocationAccess
 import com.sudiplun.notes.core.LocationData
+import com.sudiplun.notes.core.GeoPosition
 import com.sudiplun.notes.core.LocationResult
 import com.sudiplun.notes.core.MediaData
 import com.sudiplun.notes.core.WaveformSamples
@@ -2317,11 +2318,13 @@ private fun NoteEditorDialog(
     )
 }
 
+private const val DEFAULT_MAP_LATITUDE = 20.5937
+private const val DEFAULT_MAP_LONGITUDE = 78.9629
+
 /**
- * The KMP replacement for Flutter's map picker (`page_location_pick`): two
- * coordinate fields plus "use current location". Flutter places the point on a
- * Google map; without a map dependency the fields are the picker, validated
- * with the map's latitude/longitude ranges.
+ * The KMP replacement for Flutter's map picker (`page_location_pick`): a
+ * MapLibre map on Android and the same marker-and-fix flow; the desktop build
+ * keeps the two coordinate fields because MapLibre needs Java 25 there.
  */
 @Composable
 private fun LocationPickerDialog(
@@ -2329,73 +2332,141 @@ private fun LocationPickerDialog(
     onDismiss: () -> Unit,
     onPick: (Double, Double) -> Unit,
 ) {
+    // Flutter's initial camera: India at zoom 5.
+    var selected by remember {
+        mutableStateOf(GeoPosition(DEFAULT_MAP_LATITUDE, DEFAULT_MAP_LONGITUDE))
+    }
+    // A current/last-known fix moves the camera, unlike a map tap.
+    var focus by remember { mutableStateOf<GeoPosition?>(null) }
     var latitudeText by remember { mutableStateOf("") }
     var longitudeText by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val serviceDisabled = stringResource(Res.string.pleaseEnableLocationServicesContent)
     val permissionRequired = stringResource(Res.string.permissionRequiredText)
+    val useCurrentLocation = stringResource(Res.string.useCurrentLocationTooltip)
     val latitude = latitudeText.toDoubleOrNull()
     val longitude = longitudeText.toDoubleOrNull()
     val valid = latitude != null && longitude != null &&
         latitude in -90.0..90.0 && longitude in -180.0..180.0
 
-    AlertDialog(
+    // `_getLastLocation`: quiet on open, no permission prompt. Flutter skips
+    // it on Linux, so the desktop coordinate form does too.
+    LaunchedEffect(location) {
+        if (!platformHasMapPicker) return@LaunchedEffect
+        location.lastKnownIfPermitted()?.let {
+            selected = it
+            focus = it
+        }
+    }
+
+    fun useCurrentLocation() {
+        scope.launch {
+            when (val result = location.current()) {
+                is LocationResult.Position -> {
+                    selected = result.position
+                    focus = result.position
+                    latitudeText = result.position.latitude.toString()
+                    longitudeText = result.position.longitude.toString()
+                    error = null
+                }
+                LocationResult.ServiceDisabled -> error = serviceDisabled
+                is LocationResult.PermissionDenied -> error = permissionRequired
+                LocationResult.Unavailable -> error = null
+            }
+        }
+    }
+
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.selectLocationTitle)) },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = latitudeText,
-                    onValueChange = { latitudeText = it },
-                    label = { Text(stringResource(Res.string.latitudeLabel)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                )
-                OutlinedTextField(
-                    value = longitudeText,
-                    onValueChange = { longitudeText = it },
-                    label = { Text(stringResource(Res.string.longitudeLabel)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                )
-                TextButton(
-                    onClick = {
-                        scope.launch {
-                            when (val result = location.current()) {
-                                is LocationResult.Position -> {
-                                    latitudeText = result.position.latitude.toString()
-                                    longitudeText = result.position.longitude.toString()
-                                    error = null
-                                }
-                                LocationResult.ServiceDisabled -> error = serviceDisabled
-                                is LocationResult.PermissionDenied -> error = permissionRequired
-                                LocationResult.Unavailable -> error = null
-                            }
-                        }
-                    },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(Res.string.useCurrentLocationTooltip))
+                    TextButton(onClick = onDismiss) {
+                        Text(stringResource(Res.string.cancelButtonLabel))
+                    }
+                    Text(
+                        stringResource(Res.string.selectLocationTitle),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 8.dp),
+                    )
+                    TextButton(
+                        enabled = platformHasMapPicker || valid,
+                        onClick = {
+                            if (platformHasMapPicker) {
+                                onPick(selected.latitude, selected.longitude)
+                            } else {
+                                onPick(latitude!!, longitude!!)
+                            }
+                        },
+                    ) {
+                        Text(stringResource(Res.string.okButtonLabel))
+                    }
+                }
+                if (platformHasMapPicker) {
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) {
+                        LocationMap(
+                            selected = selected,
+                            focus = focus,
+                            onSelect = { selected = it },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        FloatingActionButton(
+                            onClick = ::useCurrentLocation,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(16.dp),
+                        ) {
+                            Text("◎", fontSize = 22.sp)
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = latitudeText,
+                            onValueChange = { latitudeText = it },
+                            label = { Text(stringResource(Res.string.latitudeLabel)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        )
+                        OutlinedTextField(
+                            value = longitudeText,
+                            onValueChange = { longitudeText = it },
+                            label = { Text(stringResource(Res.string.longitudeLabel)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        )
+                        TextButton(onClick = ::useCurrentLocation) {
+                            Text(useCurrentLocation)
+                        }
+                    }
                 }
                 error?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error)
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(16.dp),
+                    )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = valid,
-                onClick = { onPick(latitude!!, longitude!!) },
-            ) {
-                Text(stringResource(Res.string.okButtonLabel))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(Res.string.cancelButtonLabel))
-            }
-        },
-    )
+        }
+    }
 }
 
 /**

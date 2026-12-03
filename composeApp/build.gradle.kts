@@ -47,6 +47,10 @@ kotlin {
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.koin.core)
 
+            // The location picker's map (Android; the desktop fallback is a
+            // coordinate form because MapLibre needs Java 25 on the JVM).
+            implementation(libs.maplibre.compose)
+
             // Audio recording and the recording waveform UI.
             implementation(libs.soundscape.player)
             implementation(libs.soundscape.recorder)
@@ -59,6 +63,8 @@ kotlin {
             implementation(libs.androidx.media3.exoplayer)
             implementation(libs.androidx.media3.ui)
             implementation(compose.preview)
+            // One MapLibre render backend for the map surface.
+            runtimeOnly(libs.maplibre.runtime.opengl.android)
         }
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)
