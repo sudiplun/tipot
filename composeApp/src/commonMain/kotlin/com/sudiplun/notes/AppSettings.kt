@@ -6,24 +6,9 @@ import androidx.compose.runtime.setValue
 import com.sudiplun.notes.database.SettingStore
 import kotlin.math.roundToInt
 
-/**
- * The settings the Compose shell applies globally, backed by the local
- * `setting` table (`ModelSetting` in `lib/models/model_setting.dart`).
- *
- * Key names are the Flutter strings: `theme` (`light`/`dark`/absent = system),
- * `fontScale` (1.2 by default, 0.7..1.8 in 0.1 steps), `local_auth`
- * (`yes`/`no`), `time_format` (`H12`/`H24`) and `autoopengroup`.
- *
- * `locale` (the `app_locale` setting) overrides the resource language; an
- * absent value follows the device locale, like Flutter's `LocaleProvider`.
- *
- * [load] runs once the sync container has opened the database; the setters are
- * safe to call before that (they only update the in-memory state).
- */
 class AppSettings {
     private var store: SettingStore? = null
 
-    /** Null follows the device theme, like Flutter's `ThemeMode.system`. */
     var darkMode: Boolean? by mutableStateOf(null)
         private set
 
@@ -33,15 +18,12 @@ class AppSettings {
     var localAuth by mutableStateOf(false)
         private set
 
-    /** Flutter's `time_format`: `H12` (the default) or `H24`. */
     var timeFormat by mutableStateOf(H12)
         private set
 
-    /** Empty means the home page opens on the categories list. */
     var autoOpenGroupId by mutableStateOf("")
         private set
 
-    /** A BCP 47 language tag, or null to follow the device locale. */
     var locale by mutableStateOf<String?>(null)
         private set
 
@@ -67,16 +49,13 @@ class AppSettings {
         store?.put(THEME_KEY, if (dark) "dark" else "light")
     }
 
-    /** `_onThemeToggle`: flips the effective theme, then stores the result. */
     suspend fun toggleTheme(currentlyDark: Boolean) = setDarkMode(!currentlyDark)
 
-    /** `FontSizeController.increaseFontSize`: 10% steps up to 1.8. */
     suspend fun increaseFontScale() {
         val next = steps(fontScale + STEP)
         if (next <= MAX_FONT_SCALE) setFontScale(next)
     }
 
-    /** `FontSizeController.decreaseFontSize`: 10% steps down to 0.7. */
     suspend fun decreaseFontScale() {
         val next = steps(fontScale - STEP)
         if (next >= MIN_FONT_SCALE) setFontScale(next)
@@ -98,7 +77,6 @@ class AppSettings {
         store?.put(TIME_FORMAT_KEY, format)
     }
 
-    /** `_showLanguagePicker`'s choice; null clears the override. */
     suspend fun setLocale(code: String?) {
         locale = code?.takeIf { it.isNotEmpty() }
         val chosen = locale
@@ -114,7 +92,6 @@ class AppSettings {
         }
     }
 
-    /** The formatted scale, so "1.3" is stored instead of 1.2999999. */
     private fun steps(value: Double): Double = (value * 10).roundToInt() / 10.0
 
     companion object {

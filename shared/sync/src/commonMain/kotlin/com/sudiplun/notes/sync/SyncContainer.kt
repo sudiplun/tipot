@@ -34,10 +34,6 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlin.time.Clock
 
-/**
- * The prerequisites of one sync cycle: the signed-in user, the registered
- * device and the user's master key.
- */
 class SyncSession(
     val userId: String,
     val deviceId: String,
@@ -58,20 +54,10 @@ private fun supabaseDeviceStatusApi(client: SupabaseClient): DeviceStatusApi =
             .decodeSingleOrNull<DeviceStatusRow>()?.status ?: 0
     }
 
-/** Read at the start of every cycle, so a later sign-in needs no rebuild. */
 interface SyncSessionProvider {
-    /** Null until the user is signed in, registered and has a master key. */
     suspend fun current(): SyncSession?
 }
 
-/**
- * Port of `SyncUtils.getSignedInUserId` + `getMasterKey` +
- * `ModelPreferences.get(AppString.deviceId)`.
- *
- * A signed-out user, an unregistered device (onboarding not finished) or a
- * user without the master key yields null, which skips the cycle like
- * `SyncUtils.canSync`.
- */
 @OptIn(ExperimentalEncodingApi::class)
 class SupabaseSyncSession(
     private val supabase: SupabaseClient,
@@ -80,8 +66,6 @@ class SupabaseSyncSession(
 ) : SyncSessionProvider {
 
     override suspend fun current(): SyncSession? {
-        // A fresh process (background sync) has to restore the persisted
-        // session before there is a user to read.
         supabase.auth.awaitInitialization()
         val userId = supabase.auth.currentUserOrNull()?.id ?: return null
         val deviceId = preferences.get(SyncPreferenceKeys.DEVICE_ID)
@@ -93,18 +77,10 @@ class SupabaseSyncSession(
     }
 
     companion object {
-        /** Secure-storage key for a user's master key, matching Flutter. */
         fun masterKeyKeyFor(userId: String): String = "${userId}_mk"
     }
 }
 
-/**
- * supabase-kt client with the plugins the sync engine talks to.
- *
- * [sessionManager] keeps the auth session encrypted at rest (the account layer
- * passes [com.sudiplun.notes.core.SecureStorage]-backed storage); without it
- * supabase-kt falls back to its platform settings store.
- */
 fun createNoteSafeSupabaseClient(
     config: SyncConfig,
     sessionManager: SessionManager? = null,
@@ -119,23 +95,6 @@ fun createNoteSafeSupabaseClient(
         install(Functions)
     }
 
-/**
- * The sync container the Phase 2 and Phase 3 work was waiting for: it opens
- * the local database, builds the Supabase client and constructs the whole
- * engine (map, thumbnail, file, Realtime) from the ported services.
- *
- * Everything is gated on [SyncSessionProvider]: without a signed-in user, a
- * registered device and a master key there is no engine and every trigger is a
- * no-op, which is exactly `SyncUtils.canSync` in the Flutter app. The engine
- * is rebuilt when the signed-in user changes, and the master key is read
- * through a lambda, so finishing key setup later needs no rebuild.
- *
- * [mediaPaths] is a provider because the media directory lives in secure
- * storage (`media_dir`, default `ntsmedia`) and is read on the first cycle.
- *
- * The Supabase adapters are construct-only until this runs against a live
- * project; the container itself is exercised with a fake session provider.
- */
 class SyncContainer(
     private val config: SyncConfig,
     private val driverFactory: DatabaseDriverFactory,
@@ -143,51 +102,40 @@ class SyncContainer(
     private val mediaPaths: suspend () -> LocalMediaPaths,
     private val fileSystem: LocalFileSystem,
     private val scope: CoroutineScope,
-    /** The platform zip backend for the settings page's backup/restore. */
     private val archives: BackupArchives? = null,
-    /** Flutter's `getApplicationDocumentsDirectory`, for the backup zips. */
     private val documentsDir: String = "",
     private val createClient: (SyncConfig) -> SupabaseClient = ::createNoteSafeSupabaseClient,
     private val deviceStatuses: (SupabaseClient) -> DeviceStatusApi = ::supabaseDeviceStatusApi,
     private val crypto: CryptoService = CryptoService(),
-    /** Blocking SQLite work for the store's Flows; platforms pass their IO pool. */
     private val queryDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val sessionFactory: (SupabaseClient, SyncPreferences) -> SyncSessionProvider =
         { client, preferences -> SupabaseSyncSession(client, secureStorage, preferences) },
 ) {
 
     private val _status = MutableStateFlow(SyncStatus())
-    /** The running engine's status; stays idle when signed out. */
     val status: StateFlow<SyncStatus> = _status.asStateFlow()
 
-    /** The open database, for the repository layer that replaces the preview shell. */
     var database: NoteSafeDatabase? = null
         private set
 
-    /** The Supabase client the account layer and the media steps share. */
     var client: SupabaseClient? = null
         private set
 
     var onDeviceRemoved: (suspend () -> Unit)? = null
 
-    /** Preferences (`preferences` table) shared with the account layer. */
     var preferences: SyncPreferences? = null
         private set
 
-    /** Chosen once from the driver; `PLAIN` when the build has no FTS. */
     var ftsBackend: FtsBackend? = null
         private set
 
-    /** Null until [start] found a session; never touched by the Compose layer. */
     var engine: SyncEngine? = null
         private set
 
-    /** Reads a media file for the audio waveform; null when it is absent. */
     suspend fun readMediaBytes(path: String): ByteArray? = fileSystem.read(path)
 
     private var fileSteps: FileService? = null
 
-    /** Local note CRUD for the home screens; null until [start] opened the DB. */
     var notes: NotesStore? = null
         private set
 
@@ -202,15 +150,12 @@ class SyncContainer(
         return fileSteps?.downloadOnDemand(userId, itemId, name, path) ?: false
     }
 
-    /** Image/document intake for the home screens; null until [start]. */
     var mediaIntake: MediaFileIntake? = null
         private set
 
-    /** The local `setting` table the settings page reads and writes. */
     var settings: SettingStore? = null
         private set
 
-    /** Backup/restore over the open database; null without an [archives]. */
     var backup: BackupService? = null
         private set
 
@@ -226,11 +171,8 @@ class SyncContainer(
         val mediaPaths: LocalMediaPaths,
     )
 
-    /** Opens the database and client once; repeated calls are safe. */
     suspend fun start() {
         if (boot == null) {
-            // Build the client first: a failing database must not leave a
-            // second driver behind on the retried start.
             val client = createClient(config)
             val opened = openNoteSafeDatabase(driverFactory)
             val database = opened.database
@@ -276,24 +218,16 @@ class SyncContainer(
         ensureEngine()
     }
 
-    /** Background entry point: start the container, then run one cycle. */
     suspend fun syncOnce() {
         start()
         engine?.triggerSync()
     }
 
-    /** Public trigger; a no-op while signed out, like the Flutter app. */
     suspend fun triggerSync() {
         start()
         engine?.triggerSync()
     }
 
-    /**
-     * Flutter's key-setup step: queue every row created before encryption
-     * existed (once, see [NotesStore.pushLocalContent]) and then run a cycle
-     * so the first fetch pulls the server content behind it. Returns true
-     * when this call did the upload.
-     */
     suspend fun pushLocalContentThenSync(): Boolean {
         start()
         val notes = notes ?: return false
@@ -302,7 +236,6 @@ class SyncContainer(
         return pushed
     }
 
-    /** Ends the cycle, Realtime and the fallback poll; the database stays open. */
     suspend fun stop() {
         engine?.stop()
         engine = null
@@ -317,8 +250,6 @@ class SyncContainer(
         val session = boot.sessionProvider.current()
 
         if (session == null) {
-            // Signed out (or key setup pending): stop the previous engine so
-            // Realtime and the fallback poll do not keep running.
             if (engine != null) {
                 engine?.stop()
                 engine = null
@@ -332,7 +263,6 @@ class SyncContainer(
 
         val existing = engine
         if (existing != null && sessionRef?.userId == session.userId) {
-            // Refresh the key the engine reads without rebuilding it.
             sessionRef = session
             return existing
         }

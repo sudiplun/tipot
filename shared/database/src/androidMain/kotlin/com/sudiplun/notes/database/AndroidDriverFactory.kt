@@ -15,14 +15,6 @@ class AndroidDriverFactory(
             .also { it.configureNoteSafeDatabase() }
     }
 
-    /**
-     * A file written by the Flutter app (same `applicationId`, so the same
-     * `filesDir`) reports schema version 17 while this module declares
-     * version 1. `Notes.sq` is the v17 column set, so the file is adopted by
-     * lowering the marker; otherwise SQLiteOpenHelper refuses to open it as a
-     * downgrade. A file older than v17 still needs the legacy migration
-     * step (PLAN.md, Phase 2).
-     */
     private fun adoptLegacyVersion() {
         val file = context.getDatabasePath(databaseName)
         if (!file.isFile) return

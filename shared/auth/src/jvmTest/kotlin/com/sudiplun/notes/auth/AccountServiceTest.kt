@@ -213,7 +213,6 @@ class AccountServiceTest {
         assertFalse(PasswordRules.check("NoDigits!here").hasDigit)
         assertFalse(PasswordRules.check("NoSpecials1234").hasSpecial)
 
-        // Three consecutive letters or digits, in either direction.
         assertTrue(PasswordRules.check("Abcd1!Abcd1!").hasSequence)
         assertTrue(PasswordRules.check("Dcba1!Abcd1!").hasSequence)
         assertTrue(PasswordRules.check("Abc1!Xyz123456").hasSequence)

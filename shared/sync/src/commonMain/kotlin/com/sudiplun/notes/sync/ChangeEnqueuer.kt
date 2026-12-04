@@ -15,34 +15,12 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
-/** Result of porting one `encryptAndPushChange` call. */
 data class EnqueuedChange(
-    /** Row for the local `change` table (call [com.sudiplun.notes.database.ChangeQueue.upcert]). */
     val change: Change,
     val task: SyncChangeTask,
-    /** Decoded `data` column, kept for thumbnail/file downloads. */
     val dataMap: JsonObject?,
 )
 
-/**
- * Builds the encrypted `change.data` payload pushed by the Flutter app.
- *
- * Wire format (verified against `encryptAndPushChange` in utils_sync.dart):
- * ```
- * {
- *   "id": "<userId>|<rowId>",
- *   "user_id": "...",
- *   "updated_at": <row.updated_at>,
- *   "device_id": "...",
- *   "cipher_text": "<base64 secretbox(full row json)>",
- *   "cipher_nonce": "...",
- *   "key_cipher": "<base64 secretbox(row key, master key)>",
- *   "key_nonce": "..."
- * }
- * ```
- * The inner plaintext is the full local row map with two additional flags:
- * `thumbnail` coerced to 0/1 and `deleted` set to 0/1/2.
- */
 class ChangeEnqueuer(private val crypto: CryptoService) {
 
     fun build(
@@ -65,9 +43,6 @@ class ChangeEnqueuer(private val crypto: CryptoService) {
             ?.contentOrNull
         val itemType = row["type"]?.jsonPrimitive?.intOrNull?.let(ItemType::fromValue)
 
-        // Replacing an existing key preserves its position in a JsonObject, as
-        // Dart's ordered Map does; `deleted` is appended last. The `table`
-        // field is part of the plaintext in the Flutter app.
         val plaintext = buildJsonObject {
             row.forEach { (key, value) -> put(key, value) }
             put("table", table)

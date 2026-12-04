@@ -31,18 +31,6 @@ import io.github.nadeemiqbal.soundscape.uicompose.Waveform
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.ZERO
 
-/**
- * The playback half of `page_items`: the audio note's page.
- *
- * Flutter's audio page only wires `just_audio`'s controls into the row. This
- * uses soundscape's player instead, so the page can draw the recorded WAV's
- * peak envelope ([WaveformSamples]) and a seek bar ([Scrubber]) over the same
- * position and duration the platform player reports.
- *
- * The desktop player and Android player differ in format support: the waveform
- * page is only used when the file is PCM WAV, and other audio keeps the
- * platform media player.
- */
 @Composable
 fun AudioNotePlayer(
     path: String,
@@ -105,7 +93,6 @@ fun AudioNotePlayer(
     }
 }
 
-/** A drawn play/pause control: Compose material3 ships no such icon here. */
 @Composable
 private fun PlayPauseButton(playing: Boolean, onClick: () -> Unit) {
     val color = MaterialTheme.colorScheme.primary

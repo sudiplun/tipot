@@ -98,11 +98,9 @@ class SqlDelightStoreTest {
         store.upsertFromServer("category", "cat1", categoryRow(title = "Work"), false)
         assertEquals("Work", queries.selectCategoryById("cat1").executeAsOne().title)
 
-        // Older row is ignored.
         store.upsertFromServer("category", "cat1", categoryRow(title = "Old", updatedAt = 0), false)
         assertEquals("Work", queries.selectCategoryById("cat1").executeAsOne().title)
 
-        // Newer row wins.
         store.upsertFromServer("category", "cat1", categoryRow(title = "New", updatedAt = 2), false)
         assertEquals("New", queries.selectCategoryById("cat1").executeAsOne().title)
     }
@@ -122,7 +120,6 @@ class SqlDelightStoreTest {
             thumbnail = "b2xkLXRodW1i",
         )
 
-        // The map row never carries the thumbnail.
         store.upsertFromServer("category", "cat1", categoryRow(updatedAt = 2), false)
 
         val row = queries.selectCategoryById("cat1").executeAsOne()
@@ -190,7 +187,6 @@ class SqlDelightStoreTest {
             "/docs/image/pic.png",
             parsed["path"]!!.jsonPrimitive.content,
         )
-        // Other data fields survive the rewrite.
         assertEquals("pic.png", parsed["name"]!!.jsonPrimitive.content)
 
         val file = assertNotNull(queries.selectItemFileById("item1").executeAsOneOrNull())

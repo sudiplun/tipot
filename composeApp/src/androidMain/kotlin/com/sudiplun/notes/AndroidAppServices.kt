@@ -24,25 +24,11 @@ import com.sudiplun.notes.sync.createNoteSafeSupabaseClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 
-/**
- * Last-created services, so the WorkManager worker can reach the background
- * sync entry point after the activity is gone. A process restart starts with
- * null and the worker succeeds without work, as [BackgroundSyncTrigger]
- * documents.
- */
 object AppServicesHolder {
     @Volatile
     var current: AppServices? = null
 }
 
-/**
- * Builds the Android backends. Call from `MainActivity.onCreate` after
- * `super.onCreate`, because [AndroidSystemIntegrations] registers its activity
- * result launchers in its constructor.
- *
- * [syncConfig] comes from the build's Supabase keys; without it the app runs
- * offline-only and background sync stays a no-op.
- */
 fun createAndroidAppServices(
     activity: ComponentActivity,
     scope: CoroutineScope,
@@ -55,7 +41,6 @@ fun createAndroidAppServices(
             config = config,
             driverFactory = AndroidDriverFactory(activity),
             secureStorage = secureStorage,
-            // Flutter reads `media_dir` from secure storage on first use.
             mediaPaths = {
                 AndroidMediaPaths(
                     activity,
@@ -65,12 +50,9 @@ fun createAndroidAppServices(
             },
             fileSystem = AndroidFileSystem(),
             archives = AndroidBackupArchives(),
-            // Flutter's `getApplicationDocumentsDirectory` is filesDir here.
             documentsDir = activity.filesDir.absolutePath,
             scope = scope,
-            // SQLite queries for the home Flows run off the main thread.
             queryDispatcher = Dispatchers.IO,
-            // Keep the auth session in secure storage, not in plain settings.
             createClient = {
                 createNoteSafeSupabaseClient(it, SecureStorageSessionManager(secureStorage))
             },

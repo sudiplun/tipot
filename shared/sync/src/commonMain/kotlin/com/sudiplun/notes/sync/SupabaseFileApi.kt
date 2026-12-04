@@ -6,7 +6,6 @@ import io.github.jan.supabase.storage.storage
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** Row shape of the `files` table. */
 @Serializable
 private data class FileRowPayload(
     val id: String,
@@ -34,7 +33,6 @@ private data class FileRowPayload(
     )
 }
 
-/** Server row created before the bytes are uploaded (`uploaded_at = 0`). */
 @Serializable
 private data class FileInsertPayload(
     val id: String,
@@ -45,15 +43,6 @@ private data class FileInsertPayload(
     val size: Long,
 )
 
-/**
- * `RemoteFileApi` over Supabase Storage bucket `media` and table `files`,
- * matching `pushFiles` / `fetchFiles` / `deleteFiles` in the Flutter app.
- *
- * Uploads land under `$userId/$fileName` and overwrite an existing object,
- * like `uploadBinary(..., upsert: true)`. The row is only marked uploaded
- * while `uploaded_at = 0`, so two devices uploading the same note cannot
- * reset an upload that already finished.
- */
 class SupabaseFileApi(private val supabase: SupabaseClient) : RemoteFileApi {
 
     private val bucket get() = supabase.storage.from(BUCKET)

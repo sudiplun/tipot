@@ -5,22 +5,16 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/** The `data` map of an image, video, audio or document note. */
 data class MediaInfo(
     val path: String? = null,
     val mime: String? = null,
-    /** Content hash plus extension; also the `itemfile` hash. */
     val name: String? = null,
     val size: Long? = null,
-    /** Document notes carry the original file name here. */
     val title: String? = null,
-    /** Video width / height, as `VideoInfoExtractor` reads it. */
     val aspect: Double? = null,
-    /** Formatted video/audio duration, as Flutter stores it. */
     val duration: String? = null,
 )
 
-/** The `data` map of a contact note, as Flutter's picker stores it. */
 data class ContactInfo(
     val name: String? = null,
     val firstName: String? = null,
@@ -30,7 +24,6 @@ data class ContactInfo(
     val addresses: List<String> = emptyList(),
 )
 
-/** Flutter stores these as JSON in `item.data`; read them without a schema. */
 object MediaData {
     fun parse(data: String?): MediaInfo? {
         val map = when (val stored = data) {
@@ -52,10 +45,6 @@ object MediaData {
         )
     }
 
-    /**
-     * Rewrites only the `title` key of a media note's data, keeping every
-     * other key (including ones this parser does not know) untouched.
-     */
     fun withTitle(data: String?, title: String?): String? {
         val map = when (data) {
             is String -> runCatching {
@@ -73,7 +62,6 @@ object MediaData {
     }
 }
 
-/** `page_contact_pick` stores `name` plus string arrays. */
 object ContactData {
     fun parse(data: String?): ContactInfo? {
         val map = when (val stored = data) {
@@ -98,7 +86,6 @@ object ContactData {
         )
     }
 
-    /** The `data` map `page_contact_pick` stores for a picked contact. */
     fun encode(info: ContactInfo): String = JsonObject(
         buildMap {
             put("name", JsonPrimitive(info.name.orEmpty()))
@@ -110,7 +97,6 @@ object ContactData {
         },
     ).toString()
 
-    /** The `DND|#contact|..` note text, which search reads instead of `data`. */
     fun encodeText(info: ContactInfo): String {
         val phones = info.phones.joinToString("|")
         return "DND|#contact|${info.name.orEmpty()}|" +
@@ -118,7 +104,6 @@ object ContactData {
     }
 }
 
-/** `DND|#location` stores `lat` and `lng`; both null when either is missing. */
 object LocationData {
     fun parse(data: String?): GeoPosition? {
         val map = when (val stored = data) {
@@ -134,7 +119,6 @@ object LocationData {
         return GeoPosition(latitude, longitude)
     }
 
-    /** `DND|#location` stores this map, as Flutter's picker writes it. */
     fun encode(latitude: Double, longitude: Double): String = JsonObject(
         mapOf(
             "lat" to JsonPrimitive(latitude),

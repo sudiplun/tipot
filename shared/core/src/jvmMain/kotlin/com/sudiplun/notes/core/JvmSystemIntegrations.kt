@@ -5,21 +5,10 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/**
- * Linux desktop system integration, matching what the Flutter app supports on
- * desktop:
- *
- *  - URLs and files open through `xdg-open`;
- *  - files are chosen and saved through zenity or kdialog (like `file_picker`);
- *  - sharing, contacts, camera/media capture and geolocation are mobile-only in
- *    the Flutter UI, so the desktop contracts stay [UnsupportedShareService] &
- *    friends.
- */
 class JvmSystemIntegrations(
     private val runner: ExternalCommandRunner = ExternalCommandRunner(),
 ) : UrlLauncher, AppFileOpener, FilePicker, MicrophoneService {
 
-    /** No runtime microphone permission on the desktop. */
     override suspend fun requestAccess(): Boolean = true
 
     override suspend fun canLaunch(url: String): Boolean =
@@ -77,11 +66,9 @@ class JvmSystemIntegrations(
         runner.run("which", name) != null
 }
 
-/** Seam over process execution so the picker can be exercised without a UI. */
 class ExternalCommandRunner(
     private val timeoutSeconds: Long = 300,
 ) {
-    /** Runs [command] and returns trimmed stdout, or null on failure/no output. */
     fun run(vararg command: String): String? = runCatching {
         val process = ProcessBuilder(*command)
             .redirectErrorStream(true)

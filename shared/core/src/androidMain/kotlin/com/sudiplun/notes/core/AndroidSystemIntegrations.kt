@@ -34,29 +34,12 @@ import java.io.File
 import java.util.UUID
 import kotlin.coroutines.resume
 
-/**
- * Android implementation of every system-integration contract, over framework
- * intents and the activity result registry.
- *
- * Construct it in `MainActivity.onCreate` (after `super.onCreate` and before
- * the activity is started) so all result launchers are registered while the
- * activity is still in the CREATED state:
- *
- * ```kotlin
- * integrations = AndroidSystemIntegrations(this)
- * ```
- *
- * Picked documents and media are copied into app storage because downstream
- * code (file sync, item attachments) needs a real path, not a content URI.
- */
 class AndroidSystemIntegrations(
     private val activity: ComponentActivity,
 ) : ShareService, UrlLauncher, AppFileOpener, FilePicker, MediaPicker,
     ContactDirectory, LocationService, MicrophoneService {
 
     private val context: Context get() = activity.applicationContext
-
-    // ---- Activity result plumbing -----------------------------------------
 
     private var pendingShare: CompletableDeferred<Boolean>? = null
     private var pendingPicked: CompletableDeferred<List<Uri>>? = null
@@ -132,8 +115,6 @@ class AndroidSystemIntegrations(
             pendingPermission = null
         }
 
-    // ---- ShareService ------------------------------------------------------
-
     override suspend fun share(content: ShareContent): Boolean {
         if (content.isEmpty) return false
         val intent = runCatching { buildShareIntent(content) }.getOrNull() ?: return false
@@ -167,8 +148,6 @@ class AndroidSystemIntegrations(
         }
     }
 
-    // ---- UrlLauncher -------------------------------------------------------
-
     override suspend fun canLaunch(url: String): Boolean = runCatching {
         Intent(Intent.ACTION_VIEW, Uri.parse(url))
             .resolveActivity(context.packageManager) != null
@@ -182,8 +161,6 @@ class AndroidSystemIntegrations(
         true
     }.getOrDefault(false)
 
-    // ---- AppFileOpener -----------------------------------------------------
-
     override suspend fun open(path: String): Boolean = runCatching {
         val file = File(path)
         context.startActivity(
@@ -193,8 +170,6 @@ class AndroidSystemIntegrations(
         )
         true
     }.getOrDefault(false)
-
-    // ---- FilePicker --------------------------------------------------------
 
     override suspend fun pickFiles(allowedExtensions: List<String>): List<PickedFile> {
         val mimeTypes = mimeTypesFor(allowedExtensions)
@@ -214,8 +189,6 @@ class AndroidSystemIntegrations(
                 saveDocumentLauncher.launch(fileName)
             }
         }
-
-    // ---- MediaPicker -------------------------------------------------------
 
     override suspend fun pick(kind: MediaKind, source: MediaSource): String? =
         when (source) {
@@ -242,8 +215,6 @@ class AndroidSystemIntegrations(
                 }
             }
         }
-
-    // ---- ContactDirectory --------------------------------------------------
 
     override suspend fun requestReadWrite(): Boolean =
         ensurePermission(Manifest.permission.READ_CONTACTS)
@@ -335,8 +306,6 @@ class AndroidSystemIntegrations(
     private fun loadBytes(uri: Uri): ByteArray? =
         runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
 
-    // ---- LocationService ---------------------------------------------------
-
     override suspend fun isServiceEnabled(): Boolean = withContext(Dispatchers.Main) {
         val manager = locationManager() ?: return@withContext false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -349,7 +318,6 @@ class AndroidSystemIntegrations(
 
     override suspend fun checkPermission(): LocationPermission = when {
         hasFineLocation() -> LocationPermission.Granted
-        // After a request, no rationale available means the user chose "don't ask again".
         locationPermissionRequested &&
             !activity.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) ->
             LocationPermission.DeniedForever
@@ -434,12 +402,6 @@ class AndroidSystemIntegrations(
         }
     }
 
-    // ---- Helpers -----------------------------------------------------------
-
-    /**
-     * Runs [block] on the main thread after installing a fresh deferred in
-     * [slot]; the result launcher completes it from its callback.
-     */
     private suspend fun <T> await(
         install: (CompletableDeferred<T>) -> Unit,
         before: () -> Unit = {},
@@ -513,4 +475,3 @@ class AndroidSystemIntegrations(
         const val PICKED_DIRECTORY = "picked"
     }
 }
-

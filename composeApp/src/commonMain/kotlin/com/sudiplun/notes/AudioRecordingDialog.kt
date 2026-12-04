@@ -39,20 +39,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * `PageItems._startRecording` / `_pauseResumeRecording` / `_stopRecording`
- * behind the attachment menu.
- *
- * Flutter long-presses the mic, shows a `TimerWidget` and a Siri-wave
- * animation, then hands the `.m4a` path to `processFiles`. Here the dialog
- * starts `record`'s replacement directly: soundscape's `Recorder` writes a
- * WAV into the media directory, its `levels` flow drives the live
- * [Waveform], and the finished file becomes an audio note through
- * [MediaFileIntake.prepare].
- *
- * Only WAV recording is available on Android and desktop, so the note is
- * `audio/wav` instead of Flutter's `audio/mp4`.
- */
 @Composable
 fun AudioRecordingDialog(
     intake: MediaFileIntake,
@@ -69,8 +55,6 @@ fun AudioRecordingDialog(
     var failure by remember { mutableStateOf<String?>(null) }
     var done by remember { mutableStateOf(false) }
 
-    // A failing start (no microphone, device busy) keeps the dialog open with
-    // the reason instead of silently closing like Flutter's log-only branch.
     LaunchedEffect(Unit) {
         runCatching {
             val seconds = kotlin.time.Clock.System.now().toEpochMilliseconds() / 1000
@@ -89,7 +73,6 @@ fun AudioRecordingDialog(
         }
     }
 
-    // The timer mirrors Flutter's `TimerWidget`: paused time does not count.
     LaunchedEffect(state) {
         while (true) {
             delay(TIMER_TICK_MILLIS)
@@ -190,7 +173,6 @@ fun AudioRecordingDialog(
 private const val TIMER_TICK_MILLIS = 100L
 private const val MAX_SAMPLES = 240
 
-/** `TimerWidget` in Flutter counts seconds; the dialog also needs pause. */
 private fun formatElapsed(ms: Long): String {
     val totalSeconds = ms / 1000
     val minutes = totalSeconds / 60

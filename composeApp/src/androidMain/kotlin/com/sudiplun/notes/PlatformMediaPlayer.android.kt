@@ -12,7 +12,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import java.io.File
 
-/** ExoPlayer surface: the Android `video_player` / `just_audio` equivalent. */
 @Composable
 actual fun PlatformMediaPlayer(
     path: String,
@@ -24,7 +23,6 @@ actual fun PlatformMediaPlayer(
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(Uri.fromFile(File(path))))
             prepare()
-            // The viewer is opened explicitly, so start like Flutter's play tap.
             playWhenReady = true
         }
     }

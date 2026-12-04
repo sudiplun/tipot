@@ -3,7 +3,6 @@ package com.sudiplun.notes.core.model
 import com.sudiplun.notes.core.MapCodec
 import kotlinx.serialization.Serializable
 
-/** Port of lib/models/model_category.dart — table `category`. */
 @Serializable
 data class Category(
     val id: String = "",
@@ -20,7 +19,6 @@ data class Category(
     fun toMap(): Map<String, Any?> = mapOf(
         "id" to id,
         "profile_id" to profileId,
-        // Dart substitutes "Category" for an empty title on write.
         "title" to if (title.isEmpty()) "Category" else title,
         "thumbnail" to MapCodec.bytesToBase64(thumbnail),
         "color" to color,
@@ -32,7 +30,6 @@ data class Category(
     )
 
     companion object {
-        /** [positionCount] and [colorForPosition] reproduce the Dart fromMap fallbacks. */
         fun fromMap(
             m: Map<String, Any?>,
             positionCount: Int = 0,

@@ -16,14 +16,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 
-/**
- * One row of the local `files` table.
- *
- * [path] is the *plaintext* file on this device (the source of an upload, or
- * where a download is written). [keyCipher] / [keyNonce] wrap the file's
- * secretstream key with the master key; exactly the `files` columns of the
- * Flutter schema.
- */
 data class FileRow(
     val id: String,
     val changeId: String,
@@ -37,50 +29,29 @@ data class FileRow(
     val b2Id: String? = null,
 )
 
-/**
- * Local `files` rows plus the small row helpers the file steps need.
- *
- * Implemented over SQLDelight by [SqlDelightFileStore].
- */
 interface LocalFileStore {
     suspend fun get(id: String): FileRow?
 
-    /** Rows with `uploaded_at = 0` (`ModelFile.pendingUploads`). */
     suspend fun pendingUploads(): List<FileRow>
 
-    /** Rows with `uploaded_at > 0` (`ModelFile.pendingForPush`). */
     suspend fun completedUploads(): List<FileRow>
 
     suspend fun insert(row: FileRow)
     suspend fun update(row: FileRow)
     suspend fun delete(id: String)
 
-    /** Used by `fetchFiles`: a note deleted locally must not be written back. */
     suspend fun itemExists(itemId: String): Boolean
 
-    /** Port of `change.deleteWithItem` for an upload whose source is gone. */
     suspend fun deleteItemWithChange(changeId: String)
 
-    /**
-     * Writes a row's `state` column without advancing `updated_at`, the way
-     * Dart's `updateTypeState` does (`pushToSync: false`).
-     */
     suspend fun setRowState(table: String, rowId: String, state: SyncState)
 }
 
-/**
- * The `files` table and the `media` bucket of Supabase Storage.
- *
- * Implemented by [SupabaseFileApi]; fakes drive the unit tests.
- */
 interface RemoteFileApi {
-    /** Storage object `media/$userId/$fileName`; overwrites an existing one. */
     suspend fun upload(userId: String, fileName: String, cipher: ByteArray)
 
-    /** The `files` row keyed by `$userId|$fileName`, or null when absent. */
     suspend fun fetchRow(id: String): FileRow?
 
-    /** Server row created before the bytes are uploaded (`uploaded_at = 0`). */
     suspend fun insertRow(
         id: String,
         userId: String,
@@ -90,57 +61,31 @@ interface RemoteFileApi {
         size: Long,
     )
 
-    /** Marks the upload done only while the server row still says `0`. */
     suspend fun markUploaded(id: String, uploadedAt: Long, partsUploaded: Int)
 
-    /** Re-syncs a completed upload; only when the server row is older. */
     suspend fun syncUploaded(id: String, uploadedAt: Long, partsUploaded: Int)
 
     suspend fun deleteStorageObject(userId: String, fileName: String)
     suspend fun deleteRow(id: String)
 
-    /** Object body of `media/$userId/$fileName`. */
     suspend fun download(userId: String, fileName: String): ByteArray
 }
 
-/**
- * Plaintext file access for the media directory.
- *
- * Kept out of common code because neither `java.io` nor `okio` is shared here;
- * [JvmFileSystem] and [AndroidFileSystem] implement it.
- */
 interface LocalFileSystem {
-    /** Null when the file is absent (Dart's `PathNotFoundException`). */
     suspend fun read(path: String): ByteArray?
 
-    /** Writes [bytes], creating the parent directory when needed. */
     suspend fun write(path: String, bytes: ByteArray)
 
     suspend fun exists(path: String): Boolean
     suspend fun delete(path: String)
 }
 
-/** The media-file half of the sync cycle, as driven by the orchestrator. */
 interface FileSteps {
     suspend fun delete(): Int
     suspend fun push(): Boolean
     suspend fun fetch(): Int
 }
 
-/**
- * Port of `pushFiles`, `fetchFiles` and `deleteFiles` from utils_sync.dart.
- *
- * File bytes travel through the `media` bucket and the `files` table, one
- * secretstream upload per note. The file's random key is wrapped with the
- * master key (`key_cipher` / `key_nonce`) and the archived size is the
- * *encrypted* size, exactly like Flutter: the 50 MiB upload limit and the
- * 20 MiB auto-download limit both apply to that value.
- *
- * A change whose file is not on the server yet stays queued (`uploaded_at =
- * 0`), while a lost object advances instead of retrying forever - the same
- * behaviour the thumbnail steps keep. Files over 20 MiB are marked
- * [SyncState.DOWNLOADABLE] and downloaded only on demand.
- */
 @OptIn(ExperimentalEncodingApi::class)
 class FileService(
     private val crypto: CryptoService,
@@ -153,7 +98,6 @@ class FileService(
     private val onError: (String, Throwable) -> Unit = { _, _ -> },
 ) : FileSteps {
 
-    /** Port of `deleteFiles`: object, then row, then advance to the next step. */
     override suspend fun delete(): Int {
         val queued = changes.byType(SyncChangeTask.DELETE_THUMBNAIL_FILE)
         var deleted = 0
@@ -167,13 +111,6 @@ class FileService(
         return deleted
     }
 
-    /**
-     * Port of `pushFiles`: first re-sync uploads that finished locally but
-     * not on the server, then upload pending rows, then encrypt new ones.
-     *
-     * Dart's `hasPendingUploads` is never raised here either, so the cycle
-     * never re-runs for files.
-     */
     override suspend fun push(): Boolean {
         for (file in local.completedUploads()) {
             val changeId = file.changeId
@@ -200,7 +137,6 @@ class FileService(
         return false
     }
 
-    /** Port of `fetchFiles`: download, decrypt and store on demand. */
     override suspend fun fetch(): Int {
         val queued = changes.byType(SyncChangeTask.FETCH_FILE)
         var fetched = 0
@@ -248,12 +184,10 @@ class FileService(
         }
         val name = change.map?.let { parseMap(it) }?.get("name").text()
         if (name.isNullOrEmpty()) {
-            // Nothing to remove from storage; keep the queue moving.
             advance(change)
             return false
         }
         try {
-            // The object may be gone already; Dart ignores that failure.
             runCatching { remote.deleteStorageObject(userId, name) }
             remote.deleteRow("$userId|$name")
             advance(change)
@@ -264,10 +198,6 @@ class FileService(
         }
     }
 
-    /**
-     * Port of `checkPushFile`: reuse a local row, otherwise reuse the server
-     * row, otherwise encrypt the file and create both rows before uploading.
-     */
     private suspend fun checkPushFile(change: Change) {
         val data = change.map?.let { parseMap(it) } ?: return
         val fileIn = data["path"].text()
@@ -277,8 +207,6 @@ class FileService(
         }
         val (userId, _) = splitChangeId(change.id) ?: return
         val nameFromData = data["name"].text()
-        // The name in the change data is the one other devices look the file
-        // up with; the basename of a renamed local path may differ.
         val fileName = if (nameFromData.isNullOrEmpty()) fileIn.substringAfterLast('/') else nameFromData
         if (fileName.isEmpty()) return
         val fileId = "$userId|$fileName"
@@ -292,7 +220,6 @@ class FileService(
         val server = remote.fetchRow(fileId)
         if (server != null) {
             if (server.uploadedAt == 0L) {
-                // Created by another device before its bytes went up.
                 val row = server.copy(id = fileId, changeId = change.id, path = fileIn)
                 local.insert(row)
                 pushFile(row)
@@ -302,15 +229,12 @@ class FileService(
             return
         }
 
-        // Absent on the server: encrypt locally, then create the rows.
         if (!files.exists(fileIn)) {
-            // PathNotFoundException: the note lost its file, drop both.
             local.deleteItemWithChange(change.id)
             return
         }
         val plain = files.read(fileIn)
         if (plain == null) {
-            // Any other failure leaves the change queued for the next cycle.
             onError("checkPushFile|read failed|${change.id}", IllegalStateException("unreadable file"))
             return
         }
@@ -354,7 +278,6 @@ class FileService(
         pushFile(row)
     }
 
-    /** Port of `pushFile`: upload the encrypted bytes for an existing row. */
     private suspend fun pushFile(file: FileRow) {
         val (userId, fileName) = splitChangeId(file.id) ?: return
         try {
@@ -396,7 +319,6 @@ class FileService(
             return false
         }
         if (!local.itemExists(itemRowId)) {
-            // The note was deleted locally while the change was queued.
             advance(change)
             return false
         }
@@ -414,20 +336,17 @@ class FileService(
             return false
         }
         if (files.exists(filePath)) {
-            // A duplicate note may already hold this exact file.
             advance(change)
             return false
         }
 
         val server = remote.fetchRow("$userId|$fileName")
         if (server == null || server.uploadedAt == 0L) {
-            // Not uploaded yet; keep the change queued for the next cycle.
             return false
         }
 
         val size = data["size"].number() ?: 0L
         if (size > MAX_DOWNLOAD_BYTES) {
-            // Large files are downloaded only when the user asks for them.
             markDownloadable(change)
             return false
         }
@@ -444,17 +363,12 @@ class FileService(
         return true
     }
 
-    /** Dart `updateTypeState(changeId, downloadable)` + advance without state. */
     private suspend fun markDownloadable(change: Change) {
         val (_, rowId) = splitChangeId(change.id) ?: return
         local.setRowState(change.name, rowId, SyncState.DOWNLOADABLE)
         advance(change, updateState = false)
     }
 
-    /**
-     * Port of `ModelChange.upgradeSyncTask`: advance one step, refresh the
-     * row's `state` and delete terminal steps.
-     */
     private suspend fun advance(change: Change, updateState: Boolean = true) {
         val current = SyncChangeTask.fromValue(change.type) ?: return
         val next = SyncStateMachine.nextTaskType(current)
@@ -500,13 +414,10 @@ class FileService(
     }
 
     companion object {
-        /** Supabase Storage's free-tier upload limit, on the encrypted size. */
         const val MAX_UPLOAD_BYTES = 50L * 1024 * 1024
 
-        /** Files above this size are not fetched automatically. */
         const val MAX_DOWNLOAD_BYTES = 20L * 1024 * 1024
 
-        /** Uploads are never multipart: one `parts` entry per file. */
         const val PARTS = 1
     }
 }

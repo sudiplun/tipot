@@ -15,28 +15,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** The zip a successful backup wrote, or the error text the page shows. */
 data class BackupResult(val path: String? = null, val error: String? = null) {
     val isSuccess: Boolean get() = path != null && error == null
 }
 
-/**
- * Port of the modern half of `lib/utils/backup_restore.dart`.
- *
- * Backup writes one JSON line per row of `category`, `itemgroup`, `item` and
- * `setting` into `<documents>/<backup_dir>/<table>.txt`, then zips that folder
- * together with the media folder into
- * `<documents>/<backup_dir>_<yyyyMMdd>.zip` — the same layout and file name
- * Flutter produces, so backups are interchangeable between the two apps.
- *
- * Restore extracts the zip over the documents directory and re-inserts every
- * dumped row (`INSERT OR REPLACE`). Like Flutter it does not touch the sync
- * queue: the next cycle pushes whatever the restored rows changed. The legacy
- * `NTS*.zip` backup written by the pre-2024 app is not ported.
- *
- * [documentsDir] is Flutter's `getApplicationDocumentsDirectory`: app-private
- * files on Android, `~/Documents` on the desktop.
- */
 class BackupService(
     private val database: NoteSafeDatabase,
     private val secureStorage: SecureStorage,
@@ -44,7 +26,6 @@ class BackupService(
     private val archives: BackupArchives,
     val documentsDir: String,
     private val today: () -> String = {
-        // `getTodayDate` in lib/utils/common.dart: yyyyMMdd, no separators.
         val date = Clock.System.todayIn(TimeZone.currentSystemDefault())
         val month = date.monthNumber.toString().padStart(2, '0')
         val day = date.dayOfMonth.toString().padStart(2, '0')
@@ -53,7 +34,6 @@ class BackupService(
 ) {
     private val settings = SettingStore(database)
 
-    /** Flutter's `createBackup`: returns the zip path or the error to show. */
     suspend fun createBackup(): BackupResult {
         val backupDirName = backupDirName()
         val directory = join(documentsDir, backupDirName)
@@ -68,10 +48,8 @@ class BackupService(
         return BackupResult(path = zipPath)
     }
 
-    /** The finished zip's bytes, for the desktop save dialog. */
     suspend fun readBackup(path: String): ByteArray? = files.read(path)
 
-    /** Flutter's `restoreBackup`: null on success, else the error to show. */
     suspend fun restoreBackup(zipPath: String): String? {
         archives.unzip(zipPath, documentsDir)?.let { return it }
         return restoreTables(join(documentsDir, backupDirName()))
@@ -238,13 +216,11 @@ class BackupService(
         text(name) ?: error("the backup row has no $name")
 
     companion object {
-        /** Flutter's secure-storage default for the `backup_dir` key. */
         const val DEFAULT_BACKUP_DIR = "ntsbackup"
 
         private val TABLES = listOf("category", "itemgroup", "item", "setting")
     }
 }
 
-/** `path.join` for the two-server app, which never sees a trailing slash. */
 internal fun join(base: String, name: String): String =
     if (base.endsWith("/")) base + name else "$base/$name"

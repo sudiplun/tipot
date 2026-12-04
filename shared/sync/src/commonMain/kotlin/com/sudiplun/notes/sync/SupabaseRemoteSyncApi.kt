@@ -18,18 +18,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
-/**
- * `RemoteSyncApi` over the Supabase edge functions.
- *
- * Wire contract (must match the Flutter client):
- *  - `push_changes`, header `deviceId`, body `{ "allChanges": [ {table, changes} ] }`
- *  - `fetch_changes`, header `deviceId`, body `{ "lastAt": "<ISO>" }`, response
- *    keyed by table.
- *
- * Requests use `expectSuccess = false` so the function's
- * `{ "error": "..." }` bodies can be turned into [RemoteSyncException] without
- * depending on Ktor's exception shape.
- */
 class SupabaseRemoteSyncApi(private val supabase: SupabaseClient) : RemoteSyncApi {
 
     override suspend fun pushChanges(deviceId: String, batches: List<TableChanges>) {
@@ -89,7 +77,6 @@ class SupabaseRemoteSyncApi(private val supabase: SupabaseClient) : RemoteSyncAp
         throw RemoteSyncException(status, remoteError(body))
     }
 
-    /** Extracts `{ "error": "..." }`; falls back to the raw response body. */
     private fun remoteError(body: String): String {
         val error = runCatching {
             val element = Json.parseToJsonElement(body)

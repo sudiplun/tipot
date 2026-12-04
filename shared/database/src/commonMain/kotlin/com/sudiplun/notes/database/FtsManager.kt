@@ -4,13 +4,6 @@ import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
 import com.sudiplun.notes.core.FtsBackend
 
-/**
- * Runtime FTS setup, ported from storage_sqlite.dart.
- *
- * SQLDelight cannot model virtual tables, so the item_fts5 / item_fts tables
- * and their triggers are created here with raw SQL. Selection mirrors Dart:
- * prefer FTS5 (trigram on fresh installs), fall back to FTS4, then plain LIKE.
- */
 class FtsManager(private val driver: SqlDriver) {
 
     fun ensureBackend(): FtsBackend {
@@ -26,7 +19,6 @@ class FtsManager(private val driver: SqlDriver) {
         return FtsBackend.PLAIN
     }
 
-    /** Returns matching item ids, newest first. */
     fun search(backend: FtsBackend, matchExpression: String, limit: Long, offset: Long): List<String> {
         val table = when (backend) {
             FtsBackend.FTS5 -> "item_fts5"
@@ -56,7 +48,6 @@ class FtsManager(private val driver: SqlDriver) {
         return out
     }
 
-    /** Mirrors Dart: FTS5 trigram needs substring search, unicode61 uses prefix. */
     fun matchExpression(backend: FtsBackend, tokens: List<String>): String = when (backend) {
         FtsBackend.FTS5 -> tokens.joinToString(" ")
         FtsBackend.FTS4 -> tokens.joinToString(" ") { "$it*" }

@@ -26,8 +26,6 @@ kotlin {
         val jvmTest by getting
         val androidMain by getting
 
-        // Shared by JVM and Android: both use the LazySodium API but ship
-        // different native libsodium binaries (lazysodium-java vs -android).
         val jvmAndroidMain by creating {
             dependsOn(commonMain)
             dependencies {

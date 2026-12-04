@@ -65,7 +65,6 @@ class NotesStoreTest {
         database = NoteSafeDatabase(driver)
         queue = ChangeQueue(database)
         preferences = SqlDelightSyncPreferences(database)
-        // Search runs against the real FTS tables, like SyncContainer does.
         val fts = FtsManager(driver)
         val backend = if (withFts) fts.ensureBackend() else FtsBackend.PLAIN
         return NotesStore(
@@ -90,7 +89,6 @@ class NotesStoreTest {
 
     private fun changeRow(id: String) = assertNotNull(queue.get("user-1|$id"))
 
-    /** Decrypts the queued change the way the push step will read it. */
     private fun plaintext(id: String): JsonObject {
         val row = changeRow(id)
         val json = Json.parseToJsonElement(row.data) as JsonObject
@@ -531,7 +529,6 @@ class NotesStoreTest {
     fun dndGroupsLiveUnderTheHiddenCategory() = runTest {
         val notes = store()
 
-        // getDND creates the category lazily, like ModelCategory.createDNDIfMissing.
         val dnd = notes.dndCategory()
 
         assertEquals(NotesStore.DND, dnd.title)
@@ -681,7 +678,6 @@ class NotesStoreTest {
         val group = notes.createGroup(category.id!!, "Cats")
         val intake = MediaFileIntake(mediaPaths, files)
         val first = notes.createMediaItem(group.id!!, assertNotNull(intake.prepare("/tmp/cat.png")))
-        // A second note pointing at the same hashed file, as a synced row can.
         val second = notes.createMediaItem(group.id!!, assertNotNull(intake.prepare("/tmp/cat.png")))
         val name = MediaData.parse(second.data)!!.name!!
 
@@ -703,12 +699,10 @@ class NotesStoreTest {
             fitnessGroupTitle = "Fitness",
             tasks = listOf("A", "B", "C", "D"),
         )
-        // The seed predates the master key, so nothing was queued then.
         assertEquals(0L, queue.count())
 
         keysReady()
         assertTrue(notes.pushLocalContent())
-        // 2 categories + 2 groups + 5 items, each a queued change.
         assertEquals(9L, queue.count())
         assertEquals(
             "yes",
@@ -724,8 +718,6 @@ class NotesStoreTest {
         val notes = store()
         notes.createCategory("Work")
 
-        // A database that already has content (a migrated Flutter file, or a
-        // user who deleted the seed) is left alone even without the marker.
         val seeded = notes.seedDefaults(
             notesGroupTitle = "Notes",
             welcomeText = "Welcome!",
@@ -841,7 +833,6 @@ class NotesStoreTest {
         assertEquals(51.5, data["lat"]!!.jsonPrimitive.double)
         assertEquals(-0.12, data["lng"]!!.jsonPrimitive.double)
         assertEquals(0, plain["thumbnail"]!!.jsonPrimitive.int)
-        // The category, the group and the note are each queued.
         assertEquals(3L, queue.count())
     }
 
@@ -1099,7 +1090,6 @@ class NotesStoreTest {
         assertNull(database.notesQueries.selectGroupById(group.id!!).executeAsOneOrNull())
         assertNull(database.notesQueries.selectItemById(first.id!!).executeAsOneOrNull())
         assertNull(database.notesQueries.selectItemById(second.id!!).executeAsOneOrNull())
-        // Every note is deleted with its own queued change, then the group.
         assertEquals(1, plaintext(first.id!!)["deleted"]!!.jsonPrimitive.int)
         val groupChange = changeRow(group.id!!)
         assertEquals(SyncChangeTask.PUSH_MAP_DELETE_THUMBNAIL.value, groupChange.type)
@@ -1139,7 +1129,6 @@ class NotesStoreTest {
         val first = notes.createCategory("First")
         val second = notes.createCategory("Second")
 
-        // page_home._saveGroupPositions: the list index becomes the position.
         notes.saveHomeOrder(notes.homeEntries().reversed())
 
         assertEquals(listOf("Second", "First"), notes.categories().map { it.title })
@@ -1170,7 +1159,6 @@ class NotesStoreTest {
         val category = notes.createCategory("Work")
         val group = notes.createGroup(category.id!!, "Photos")
         notes.createItem(group.id!!, "a text note")
-        // `type > 100000 && type < 130000` is Flutter's media range.
         fun media(id: String, at: Long, archivedAt: Long = 0) =
             database.notesQueries.insertItem(
                 id = id,
@@ -1190,7 +1178,6 @@ class NotesStoreTest {
         media("older", at = 100)
         media("trashed", at = 150, archivedAt = 200)
 
-        // The pager's index grows towards newer items, like the Dart queries.
         assertEquals(
             listOf("older", "newer"),
             notes.mediaItems(group.id!!).map { it.text },
@@ -1214,7 +1201,6 @@ class NotesStoreTest {
             "Work > Groceries",
             hits.first { it.item.text == "buy milk" }.header(" > "),
         )
-        // The hidden DND category is dropped from the header, like Flutter.
         assertEquals(
             "Inbox",
             hits.first { it.item.text == "call the milkman" }.header(" > "),

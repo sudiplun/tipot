@@ -3,7 +3,6 @@ package com.sudiplun.notes.core.model
 import com.sudiplun.notes.core.MapCodec
 import kotlinx.serialization.Serializable
 
-/** Port of lib/models/model_profile.dart — table `profile`. */
 @Serializable
 data class Profile(
     val id: String,

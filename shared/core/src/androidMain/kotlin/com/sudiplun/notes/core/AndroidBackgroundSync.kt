@@ -11,14 +11,6 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
 
-/**
- * Android [BackgroundSync] over WorkManager.
- *
- * Mirrors the Flutter registration: unique periodic work every 15 minutes,
- * requiring a network and a non-low battery, linear 15-minute backoff, keep
- * the existing schedule. The worker calls [BackgroundSyncTrigger], which the
- * app must set to `{ syncEngine.triggerSync() }` at startup.
- */
 class AndroidBackgroundSync(context: Context) : BackgroundSync {
 
     private val workManager = WorkManager.getInstance(context.applicationContext)
@@ -54,17 +46,11 @@ class AndroidBackgroundSync(context: Context) : BackgroundSync {
     }
 }
 
-/**
- * The app's background sync entry point. Set [handler] once at startup; until
- * then (or when the process was restarted without initialization) the worker
- * succeeds without doing anything.
- */
 object BackgroundSyncTrigger {
     @Volatile
     var handler: (suspend () -> Unit)? = null
 }
 
-/** WorkManager worker for the periodic `dataSync` job. */
 class SyncWorker(
     context: Context,
     parameters: WorkerParameters,

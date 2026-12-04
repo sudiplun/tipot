@@ -77,7 +77,6 @@ class ThumbnailServiceTest {
         assertEquals("cat1", upload.second)
         assertEquals(0L, queue.count())
 
-        // The ciphertext decrypts back to the original bytes with the stored keys.
         val keys = assertNotNull(remote.storedKeys)
         val plain = crypto.decryptChange(
             com.sudiplun.notes.crypto.ChangeCipher(
@@ -98,7 +97,6 @@ class ThumbnailServiceTest {
 
         assertEquals(0, service().push())
         assertNull(remote.uploaded)
-        // PushThumbnailFile -> PushFile, not deleted, so the file still uploads.
         assertEquals(SyncChangeTask.PUSH_FILE.value, queue.all().single().type)
     }
 

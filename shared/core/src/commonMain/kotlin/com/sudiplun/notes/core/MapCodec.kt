@@ -3,11 +3,6 @@ package com.sudiplun.notes.core
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
-/**
- * Ports the small helpers in lib/utils/common.dart that every model's
- * fromMap() relies on. A missing key AND a null value both resolve to
- * [defaultValue], exactly like Dart's getValueFromMap.
- */
 object MapCodec {
     fun get(map: Map<String, Any?>, key: String, defaultValue: Any? = null): Any? {
         val v = map[key]
@@ -27,7 +22,6 @@ object MapCodec {
         return (v as? Number)?.toLong() ?: defaultValue
     }
 
-    /** Dart's nowUtc: DateTime.now().toUtc().millisecondsSinceEpoch. */
     fun nowUtc(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
 
     @OptIn(ExperimentalEncodingApi::class)

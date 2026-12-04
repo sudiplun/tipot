@@ -12,7 +12,6 @@ data class SecretBoxResult(
 
 data class FileEncryptionResult(val key: ByteArray, val cipher: ByteArray)
 
-/** Base64 fields stored for a synced row's encrypted payload. */
 data class ChangeCipher(
     val cipherText: String,
     val cipherNonce: String,
@@ -20,11 +19,6 @@ data class ChangeCipher(
     val keyNonce: String,
 )
 
-/**
- * Port of lib/utils/utils_crypto.dart. Produces byte-identical primitives:
- * XSalsa20-Poly1305 secretbox and XChaCha20-Poly1305 secretstream with 4096-byte
- * plaintext chunks and Argon2id13 password derivation.
- */
 @OptIn(ExperimentalEncodingApi::class)
 class CryptoService(private val sodium: SodiumBackend = createSodiumBackend()) {
 
@@ -75,8 +69,6 @@ class CryptoService(private val sodium: SodiumBackend = createSodiumBackend()) {
             if (isFinal) finalWritten = true
             offset = end
         }
-        // Dart's sink appends an empty final chunk when the input length is an
-        // exact multiple of the chunk size (including an empty file).
         if (!finalWritten) {
             chunks += push.push(ByteArray(0), SodiumConstants.TAG_FINAL)
         }
@@ -102,7 +94,6 @@ class CryptoService(private val sodium: SodiumBackend = createSodiumBackend()) {
         return concat(out)
     }
 
-    /** Matches getEncryptedBytesMap: a random row key wrapped by the master key. */
     fun encryptChange(plain: ByteArray, masterKey: ByteArray): ChangeCipher {
         val rowKey = generateKey()
         val row = encryptBytes(plain, rowKey)

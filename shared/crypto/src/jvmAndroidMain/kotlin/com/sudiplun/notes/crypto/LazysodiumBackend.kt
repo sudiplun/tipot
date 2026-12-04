@@ -4,13 +4,6 @@ import com.goterl.lazysodium.Sodium
 import com.goterl.lazysodium.interfaces.SecretStream
 import com.sun.jna.NativeLong
 
-/**
- * LazySodium raw-native implementation shared by desktop and Android. We
- * intentionally use the low-level Sodium methods so the byte layout matches
- * Dart's `sodium` package exactly (no String/Base64 wrappers, no extra
- * padding). The platform factory supplies `SodiumJava` on the JVM and
- * `SodiumAndroid` on Android.
- */
 class LazysodiumBackend(private val sodium: Sodium) : SodiumBackend {
 
     override fun randomBytes(size: Int): ByteArray =

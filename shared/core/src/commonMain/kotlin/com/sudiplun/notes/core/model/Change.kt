@@ -3,11 +3,6 @@ package com.sudiplun.notes.core.model
 import com.sudiplun.notes.core.MapCodec
 import kotlinx.serialization.Serializable
 
-/**
- * Port of lib/models/model_change.dart — table `change`.
- * [data] is the encrypted payload string; [map] is a JSON-encoded Map<String, Any?>.
- * Dart's `id` format is "<userId>|<rowId>".
- */
 @Serializable
 data class Change(
     val id: String,

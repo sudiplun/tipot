@@ -3,7 +3,6 @@ package com.sudiplun.notes.core.model
 import com.sudiplun.notes.core.MapCodec
 import kotlinx.serialization.Serializable
 
-/** Port of lib/models/model_item_group.dart — table `itemgroup` (class ModelGroup). */
 @Serializable
 data class Group(
     val id: String? = Category.randomId(),
@@ -19,11 +18,6 @@ data class Group(
     val data: String? = null,
     val state: Int = 0,
 ) {
-    /**
-     * Mirrors Dart toMap(). An empty title becomes the localized "notes" date
-     * title; the caller (UI/sync layer) supplies it via [dateTitle] because it
-     * depends on the active locale.
-     */
     fun toMap(dateTitle: String? = null): Map<String, Any?> = mapOf(
         "id" to id,
         "category_id" to categoryId,

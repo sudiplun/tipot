@@ -1,7 +1,3 @@
--- Wire-compatible port of lib/storage/storage_sqlite.dart (schema v17).
--- Column names and types are copied verbatim from the Dart CREATE TABLEs.
--- FTS virtual tables (item_fts5/item_fts) are built at runtime because
--- SQLDelight cannot model virtual tables; see FtsManager.kt.
 
 CREATE TABLE profile (
   id TEXT PRIMARY KEY,
@@ -113,9 +109,6 @@ CREATE TABLE logs (
   log TEXT
 );
 
--- ---------------------------------------------------------------------------
--- profile
--- ---------------------------------------------------------------------------
 selectAllProfiles:
 SELECT * FROM profile;
 
@@ -137,9 +130,6 @@ ON CONFLICT(id) DO UPDATE SET
 deleteProfile:
 DELETE FROM profile WHERE id = ?;
 
--- ---------------------------------------------------------------------------
--- category
--- ---------------------------------------------------------------------------
 selectAllCategories:
 SELECT * FROM category;
 
@@ -152,7 +142,6 @@ SELECT * FROM category WHERE title = ? LIMIT 1;
 selectActiveCategories:
 SELECT * FROM category WHERE archived_at = 0;
 
--- The trash's Categories tab: `ModelCategory.getArchived`.
 selectArchivedCategories:
 SELECT * FROM category WHERE archived_at > 0 ORDER BY position ASC;
 
@@ -176,25 +165,18 @@ WHERE id = ?;
 deleteCategory:
 DELETE FROM category WHERE id = ?;
 
--- Port of ModelCategory.associateWithProfile: adopt locally created categories.
 associateCategoriesWithProfile:
 UPDATE category SET profile_id = ? WHERE profile_id IS NULL;
 
--- Sign-out wipe; itemgroup/item cascade with the category.
 deleteAllCategories:
 DELETE FROM category;
 
--- Internal sync write: thumbnail only, must not advance updated_at.
 updateCategoryThumbnail:
 UPDATE category SET thumbnail = ? WHERE id = ?;
 
--- Internal sync write: state only, must not advance updated_at.
 updateCategoryState:
 UPDATE category SET state = ? WHERE id = ?;
 
--- ---------------------------------------------------------------------------
--- itemgroup
--- ---------------------------------------------------------------------------
 selectAllGroups:
 SELECT * FROM itemgroup;
 
@@ -204,7 +186,6 @@ SELECT * FROM itemgroup WHERE id = ?;
 selectGroupsInCategory:
 SELECT * FROM itemgroup WHERE category_id = ? AND archived_at = 0;
 
--- The trash's Groups tab: `ModelGroup.getArchived`.
 selectArchivedGroups:
 SELECT * FROM itemgroup WHERE archived_at > 0 ORDER BY position ASC;
 
@@ -242,13 +223,9 @@ UPDATE itemgroup SET state = ? WHERE id = ?;
 countGroupsInCategory:
 SELECT COUNT(*) FROM itemgroup WHERE category_id = ? AND archived_at = 0;
 
--- Cascade delete helper: unlike selectGroupsInCategory, includes archived rows.
 selectGroupsInCategoryAll:
 SELECT id FROM itemgroup WHERE category_id = ?;
 
--- ---------------------------------------------------------------------------
--- item
--- ---------------------------------------------------------------------------
 selectAllItems:
 SELECT * FROM item;
 
@@ -303,26 +280,18 @@ UPDATE item SET thumbnail = ? WHERE id = ?;
 updateItemState:
 UPDATE item SET state = ? WHERE id = ?;
 
--- Cascade delete helper: unlike selectItemsInGroup, includes archived rows.
 selectItemsInGroupAll:
 SELECT id FROM item WHERE group_id = ?;
 
--- LIKE-based fallback search; FTS MATCH search lives in FtsManager.
 searchItemsLike:
 SELECT * FROM item WHERE text LIKE ? ORDER BY at DESC LIMIT ? OFFSET ?;
 
--- `page_media_viewer`'s pager: a group's live media notes, oldest first, so
--- the next page is the next newer item (ModelItem.getNextMediaItemInGroup).
 selectMediaItemsInGroup:
 SELECT * FROM item WHERE type > 100000 AND type < 130000 AND group_id = ? AND archived_at = 0 ORDER BY at ASC;
 
--- The recent list: active notes across every group, last touched first.
 selectRecentItems:
 SELECT * FROM item WHERE archived_at = 0 ORDER BY updated_at DESC LIMIT 100;
 
--- ---------------------------------------------------------------------------
--- itemfile
--- ---------------------------------------------------------------------------
 selectItemFileById:
 SELECT * FROM itemfile WHERE id = ?;
 
@@ -335,9 +304,6 @@ INSERT INTO itemfile(id, hash) VALUES (?, ?);
 deleteItemFile:
 DELETE FROM itemfile WHERE id = ?;
 
--- ---------------------------------------------------------------------------
--- setting (cached key/value)
--- ---------------------------------------------------------------------------
 selectAllSettings:
 SELECT * FROM setting;
 
@@ -353,7 +319,6 @@ UPDATE setting SET value = ?, at = ? WHERE id = ?;
 deleteSetting:
 DELETE FROM setting WHERE id = ?;
 
--- Backup restore (`utils/backup_restore.dart` re-inserts each dumped row).
 insertBackupCategory:
 INSERT OR REPLACE INTO category(id, profile_id, title, color, position, archived_at, at, state, updated_at, thumbnail)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
@@ -366,9 +331,6 @@ insertBackupItem:
 INSERT OR REPLACE INTO item(id, group_id, text, starred, pinned, archived_at, type, data, at, updated_at, thumbnail, state)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
--- ---------------------------------------------------------------------------
--- change (sync queue)
--- ---------------------------------------------------------------------------
 selectAllChanges:
 SELECT * FROM change;
 
@@ -403,9 +365,6 @@ SELECT * FROM change WHERE name = ? AND type IN ? LIMIT ?;
 updateChangeType:
 UPDATE change SET type = ? WHERE id = ?;
 
--- ---------------------------------------------------------------------------
--- files / parts (encrypted uploads)
--- ---------------------------------------------------------------------------
 selectFileById:
 SELECT * FROM files WHERE id = ?;
 
@@ -437,9 +396,6 @@ INSERT INTO parts(id, file_id, part_number) VALUES (?, ?, ?);
 selectPartsForFile:
 SELECT * FROM parts WHERE file_id = ? ORDER BY part_number;
 
--- ---------------------------------------------------------------------------
--- preferences
--- ---------------------------------------------------------------------------
 selectPreferenceById:
 SELECT * FROM preferences WHERE id = ?;
 
@@ -450,9 +406,6 @@ ON CONFLICT(id) DO UPDATE SET value = excluded.value;
 deletePreference:
 DELETE FROM preferences WHERE id = ?;
 
--- ---------------------------------------------------------------------------
--- logs
--- ---------------------------------------------------------------------------
 insertLog:
 INSERT INTO logs(log) VALUES (?);
 
@@ -462,9 +415,6 @@ SELECT * FROM logs ORDER BY id DESC LIMIT ?;
 deleteOldLogs:
 DELETE FROM logs WHERE id NOT IN (SELECT id FROM logs ORDER BY id DESC LIMIT ?);
 
--- ---------------------------------------------------------------------------
--- sidebar (category + DND group union), ported from ModelCategoryGroup.all()
--- ---------------------------------------------------------------------------
 selectCategoryGroups:
 SELECT id, position, 'category' AS type FROM category
 WHERE category.title != 'DND' AND category.archived_at = 0

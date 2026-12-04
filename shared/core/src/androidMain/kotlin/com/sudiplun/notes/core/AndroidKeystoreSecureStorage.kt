@@ -11,13 +11,6 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
-/**
- * Android [SecureStorage] over the Android Keystore.
- *
- * Values are AES-GCM encrypted with a non-exportable Keystore key and stored
- * as `base64(iv):base64(ciphertext)` in SharedPreferences, so the plaintext
- * never touches disk. Key names match the Flutter client.
- */
 class AndroidKeystoreSecureStorage(
     context: Context,
     preferencesName: String = "ntsapp_secure",

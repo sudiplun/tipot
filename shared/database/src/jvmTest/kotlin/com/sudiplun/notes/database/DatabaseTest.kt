@@ -18,7 +18,6 @@ class DatabaseTest {
 
     @BeforeTest
     fun setUp() {
-        // Go through the factory so the production pragmas are the ones tested.
         driver = JvmDriverFactory(JdbcSqliteDriver.IN_MEMORY).create()
         NoteSafeDatabase.Schema.create(driver)
         db = NoteSafeDatabase(driver)
@@ -85,9 +84,8 @@ class DatabaseTest {
     fun sidebarUnionIncludesRootCategoriesAndDndGroupsOrderedByPosition() {
         category("c1", title = "Normal", position = 10)
         category("dnd", title = "DND", position = 0)
-        group("g1", "dnd", title = "Inbox") // position 0
+        group("g1", "dnd", title = "Inbox")
         val rows = q.selectCategoryGroups().executeAsList()
-        // DND itself is excluded; its groups are promoted to the sidebar root.
         assertEquals(listOf("g1", "c1"), rows.map { it.id })
         assertEquals(2L, q.countCategoryGroups().executeAsOne())
     }
@@ -98,7 +96,7 @@ class DatabaseTest {
         item("i1", "g1", "buy milk and bread")
         val fts = FtsManager(driver)
         val backend = fts.ensureBackend()
-        if (backend == FtsBackend.PLAIN) return // platform SQLite without FTS
+        if (backend == FtsBackend.PLAIN) return
         assertTrue(backend == FtsBackend.FTS5 || backend == FtsBackend.FTS4)
         val ids = fts.search(backend, fts.matchExpression(backend, listOf("milk")), 10, 0)
         assertEquals(listOf("i1"), ids)
@@ -112,7 +110,6 @@ class DatabaseTest {
 
     @Test
     fun aFileDatabaseRunsInWal() {
-        // WAL is a property of the file, so the in-memory database cannot show it.
         val file = File.createTempFile("notesafe", ".db")
         file.delete()
         val fileDriver = JvmDriverFactory(file.path).create()

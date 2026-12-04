@@ -44,8 +44,6 @@ class SystemIntegrationsTest {
         override suspend fun openAppSettings() = Unit
     }
 
-    // ---- Map links ---------------------------------------------------------
-
     @Test
     fun mapLinksMatchTheFlutterUrls() {
         assertEquals(
@@ -86,8 +84,6 @@ class SystemIntegrationsTest {
         assertEquals(listOf(MapLinks.google(1.0, 2.0)), launcher.launched)
     }
 
-    // ---- Share content -----------------------------------------------------
-
     @Test
     fun shareContentIsEmptyWithoutTextOrFiles() {
         assertTrue(ShareContent().isEmpty)
@@ -95,8 +91,6 @@ class SystemIntegrationsTest {
         assertFalse(ShareContent(text = "hello").isEmpty)
         assertFalse(ShareContent(files = listOf("/tmp/a.zip")).isEmpty)
     }
-
-    // ---- Location flow -----------------------------------------------------
 
     @Test
     fun lastKnownIsSilentWhenTheServiceIsDisabled() = runTest {
@@ -174,8 +168,6 @@ class SystemIntegrationsTest {
 
         assertEquals(LocationResult.Unavailable, access.current())
     }
-
-    // ---- Defaults ----------------------------------------------------------
 
     @Test
     fun unsupportedDefaultsAreSafe() = runTest {

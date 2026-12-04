@@ -136,8 +136,6 @@ class MapSyncServiceTest {
         assertEquals(0, plain["thumbnail"]!!.jsonPrimitive.content.toInt())
         assertEquals("Work", plain["title"]!!.jsonPrimitive.content)
 
-        // PUSH_MAP for the category is the last step and is removed; the image
-        // item advances to its thumbnail upload.
         assertEquals(1L, queue.count())
         assertEquals(
             SyncChangeTask.PUSH_THUMBNAIL_FILE.value,
@@ -210,7 +208,6 @@ class MapSyncServiceTest {
         assertEquals(1, service().fetch().applied)
         assertEquals(SyncChangeTask.FETCH_THUMBNAIL.value, queue.all().single().type)
 
-        // Second fetch must resume from the saved cursor, not the initial one.
         service().fetch()
         assertEquals(cursor, remote.lastAt)
     }

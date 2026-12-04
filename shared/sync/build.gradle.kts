@@ -28,7 +28,6 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.sqldelight.coroutines)
 
-            // Phase 2: Supabase engine. See SupabaseSyncEngine placeholder.
             implementation(libs.supabase.auth)
             implementation(libs.supabase.postgrest)
             implementation(libs.supabase.storage)
@@ -36,7 +35,6 @@ kotlin {
             implementation(libs.supabase.functions)
         }
         androidMain.dependencies {
-            // supabase-kt resolves its HTTP engine from the classpath.
             implementation(libs.ktor.client.okhttp)
         }
         jvmMain.dependencies {

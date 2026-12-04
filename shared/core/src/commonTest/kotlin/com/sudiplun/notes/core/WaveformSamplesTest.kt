@@ -48,7 +48,6 @@ class WaveformSamplesTest {
         assertNull(WaveformSamples.fromWav(ByteArray(0)))
     }
 
-    /** A minimal 16-bit PCM WAV: 44-byte header plus the samples. */
     private fun wav(samples: ShortArray, audioFormat: Int = 1): ByteArray {
         val dataBytes = samples.size * 2
         val out = ByteArray(44 + dataBytes)

@@ -3,24 +3,12 @@ package com.sudiplun.notes.core
 import kotlin.math.absoluteValue
 import kotlin.math.min
 
-/**
- * The playback waveform of a recorded audio note.
- *
- * Flutter's audio page has no waveform at all; this derives a peak envelope
- * from the PCM WAV the KMP recorder writes. An mp3/m4a note returns null and
- * its page keeps the platform media player, because the app cannot decode
- * those formats in common code.
- */
 object WaveformSamples {
 
     private const val RIFF_HEADER_BYTES = 12
     private const val FMT_CHUNK_BYTES = 16
     private const val DEFAULT_BUCKETS = 96
 
-    /**
-     * Peak envelope of [bytes] normalised to 0..1, or null when the file is
-     * not a 16-bit PCM WAV (or is too short to draw).
-     */
     fun fromWav(bytes: ByteArray?, buckets: Int = DEFAULT_BUCKETS): FloatArray? {
         if (bytes == null || bytes.size < RIFF_HEADER_BYTES + 8) return null
         if (ascii(bytes, 0) != "RIFF" || ascii(bytes, 8) != "WAVE") return null
@@ -40,7 +28,6 @@ object WaveformSamples {
                     if (size < FMT_CHUNK_BYTES || body + FMT_CHUNK_BYTES > bytes.size) {
                         return null
                     }
-                    // 1 = PCM; float/extensible WAVs are not rendered.
                     if (readShort(bytes, body) != 1) return null
                     channels = readShort(bytes, body + 2)
                     bitsPerSample = readShort(bytes, body + 14)
@@ -51,7 +38,6 @@ object WaveformSamples {
                 }
             }
             if (dataStart >= 0) break
-            // Chunks are word-aligned, so an odd body has a pad byte.
             offset = body + size + (size and 1)
         }
         if (dataStart < 0 || bitsPerSample != 16 || channels < 1) return null
@@ -89,7 +75,6 @@ object WaveformSamples {
     private fun ascii(bytes: ByteArray, at: Int): String =
         String(bytes, at, 4, Charsets.US_ASCII)
 
-    /** RIFF integers are little-endian. */
     private fun readInt(bytes: ByteArray, at: Int): Int =
         (bytes[at].toInt() and 0xFF) or
             ((bytes[at + 1].toInt() and 0xFF) shl 8) or

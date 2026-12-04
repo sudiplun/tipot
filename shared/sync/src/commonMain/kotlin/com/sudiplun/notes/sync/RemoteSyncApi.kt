@@ -6,13 +6,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
-/**
- * One encrypted row as returned by the `fetch_changes` edge function and
- * stored in the server's `changes` table.
- *
- * Only the fields the client consumes are modelled; server-only columns such
- * as `name`, `type` and `server_at` are ignored when present.
- */
 @Serializable
 data class EncryptedChangeRow(
     val id: String,
@@ -40,33 +33,17 @@ data class EncryptedChangeRow(
     }
 }
 
-/** A `push_changes` batch: `{ "table": ..., "changes": [...] }`. */
 data class TableChanges(
     val table: String,
     val changes: List<JsonObject>,
 )
 
-/**
- * Remote operations used by the map-sync half of the engine. Implemented over
- * Supabase edge functions (`push_changes`, `fetch_changes`) in Phase 2; fakes
- * drive the unit tests.
- */
 interface RemoteSyncApi {
     suspend fun pushChanges(deviceId: String, batches: List<TableChanges>)
 
-    /**
-     * @param lastAt exclusive `server_at` cursor in ISO-8601 UTC.
-     * @return table name -> encrypted rows, using the `category`/`itemgroup`/
-     *   `item` keys returned by the function.
-     * Implementations should throw [RemoteSyncException] for a non-2xx reply.
-     */
     suspend fun fetchChanges(deviceId: String, lastAt: String): Map<String, List<JsonObject>>
 }
 
-/**
- * Failure returned by the `push_changes` / `fetch_changes` edge functions.
- * The Flutter app treats "Plan expired" specially (clears `has_valid_plan`).
- */
 class RemoteSyncException(
     val status: Int,
     val remoteError: String,
@@ -76,10 +53,8 @@ class RemoteSyncException(
     val deviceNotRegistered: Boolean get() = remoteError == "device not registered"
 }
 
-/** Tables synced as encrypted maps, in the Flutter app's push order. */
 val SYNC_TABLES: List<String> = listOf("category", "itemgroup", "item")
 
-/** Steps that carry a map payload; port of `requiresMapPushForTable`. */
 val MAP_PUSH_TASKS: Set<com.sudiplun.notes.core.SyncChangeTask> = setOf(
     com.sudiplun.notes.core.SyncChangeTask.PUSH_MAP,
     com.sudiplun.notes.core.SyncChangeTask.PUSH_MAP_FILE,
@@ -89,5 +64,4 @@ val MAP_PUSH_TASKS: Set<com.sudiplun.notes.core.SyncChangeTask> = setOf(
     com.sudiplun.notes.core.SyncChangeTask.PUSH_MAP_DELETE_THUMBNAIL,
 )
 
-/** Dart uses the literal `2011-11-11 11:11:11.111111+00` as its first cursor. */
 const val INITIAL_CHANGE_CURSOR: String = "2011-11-11 11:11:11.111111+00"

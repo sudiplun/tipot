@@ -1,6 +1,5 @@
 package com.sudiplun.notes.crypto
 
-/** BIP39 English wordlist (2048 words), generated from bip39 1.0.6. */
 internal val BIP39_ENGLISH: List<String> = listOf(
     "abandon", "ability", "able", "about", "above", "absent", "absorb", "abstract",
     "absurd", "abuse", "access", "accident", "account", "accuse", "achieve", "acid",

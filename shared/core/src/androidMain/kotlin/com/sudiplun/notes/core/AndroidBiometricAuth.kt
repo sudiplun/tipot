@@ -9,14 +9,6 @@ import android.os.CancellationSignal
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
-/**
- * Android [BiometricAuth] over the framework `BiometricPrompt` (API 28+).
- *
- * Device-credential fallback mirrors `biometricOnly = false` in the Flutter
- * app: API 29+ allows the PIN/pattern/passcode, API 28 shows an explicit
- * cancel button around the biometric prompt. Below API 28 the device is
- * reported as unsupported, so the app falls back to its normal unlock flow.
- */
 class AndroidBiometricAuth(
     private val activity: Activity,
     private val cancelText: String = "Cancel",

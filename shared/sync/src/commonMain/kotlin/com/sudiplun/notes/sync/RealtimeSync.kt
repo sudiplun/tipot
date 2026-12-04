@@ -15,59 +15,28 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** Channel status as far as the retry logic is concerned. */
 enum class RealtimeStatus {
-    /** The `sync-events` channel is subscribed and delivering events. */
     Subscribed,
 
-    /** The channel failed or timed out and must be recreated. */
     Error,
 }
 
-/**
- * Seam over the Supabase Realtime `sync-events` subscription so the retry and
- * fallback logic can be tested without a live project.
- */
 interface RealtimeListener {
-    /**
-     * Subscribes to `INSERT` events on `public.sync_events` filtered to
-     * [userId].
-     *
-     * @param onInsert invoked with the event's `device_id` for every insert
-     *   (the caller filters out its own device).
-     * @param onStatus invoked when the channel is subscribed or breaks.
-     */
     suspend fun subscribe(
         userId: String,
         onInsert: suspend (deviceId: String?) -> Unit,
         onStatus: (RealtimeStatus) -> Unit,
     )
 
-    /** Removes the channel and stops delivering callbacks. */
     suspend fun unsubscribe()
 }
 
-/** Re-arms the Realtime listener; implemented by [RealtimeSyncCoordinator]. */
 interface RealtimeSync {
-    /** Idempotent: starts the listener and fallback poll if not already running. */
     suspend fun ensureStarted()
 
-    /** Stops the listener, retries and the fallback poll. */
     suspend fun stop()
 }
 
-/**
- * Port of `SyncUtils.startRealtimeSync` / `stopRealtimeSync` plus the 60 s
- * `startAutoSync` fallback timer.
- *
- * Behaviour kept from the Flutter app:
- *  - the subscription is idempotent unless it has been stopped;
- *  - a missing signed-in user is a no-op;
- *  - inserts from the local `device_id` are ignored;
- *  - a channel error removes it and retries with a 5 s delay that doubles up
- *    to 60 s; a successful subscribe resets it to 5 s;
- *  - an independent 60 s timer triggers a sync even if Realtime is down.
- */
 class RealtimeSyncCoordinator(
     private val listener: RealtimeListener,
     private val preferences: SyncPreferences,
@@ -125,7 +94,6 @@ class RealtimeSyncCoordinator(
         if (!started) return
         when (status) {
             RealtimeStatus.Subscribed -> retryMillis = initialRetryMillis
-            // Drop the broken channel before retrying, like the Dart listener.
             RealtimeStatus.Error -> scope.launch {
                 if (!started) return@launch
                 listener.unsubscribe()
@@ -165,13 +133,6 @@ class RealtimeSyncCoordinator(
     }
 }
 
-/**
- * [RealtimeListener] over the supabase-kt Realtime plugin.
- *
- * Channel `sync-events`, PostgreSQL `INSERT` on `public.sync_events` filtered
- * by `user_id = <userId>`, matching the Flutter client. The app must install
- * the `Realtime` plugin and supply the signed-in user id.
- */
 class SupabaseRealtimeListener(
     private val supabase: SupabaseClient,
     private val scope: CoroutineScope,
@@ -204,8 +165,6 @@ class SupabaseRealtimeListener(
             newChannel.status.collect { status ->
                 when (status) {
                     RealtimeChannel.Status.SUBSCRIBED -> onStatus(RealtimeStatus.Subscribed)
-                    // supabase-kt has no error enum; an unexpected drop back to
-                    // UNSUBSCRIBED is the recoverable failure state.
                     RealtimeChannel.Status.UNSUBSCRIBED -> onStatus(RealtimeStatus.Error)
                     else -> Unit
                 }

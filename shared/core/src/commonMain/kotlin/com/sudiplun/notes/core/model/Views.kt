@@ -1,12 +1,8 @@
 package com.sudiplun.notes.core.model
 
-/**
- * View models without a backing table, ported from
- * model_category_group.dart and model_search_item.dart.
- */
 data class CategoryGroup(
     val id: String,
-    val type: String, // "category" or "group"
+    val type: String,
     val category: Category? = null,
     val group: Group? = null,
     val position: Int,

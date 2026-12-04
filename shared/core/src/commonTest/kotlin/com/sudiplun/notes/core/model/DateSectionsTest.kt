@@ -78,7 +78,6 @@ class DateSectionsTest {
 
         assertFalse(GroupData.showDateTime(data))
         assertFalse(GroupData.noteBorder(data))
-        // Flutter reads `task_mode` from the same map and must not lose it.
         assertTrue(data.contains("\"task_mode\":1"))
     }
 }

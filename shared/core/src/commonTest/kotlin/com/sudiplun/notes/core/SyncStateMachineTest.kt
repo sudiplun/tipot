@@ -120,8 +120,6 @@ class SyncStateMachineTest {
 
     @Test
     fun editKeepsInFlightMediaUpload() {
-        // Editing a row while its file is still uploading must not drop the
-        // upload: the change stays at the media step even if media is untouched.
         assertEquals(
             SyncChangeTask.PUSH_MAP_THUMBNAIL_FILE,
             SyncStateMachine.nextTaskAfterUpdate(
@@ -132,7 +130,6 @@ class SyncStateMachineTest {
                 pending = SyncChangeTask.PUSH_MAP_THUMBNAIL_FILE,
             ),
         )
-        // A queued file upload on a document note is also preserved.
         assertEquals(
             SyncChangeTask.PUSH_MAP_FILE,
             SyncStateMachine.nextTaskAfterUpdate(

@@ -1,10 +1,4 @@
-// The Android entry point lives in its own module: AGP 9 no longer allows the
-// `com.android.application` plugin in the same subproject as the Kotlin
-// Multiplatform plugin (see kotlinlang.org/docs/multiplatform/
-// multiplatform-project-agp-9-migration.html).
-//
-// Mirrors `flutter run --dart-define-from-file=.env`: the repo-root `.env` is
-// read at configuration time, and an exported variable still wins.
+
 val dotEnv: Map<String, String> = rootProject.file("../.env")
     .takeIf { it.isFile }
     ?.readLines()
@@ -50,7 +44,6 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0.0"
-        // Same keys the Flutter app reads through String.fromEnvironment.
         buildConfigField("String", "SUPABASE_URL", "\"${envValue("SUPABASE_URL")}\"")
         buildConfigField("String", "SUPABASE_KEY", "\"${envValue("SUPABASE_KEY")}\"")
     }
@@ -67,9 +60,7 @@ android {
 
 dependencies {
     implementation(projects.composeApp)
-    // MainActivity reads the build's Supabase keys into a SyncConfig.
     implementation(projects.shared.sync)
-    // Installs soundscape's AndroidContextHolder in the Application.
     implementation(libs.soundscape.recorder)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.activity.core)

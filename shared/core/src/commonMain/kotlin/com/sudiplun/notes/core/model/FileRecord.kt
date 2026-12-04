@@ -3,7 +3,6 @@ package com.sudiplun.notes.core.model
 import com.sudiplun.notes.core.MapCodec
 import kotlinx.serialization.Serializable
 
-/** Port of lib/models/model_file.dart — table `files` (encrypted uploads). */
 @Serializable
 data class FileRecord(
     val id: String,
@@ -46,6 +45,5 @@ data class FileRecord(
     }
 }
 
-/** Port of the `parts` table (upload bookkeeping). */
 @Serializable
 data class FilePart(val id: String, val fileId: String, val partNumber: Int)

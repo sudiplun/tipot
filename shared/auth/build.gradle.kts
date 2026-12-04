@@ -24,7 +24,6 @@ kotlin {
             implementation(projects.shared.core)
             implementation(projects.shared.crypto)
             implementation(projects.shared.database)
-            // SyncPreferences + the Supabase client factory shared with sync.
             implementation(projects.shared.sync)
 
             implementation(libs.kotlinx.coroutines.core)

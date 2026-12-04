@@ -13,11 +13,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * Consumes a change envelope produced by the Flutter app
- * (`CryptoUtils.getEncryptedBytesMap`) via `tool/crypto_fixtures.dart`, proving
- * the Phase 2 fetch path reads real Dart payloads.
- */
 class ChangeInteropTest {
     private val fixture: JsonObject = Json.parseToJsonElement(
         ChangeInteropTest::class.java.classLoader
@@ -81,7 +76,6 @@ class ChangeInteropTest {
             assertEquals(1, result.applied)
             val row = database.notesQueries.selectCategoryById("row-1").executeAsOne()
             assertEquals("Work", row.title)
-            // No thumbnail in the Dart fixture, so no media download is queued.
             assertTrue(queue.all().isEmpty())
         } finally {
             driver.close()

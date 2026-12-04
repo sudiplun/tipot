@@ -1,13 +1,5 @@
 package com.sudiplun.notes.core
 
-/**
- * Wire-compatible ports of the Dart enums in `lib/utils/enums.dart`.
- *
- * The int/string values below are part of the sync and SQLite on-disk format.
- * Never derive them from ordinal(): e.g. SyncChangeTask declaration order in
- * Dart differs from its numeric order.
- */
-
 enum class PageType {
     SETTINGS, CATEGORIES, ADD_EDIT_CATEGORY, ADD_EDIT_GROUP, ITEMS, EDIT_NOTE,
     ARCHIVE, STARRED, SEARCH, MEDIA_VIEWER, USER_TASK, PLAN_STATUS, SIGN_IN,
@@ -35,7 +27,7 @@ enum class ItemType(val value: Int) {
 enum class ExecutionStatus { FAILURE, SUCCESS }
 
 enum class ExecutionMode(val string: String) {
-    APP_FOREGROUND("AppForground"), // sic: matches the Dart source
+    APP_FOREGROUND("AppForground"),
     APP_BACKGROUND("AppBackground"),
     FCM_BACKGROUND("FcmBackground"),
 }
@@ -45,7 +37,6 @@ enum class AppTask {
     CHECK_CLOUD_SYNC, SIGN_OUT,
 }
 
-/** Keys written to the `setting` and `preferences` tables. */
 enum class AppString(val string: String) {
     APP_NAME("app_name"),
     DEVICE_ID("device_id"),
@@ -88,7 +79,6 @@ enum class AppString(val string: String) {
     }
 }
 
-/** Stored in `change.type`. Values are explicit, not ordinals. */
 enum class SyncChangeTask(val value: Int) {
     DELETE(0),
     PUSH_MAP(10),
@@ -111,7 +101,6 @@ enum class SyncChangeTask(val value: Int) {
     }
 }
 
-/** Persisted in the row `state` columns. */
 enum class SyncState(val value: Int) {
     INITIAL(0),
     UPLOADING(10),

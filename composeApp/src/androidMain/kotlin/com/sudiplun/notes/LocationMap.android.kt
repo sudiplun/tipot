@@ -29,7 +29,6 @@ import org.maplibre.spatialk.geojson.Position
 
 actual val platformHasMapPicker: Boolean = true
 
-/** Flutter's `TileLayer` over `tile.openstreetmap.org`, with attribution. */
 private const val OSM_STYLE = """
 {
   "version": 8,
@@ -47,7 +46,6 @@ private const val OSM_STYLE = """
 }
 """
 
-/** Flutter starts at zoom 5 and moves to 13 for a fix. */
 private const val INITIAL_ZOOM = 5.0
 private const val FOCUS_ZOOM = 13.0
 
@@ -68,7 +66,6 @@ actual fun LocationMap(
         baseStyle = BaseStyle.Json(OSM_STYLE),
         initialCameraPosition = initial,
     )
-    // A fix moves the camera; a tap only moves the marker.
     LaunchedEffect(focus) {
         val target = focus ?: return@LaunchedEffect
         state.animateCamera(
@@ -113,7 +110,6 @@ actual fun LocationMap(
     }
 }
 
-/** The map pin: a filled circle with a small stem, drawn without an asset. */
 @Composable
 private fun org.maplibre.compose.overlay.MapOverlayScope.Marker(position: GeoPosition) {
     Canvas(

@@ -7,10 +7,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-/**
- * First slice of the MVI layer that replaces the Flutter pages' direct calls to
- * Supabase/StorageSqlite. The UI observes [state] only.
- */
 data class HomeUiState(
     val categories: List<Category> = emptyList(),
     val loading: Boolean = false,

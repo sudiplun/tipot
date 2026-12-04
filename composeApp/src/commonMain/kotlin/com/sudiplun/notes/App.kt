@@ -25,16 +25,8 @@ import com.sudiplun.notes.resources.seedItemWater
 import com.sudiplun.notes.resources.seedItemWelcome
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * Flutter's `createCategoryAndGroupsWithNotesOnFreshInstall`, run once the
- * container has opened the database. The seed strings are resolved here
- * through the composition (and so the app language) and passed down; the
- * store skips the seed when a marker or existing content says it already ran.
- */
 @Composable
 private fun SeedDefaults(services: AppServices) {
-    // Resolved through the app language, so the seed content follows the
-    // Settings language like every other string.
     val notesGroupTitle = stringResource(Res.string.seedGroupNotes)
     val welcomeText = stringResource(Res.string.seedItemWelcome)
     val tasksCategoryTitle = stringResource(Res.string.seedCategoryTasks)
@@ -47,8 +39,6 @@ private fun SeedDefaults(services: AppServices) {
     )
     LaunchedEffect(services.sync) {
         val container = services.sync ?: return@LaunchedEffect
-        // start() is idempotent: it only opens the database once, and the
-        // notes store exists only after it has.
         container.start()
         val notes = container.notes ?: return@LaunchedEffect
         notes.seedDefaults(
@@ -61,25 +51,11 @@ private fun SeedDefaults(services: AppServices) {
     }
 }
 
-/**
- * Shell for the Compose Multiplatform rewrite.
- *
- * Without [AppServices.account] the app runs offline-only and goes straight to
- * the home screen. With it, the sign-in, device-registration and key-setup
- * screens run first, and the home screen appears once the sync session is
- * filled. The remaining pages of the Flutter app (note editing, media, search,
- * archive, settings) are the rest of Phase 5.
- *
- * Theme, font scale and language come from [AppSettings] (`ModelSetting`),
- * which the settings page writes, so the dark-mode switch, the 10% text
- * steps and the language choice take effect without a restart.
- */
 @Composable
 fun App(services: AppServices) {
     val settings = remember(services) { AppSettings() }
     LaunchedEffect(services) { services.start() }
     LaunchedEffect(services) {
-        // start() is idempotent; awaiting it means the setting table is open.
         val container = services.sync ?: return@LaunchedEffect
         runCatching { container.start() }
         settings.load(container.settings)

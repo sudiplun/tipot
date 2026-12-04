@@ -6,7 +6,6 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import javax.imageio.ImageIO
 
-/** `javax.imageio` version of Dart's `getImageThumbnail`. */
 actual object ImageThumbnails {
     actual fun create(bytes: ByteArray, maxSize: Int): ByteArray? {
         val source = runCatching {

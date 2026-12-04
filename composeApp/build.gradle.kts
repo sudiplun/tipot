@@ -8,16 +8,11 @@ plugins {
 }
 
 kotlin {
-    // `LocalAppLocale` is an expect object, the shape the resources guide
-    // uses for the runtime locale; the feature is still marked Beta.
     compilerOptions {
         freeCompilerArgs.add("-Xexpect-actual-classes")
     }
 
     jvm()
-    // AGP 9: a KMP module configures its Android target through the
-    // Android-KMP library plugin; the application entry point lives in
-    // `androidApp/`.
     android {
         namespace = "com.sudiplun.notes.shared"
         compileSdk {
@@ -53,23 +48,17 @@ kotlin {
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.koin.core)
 
-            // The location picker's map (Android; the desktop fallback is a
-            // coordinate form because MapLibre needs Java 25 on the JVM).
             implementation(libs.maplibre.compose)
 
-            // Audio recording and the recording waveform UI.
             implementation(libs.soundscape.player)
             implementation(libs.soundscape.recorder)
             implementation(libs.soundscape.ui.compose)
         }
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
-            // `video_player` + `just_audio` equivalent: ExoPlayer with its
-            // built-in transport controls for audio and video notes.
             implementation(libs.androidx.media3.exoplayer)
             implementation(libs.androidx.media3.ui)
             implementation(compose.preview)
-            // One MapLibre render backend for the map surface.
             runtimeOnly(libs.maplibre.runtime.opengl.android)
         }
         jvmMain.dependencies {

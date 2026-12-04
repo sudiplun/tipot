@@ -4,7 +4,6 @@ import android.media.MediaMetadataRetriever
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Android version of Flutter's `VideoInfoExtractor` and audio duration. */
 actual object PlatformMediaProbe : MediaProbe {
 
     actual override suspend fun video(path: String): VideoInfo? =
@@ -28,7 +27,6 @@ actual object PlatformMediaProbe : MediaProbe {
                 } else {
                     null
                 }
-                // `getThumbnail` seeks to half the duration (Dart: seconds * 500 ms).
                 val frame = retriever.getFrameAtTime(
                     durationSeconds * 500_000,
                     MediaMetadataRetriever.OPTION_CLOSEST_SYNC,

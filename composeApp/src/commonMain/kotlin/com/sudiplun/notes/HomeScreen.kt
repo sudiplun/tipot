@@ -208,7 +208,6 @@ private sealed interface HomeLevel {
     data class Items(
         val category: Category,
         val group: Group,
-        /** A DND group on the home list goes back to the home list. */
         val fromHome: Boolean = false,
     ) : HomeLevel
 }
@@ -218,18 +217,11 @@ private sealed interface HomeDialog {
     data object Group : HomeDialog
     data object Item : HomeDialog
 
-    /** `createNoteGroup` from the DND page: a group in the hidden category. */
     data object DndGroup : HomeDialog
 }
 
-/**
- * Cross-group pages from the home menu: `page_search`, `page_starred`,
- * `page_archived`, and the KMP-only recent list and DND (home-level groups)
- * page.
- */
 private enum class HomeCollection { Recent, Search, Starred, Trash, Dnd }
 
-/** A home-list row waiting for its "move to trash" action. */
 private sealed interface ArchiveTarget {
     val title: String
 
@@ -242,12 +234,10 @@ private sealed interface ArchiveTarget {
     }
 }
 
-/** The trash's tabs, in Flutter's order: notes, groups, categories. */
 private const val TRASH_NOTES = 0
 private const val TRASH_GROUPS = 1
 private const val TRASH_CATEGORIES = 2
 
-/** Flutter stores its hidden home-level category under this literal title. */
 private const val DND_TITLE = "DND"
 
 private fun HomeLevel.parent(): HomeLevel = when (this) {
@@ -262,15 +252,6 @@ private fun HomeLevel.title(): String? = when (this) {
     is HomeLevel.Items -> group.title
 }
 
-/**
- * The home pages replaced by this screen in Flutter: categories, groups and
- * the notes inside a group, with the add dialogs from `page_categories_add`,
- * `page_categories_groups_add` and the note editor's create action.
- *
- * Everything reads [NotesStore], so a note created here is stored locally and
- * queued for the sync engine. Editing, media notes, search, archive and the
- * DND/recent views are the rest of Phase 5 and are not here yet.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
@@ -280,14 +261,12 @@ fun HomeScreen(
 ) {
     val notes = services.sync?.notes
     var level by remember(notes) { mutableStateOf<HomeLevel>(HomeLevel.Categories) }
-    // `page_settings` from the menu; the shell applies what it changes.
     var settingsOpen by remember { mutableStateOf(false) }
     var autoOpenedGroup by remember { mutableStateOf(false) }
     var collection by remember { mutableStateOf<HomeCollection?>(null) }
     var dialog by remember { mutableStateOf<HomeDialog?>(null) }
     var editing by remember { mutableStateOf<Item?>(null) }
     var viewing by remember { mutableStateOf<Item?>(null) }
-    // A location note whose coordinate is being picked again.
     var editingLocation by remember { mutableStateOf<Item?>(null) }
     var recordingDialog by remember { mutableStateOf(false) }
     var locationDialog by remember { mutableStateOf(false) }
@@ -295,16 +274,11 @@ fun HomeScreen(
     var goToDatePicker by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
-    // `page_archived`: a tab per trash type and the rows selected in it.
-    // Switching tabs drops the selection, like Flutter's per-tab pages.
     var trashTab by remember { mutableStateOf(TRASH_NOTES) }
     var trashSelection by remember(trashTab) { mutableStateOf(emptySet<String>()) }
     var archiveTarget by remember { mutableStateOf<ArchiveTarget?>(null) }
-    // `page_group_add_edit`: the group whose edit page is open.
     var editingGroup by remember { mutableStateOf<Group?>(null) }
 
-    // Flutter's `autoopengroup` setting: open that group once at startup,
-    // after the settings row and the local rows have loaded.
     LaunchedEffect(settings?.autoOpenGroupId, notes) {
         val groupId = settings?.autoOpenGroupId.orEmpty()
         if (autoOpenedGroup || groupId.isEmpty()) return@LaunchedEffect
@@ -317,16 +291,12 @@ fun HomeScreen(
             .firstOrNull { it.id == group.categoryId } ?: return@LaunchedEffect
         level = HomeLevel.Items(category, group)
     }
-    // Flutter's reorder mode: the FAB becomes a check, rows move by drag and
-    // the new order is persisted when the drag ends.
     var reordering by remember(notes, level, collection) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val itemsListState = rememberLazyListState()
     val collectionListState = rememberLazyListState()
     val datePickerState = rememberDatePickerState()
 
-    // The lists observe SQLDelight, so a row written by a local edit, a synced
-    // fetch or Realtime appears without a manual reload.
     val categoryId = (level as? HomeLevel.Groups)?.category?.id
     val groupId = (level as? HomeLevel.Items)?.group?.id
     val homeFlow = remember(notes) {
@@ -373,15 +343,12 @@ fun HomeScreen(
     val microphonePermissionRequired =
         stringResource(Res.string.microphonePermissionRequired)
 
-    // Flutter's Date/Time group setting (`date_time`) gates the date rows.
     var dateTimeOverride by remember(groupId) { mutableStateOf<Boolean?>(null) }
     val showDateTime = dateTimeOverride ?: (level as? HomeLevel.Items)
         ?.group?.let { GroupData.showDateTime(it.data) } ?: true
     val itemSections = remember(items, showDateTime) {
         if (showDateTime) DateSections.sections(items) else emptyList()
     }
-    // `page_items.loadGroupSettings`: the `note_border` group setting draws
-    // each note on its rounded card and defaults to on.
     val showNoteBorder = (level as? HomeLevel.Items)?.group
         ?.let { GroupData.noteBorder(it.data) } ?: true
     val collectionSections = remember(collection, recent, starred) {
@@ -394,7 +361,6 @@ fun HomeScreen(
     LaunchedEffect(groupId) { itemsListState.scrollToItem(0) }
     LaunchedEffect(collection) { collectionListState.scrollToItem(0) }
 
-    /** Runs a store action, leaving the open editor where it is. */
     fun act(block: suspend (NotesStore) -> Unit) {
         val store = notes ?: return
         scope.launch {
@@ -404,7 +370,6 @@ fun HomeScreen(
         }
     }
 
-    /** Toggles the open group's Date/Time setting (`date_time`). */
     fun toggleDateTime() {
         val group = (level as? HomeLevel.Items)?.group ?: return
         val target = !showDateTime
@@ -420,7 +385,6 @@ fun HomeScreen(
         }
     }
 
-    /** Opens an image in the viewer and a document through the OS handler. */
     fun openMedia(item: Item) {
         when (item.type) {
             ItemType.IMAGE -> viewing = item
@@ -429,8 +393,6 @@ fun HomeScreen(
                 if (position == null) {
                     error = fileNotAvailable
                 } else {
-                    // Flutter's `openLocationInMap`: Google Maps, then Apple
-                    // Maps, then the browser.
                     scope.launch {
                         services.integrations.openLocation(
                             position.latitude,
@@ -439,10 +401,7 @@ fun HomeScreen(
                     }
                 }
             }
-            // Flutter's `addToContacts` is still a TODO, so the editor is the
-            // only way to reach the contact actions here.
             ItemType.CONTACT -> editing = item
-            // Flutter's `viewImageVideo`: the viewer plays video and audio.
             ItemType.VIDEO, ItemType.AUDIO -> viewing = item
             ItemType.DOCUMENT -> {
                 val path = MediaData.parse(item.data)?.path
@@ -461,10 +420,6 @@ fun HomeScreen(
         }
     }
 
-    /**
-     * `PageItems.processFiles`: each picked file is copied into the media
-     * directory (named by its hash) and becomes an image or document note.
-     */
     fun attach(pick: suspend () -> List<String>) {
         val intake = services.sync?.mediaIntake ?: return
         val store = notes ?: return
@@ -479,11 +434,6 @@ fun HomeScreen(
         }
     }
 
-    /**
-     * `PageItems._startRecording`: ask for the microphone permission first,
-     * then open the recorder. Flutter records only inside a group's notes,
-     * and so does this dialog.
-     */
     fun startRecording() {
         if (services.sync?.mediaIntake == null) return
         scope.launch {
@@ -496,7 +446,6 @@ fun HomeScreen(
         }
     }
 
-    /** Turns the finished recording into a media note, then removes the temp file. */
     fun saveRecording(path: String) {
         val intake = services.sync?.mediaIntake
         val store = notes
@@ -514,7 +463,6 @@ fun HomeScreen(
         }
     }
 
-    /** Runs a store action and closes the dialog or editor on success. */
     fun mutate(block: suspend (NotesStore) -> Unit) {
         val store = notes ?: return
         scope.launch {
@@ -528,10 +476,6 @@ fun HomeScreen(
         }
     }
 
-    /**
-     * `page_archived`'s restore: Flutter loops the selection on the active
-     * tab and calls `update(["archived_at"])`; the flow then re-emits.
-     */
     fun restoreTrashSelection() {
         val store = notes ?: return
         val ids = trashSelection.toList()
@@ -554,7 +498,6 @@ fun HomeScreen(
         }
     }
 
-    /** `page_archived`'s permanent delete: the row cascades to its content. */
     fun deleteTrashSelection() {
         val store = notes ?: return
         val ids = trashSelection.toList()
@@ -602,7 +545,6 @@ fun HomeScreen(
                 },
                 navigationIcon = {
                     if (reordering) {
-                        // Flutter's PopScope: back leaves reorder mode first.
                         TextButton(onClick = { reordering = false }) {
                             Text("←", style = MaterialTheme.typography.titleLarge)
                         }
@@ -756,11 +698,8 @@ fun HomeScreen(
                 FloatingActionButton(
                     onClick = {
                         if (collection == HomeCollection.Dnd) {
-                            // Flutter's FAB on the home list creates a
-                            // home-level (DND) group.
                             dialog = HomeDialog.DndGroup
                         } else if (reordering) {
-                            // Flutter's check FAB ends reorder mode.
                             reordering = false
                         } else {
                             dialog = when (level) {
@@ -801,7 +740,6 @@ fun HomeScreen(
                 HomeCollection.Dnd -> GroupList(
                     groups = dndGroups,
                     onClick = { group ->
-                        // Open the group's notes; back returns to the DND page.
                         act {
                             val category = it.dndCategory()
                             level = HomeLevel.Items(category, group)
@@ -886,7 +824,6 @@ fun HomeScreen(
                     )
                     is HomeLevel.Items -> Column(Modifier.fillMaxSize()) {
                         if (notes != null) {
-                            // Flutter's attachment menu: images and files.
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -988,7 +925,6 @@ fun HomeScreen(
         HomeDialog.DndGroup -> GroupCreationDialog(
             onDismiss = { dialog = null },
             onConfirm = { title, showDateTime ->
-                // Flutter creates the group and then opens its notes page.
                 dialog = null
                 val store = notes
                 if (store != null) {
@@ -1132,9 +1068,6 @@ fun HomeScreen(
         )
     }
 
-    // Flutter's home-list long press offers "move to trash" for a category
-    // (`page_home.archiveCategoryGroup`) and a group
-    // (`page_category_groups.archiveGroup`).
     archiveTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { archiveTarget = null },
@@ -1180,8 +1113,6 @@ fun HomeScreen(
         )
     }
 
-    // Flutter's `page_group_add_edit`: rename, recolor, move, the two
-    // settings and delete (which moves the group to the trash).
     editingGroup?.let { group ->
         val store = notes
         if (store != null) {
@@ -1210,16 +1141,10 @@ fun HomeScreen(
     }
 }
 
-/** Flutter's image filter for `FilePicker.pickFiles` on the attachment menu. */
 private val IMAGE_EXTENSIONS = listOf(
     "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "avif",
 )
 
-/**
- * Flutter's `ModelCategoryGroup.all` list: categories and DND home-level
- * groups in one position-ordered list, so an unfiled group sits wherever its
- * `position` says instead of hiding behind a menu entry.
- */
 @Composable
 private fun HomeList(
     entries: List<NotesStore.HomeEntry>,
@@ -1326,12 +1251,6 @@ private fun GroupRow(group: Group) {
     }
 }
 
-/**
- * Flutter's `ReorderableListView` in reorder mode: every row carries a handle
- * that swaps it with its neighbour as it passes it, and the new order is
- * persisted once the drag ends. The working order lives here so a store write
- * does not fight the drag; the caller saves it through [onReorderFinished].
- */
 @Composable
 private fun <T> ReorderableList(
     items: List<T>,
@@ -1344,7 +1263,6 @@ private fun <T> ReorderableList(
     var dragging by remember { mutableStateOf<Int?>(null) }
     var offset by remember { mutableStateOf(0f) }
 
-    /** Moves the dragged row across its neighbours as the pointer travels. */
     fun dragStep(delta: Float) {
         val index = dragging ?: return
         offset += delta
@@ -1417,12 +1335,10 @@ private fun <T> ReorderableList(
     }
 }
 
-/** The centered date row Flutter renders between days of notes. */
 @Composable
 private fun DateHeader(date: LocalDate) {
     val timeZone = TimeZone.currentSystemDefault()
     val today = Clock.System.now().toLocalDateTime(timeZone).date
-    // kotlinx-datetime 0.8 returns Long epoch days.
     val daysAgo = today.toEpochDays() - date.toEpochDays()
     val label = when {
         daysAgo <= 0L -> stringResource(Res.string.todayLabel)
@@ -1497,8 +1413,6 @@ private fun NoteList(
             val document = item.type == ItemType.DOCUMENT
             val location = item.type == ItemType.LOCATION
             val contact = item.type == ItemType.CONTACT
-            // The thumbnail is a PNG stored inline on the row; decoding it
-            // once per note keeps the list cheap to scroll.
             val thumbnail = remember(item.id, item.thumbnail) {
                 item.thumbnail?.let { decodeImage(it) }
             }
@@ -1524,8 +1438,6 @@ private fun NoteList(
                             else -> onClick(item)
                         }
                     },
-                    // A long press opens the editor, which carries the
-                    // media, location and contact payload forms.
                     onLongClick = { onClick(item) },
                 ),
             ) {
@@ -1535,8 +1447,6 @@ private fun NoteList(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (task) {
-                        // Flutter toggles a task on tap; here the checkbox does
-                        // that and the card opens the editor for the rest.
                         Checkbox(
                             checked = completed,
                             onCheckedChange = { onToggleCompleted(item, it) },
@@ -1567,9 +1477,6 @@ private fun NoteList(
                             Text("\u25B6", color = Color.White, fontSize = 18.sp)
                         }
                     }
-                    // `page_items`: with the `note_border` setting on, the
-                    // note sits on its own rounded surface; off, only the
-                    // text remains.
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -1720,12 +1627,6 @@ private fun NoteList(
     }
 }
 
-/**
- * `page_search`: a debounced full-text query over note text, newest first.
- * Flutter fetches ten rows at a time while the list scrolls and shows each
- * result's group and category; this screen shows the first page of matches
- * and opens the editor on tap, without paging or place labels yet.
- */
 @Composable
 private fun SearchPage(
     notes: NotesStore?,
@@ -1740,8 +1641,6 @@ private fun SearchPage(
     val listState = rememberLazyListState()
     val separator = stringResource(Res.string.categoryGroupSeparator)
 
-    // Flutter waits 400 ms after the last keystroke, ignores queries shorter
-    // than two characters and replaces the list with the first page.
     LaunchedEffect(notes, query) {
         val trimmed = query.trim()
         if (trimmed.length < 2) {
@@ -1756,7 +1655,6 @@ private fun SearchPage(
         runCatching { notes?.searchHits(trimmed) ?: emptyList() }
             .onSuccess { page ->
                 hits = page
-                // `_hasMore`: a short page is the last one.
                 hasMore = page.size == NotesStore.SEARCH_PAGE_SIZE
                 searchedQuery = trimmed
                 error = null
@@ -1769,8 +1667,6 @@ private fun SearchPage(
         loading = false
     }
 
-    // `_searchAfterScroll`: the next page loads when the end of the list is
-    // close, so scrolling keeps filling the page ten rows at a time.
     val lastVisible by remember {
         derivedStateOf { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
     }
@@ -1828,11 +1724,6 @@ private fun SearchPage(
     }
 }
 
-/**
- * `page_search`'s row: the `Category > Group` header (the hidden `DND`
- * category is dropped), the note text and a trash mark when the note or its
- * group is archived. Tapping an archived row does nothing, like Flutter.
- */
 @Composable
 private fun SearchResultRow(
     hit: SearchHit,
@@ -1870,10 +1761,6 @@ private fun SearchResultRow(
     }
 }
 
-/**
- * The cross-group note lists (`page_starred`). The trash's restore and
- * permanent delete act on a selection from the page's top bar instead.
- */
 @Composable
 private fun CollectionList(
     items: List<Item>,
@@ -1920,11 +1807,6 @@ private fun CollectionList(
     }
 }
 
-/**
- * `page_archived`: the trash's three tabs. Flutter selects rows with a tap
- * and restores or permanently deletes the selection from the page's top bar;
- * here the same selection drives those actions.
- */
 @Composable
 private fun TrashList(
     tab: Int,
@@ -1985,7 +1867,6 @@ private fun TrashList(
     }
 }
 
-/** One row of the trash, with the color a group or category shows. */
 private data class TrashRow(
     val id: String,
     val title: String,
@@ -2006,13 +1887,6 @@ private fun Dot(color: Color) {
     Box(Modifier.size(14.dp).background(color, CircleShape))
 }
 
-/**
- * `page_group_add_edit` for an existing group. Flutter's colour picker is a
- * full spectrum dialog; the app palette ([NotesStore.COLORS]) is offered
- * directly here. "No category" moves the group back to the hidden `DND`
- * category, like the page's X button, and Delete moves the group to the
- * trash (`archiveGroup`).
- */
 @Composable
 private fun GroupEditDialog(
     group: Group,
@@ -2034,7 +1908,6 @@ private fun GroupEditDialog(
     var dndCategoryId by remember(notes) { mutableStateOf("") }
     val categoriesFlow = remember(notes) { notes.categoriesFlow() }
     val categories by categoriesFlow.collectAsState(emptyList())
-    // `ModelCategory.getDND` recreates the hidden row when it is gone.
     LaunchedEffect(notes) {
         dndCategoryId = runCatching { notes.dndCategory().id ?: "" }
             .getOrDefault("")
@@ -2200,7 +2073,6 @@ private fun GroupEditDialog(
     }
 }
 
-/** Flutter's group add page: a title plus the Date/Time switch. */
 @Composable
 private fun GroupCreationDialog(
     onDismiss: () -> Unit,
@@ -2283,18 +2155,6 @@ private fun TextInputDialog(
     )
 }
 
-/**
- * The note editor: rewrite the text plus the Flutter item actions that live on
- * the long-press menu — turn a note into a checklist task (and back), tick a
- * task off, star it, pin it, move it to the trash or delete it. Each action is
- * applied immediately, like `ModelItem.update([...])`, so the dialog stays put
- * for the next one.
- *
- * Unlike Flutter (which saves from its OK button), the text is saved after a
- * short pause in typing and again when the dialog closes, so closing it with
- * a pending edit never loses the last keystrokes. Blank text is not saved,
- * matching Dart's `saveItem` guard.
- */
 @Composable
 private fun NoteEditorDialog(
     item: Item,
@@ -2337,8 +2197,6 @@ private fun NoteEditorDialog(
         onTypeChange(type)
     }
 
-    // Typing restarts the timer, so one change is queued per pause rather
-    // than one per keystroke.
     LaunchedEffect(value) {
         val trimmed = value.trim()
         if (trimmed.isEmpty() || trimmed == saved) return@LaunchedEffect
@@ -2347,7 +2205,6 @@ private fun NoteEditorDialog(
         saved = trimmed
     }
 
-    // The media title saves on the same pause, so a rename is one change.
     LaunchedEffect(mediaTitle) {
         val trimmed = mediaTitle.trim()
         if (!media || trimmed == savedMediaTitle) return@LaunchedEffect
@@ -2377,8 +2234,6 @@ private fun NoteEditorDialog(
         title = { Text(stringResource(Res.string.editNoteTooltip)) },
         text = {
             Column {
-                // A typed note carries its content in `data`, so its free
-                // text (the `DND|#..` marker) is not editable here.
                 if (!media && !location && !contact) {
                     OutlinedTextField(
                         value = value,
@@ -2492,8 +2347,6 @@ private fun NoteEditorDialog(
                 }
             }
         },
-        // The text is already saved, so OK becomes a plain close button and
-        // Cancel (which would only discard the last pause) is gone.
         confirmButton = {
             TextButton(onClick = ::close) {
                 Text(stringResource(Res.string.closeTooltip))
@@ -2502,11 +2355,6 @@ private fun NoteEditorDialog(
     )
 }
 
-/**
- * The contact payload form: name, first/last name and the phone, email and
- * address lists (one entry per line), saved back into `data` and the
- * `DND|#contact|..` note text in one edit.
- */
 @Composable
 private fun ContactPayloadFields(
     data: String?,
@@ -2605,11 +2453,6 @@ private fun ContactPayloadFields(
 private const val DEFAULT_MAP_LATITUDE = 20.5937
 private const val DEFAULT_MAP_LONGITUDE = 78.9629
 
-/**
- * The KMP replacement for Flutter's map picker (`page_location_pick`): a
- * MapLibre map on Android and the same marker-and-fix flow; the desktop build
- * keeps the two coordinate fields because MapLibre needs Java 25 there.
- */
 @Composable
 private fun LocationPickerDialog(
     location: LocationAccess,
@@ -2617,12 +2460,9 @@ private fun LocationPickerDialog(
     onPick: (Double, Double) -> Unit,
     initial: GeoPosition? = null,
 ) {
-    // Flutter's initial camera: India at zoom 5; an existing location note
-    // starts on its own coordinate instead.
     var selected by remember(initial) {
         mutableStateOf(initial ?: GeoPosition(DEFAULT_MAP_LATITUDE, DEFAULT_MAP_LONGITUDE))
     }
-    // A current/last-known fix moves the camera, unlike a map tap.
     var focus by remember(initial) { mutableStateOf(initial) }
     var latitudeText by remember(initial) {
         mutableStateOf(initial?.latitude?.toString() ?: "")
@@ -2640,8 +2480,6 @@ private fun LocationPickerDialog(
     val valid = latitude != null && longitude != null &&
         latitude in -90.0..90.0 && longitude in -180.0..180.0
 
-    // `_getLastLocation`: quiet on open, no permission prompt. Flutter skips
-    // it on Linux, so the desktop coordinate form does too.
     LaunchedEffect(location, initial) {
         if (!platformHasMapPicker || initial != null) return@LaunchedEffect
         location.lastKnownIfPermitted()?.let {
@@ -2759,11 +2597,6 @@ private fun LocationPickerDialog(
     }
 }
 
-/**
- * `page_contact_pick`: request the read/write permission, list the device
- * contacts, and hand the picked one back. Flutter shows a spinner while the
- * contacts load and a settings shortcut when the permission was denied.
- */
 @Composable
 private fun ContactPickerDialog(
     services: AppServices,
@@ -2851,14 +2684,6 @@ private fun ContactPickerDialog(
     )
 }
 
-/**
- * `page_media_viewer`: a vertical pager over the group's live media notes,
- * oldest first so swiping down moves to the next newer note (Flutter's
- * `PageView` with a `getNextMediaItemInGroup` lookahead), and pinch-to-zoom
- * on images (`InteractiveViewer(maxScale: 3.5)` in Dart). A video or audio
- * note plays through [PlatformMediaPlayer], and the inline thumbnail stands
- * in while a file has not downloaded yet.
- */
 @Composable
 private fun MediaViewer(
     item: Item,
@@ -2868,8 +2693,6 @@ private fun MediaViewer(
 ) {
     var media by remember(item.id) { mutableStateOf<List<Item>?>(null) }
     LaunchedEffect(item.id, notes) {
-        // Flutter loads the neighbouring media after the page opens; the
-        // fallback keeps a note that is alone (or not yet synced) viewable.
         val loaded = runCatching { notes?.mediaItems(item.groupId) }
             .getOrNull()
             .orEmpty()
@@ -2895,7 +2718,6 @@ private fun MediaViewer(
                 VerticalPager(
                     state = pagerState,
                     modifier = Modifier.fillMaxSize(),
-                    // Only the visible page may own a player or decoder.
                     beyondViewportPageCount = 0,
                 ) { page ->
                     MediaPage(list[page], notes, sync)
@@ -2919,11 +2741,6 @@ private fun MediaViewer(
     }
 }
 
-/**
- * The waveform of an audio note, or null for a non-WAV file (the page then
- * keeps the platform player). Reading the file is an I/O call, so it runs
- * after the page is composed.
- */
 @Composable
 private fun rememberAudioSamples(path: String?, sync: SyncContainer?): FloatArray? {
     var samples by remember(path) { mutableStateOf<FloatArray?>(null) }
@@ -2935,7 +2752,6 @@ private fun rememberAudioSamples(path: String?, sync: SyncContainer?): FloatArra
     return samples
 }
 
-/** One page of the viewer: `renderMedia` for the note at [item]. */
 @Composable
 private fun MediaPage(item: Item, notes: NotesStore?, sync: SyncContainer?) {
     val info = remember(item.data) { MediaData.parse(item.data) }
@@ -2959,8 +2775,6 @@ private fun MediaPage(item: Item, notes: NotesStore?, sync: SyncContainer?) {
                 }
             }
             ItemType.AUDIO -> {
-                // A recorded PCM WAV gets the waveform page; other formats
-                // keep the platform player (ExoPlayer on Android).
                 val samples = rememberAudioSamples(path, sync)
                 if (path == null) {
                     Text(
@@ -2999,7 +2813,6 @@ private fun MediaPage(item: Item, notes: NotesStore?, sync: SyncContainer?) {
     }
 }
 
-/** Dart's `InteractiveViewer(maxScale: 3.5)`: pinch to zoom, drag to pan. */
 @Composable
 private fun ZoomableImage(image: ImageBitmap, description: String) {
     var scale by remember(image) { mutableFloatStateOf(1f) }
@@ -3020,20 +2833,14 @@ private fun ZoomableImage(image: ImageBitmap, description: String) {
             .pointerInput(image) {
                 detectTransformGestures { _, pan, zoom, _ ->
                     scale = (scale * zoom).coerceIn(1f, MEDIA_VIEWER_MAX_ZOOM)
-                    // A zoomed-out image is pinned back to the centre.
                     translation = if (scale > 1f) translation + pan else Offset.Zero
                 }
             },
     )
 }
 
-/** Flutter's `InteractiveViewer(maxScale: 3.5)`. */
 private const val MEDIA_VIEWER_MAX_ZOOM = 3.5f
 
-/**
- * Dart's `readableFileSizeFromBytes`: bytes below 1024 stay whole, larger
- * sizes are divided down and rounded to two decimals.
- */
 @Composable
 private fun readableFileSize(bytes: Long?): String {
     if (bytes == null || bytes <= 0L) return stringResource(Res.string.fileSizeZero)
@@ -3057,7 +2864,6 @@ private fun readableFileSize(bytes: Long?): String {
     return stringResource(Res.string.fileSizeFormat, rounded, units[unit])
 }
 
-/** Parses the Dart `#RRGGBB`/`#AARRGGBB` strings stored on rows. */
 private fun colorOf(hex: String): Color {
     val cleaned = hex.removePrefix("#")
     val argb = when (cleaned.length) {
@@ -3065,5 +2871,5 @@ private fun colorOf(hex: String): Color {
         8 -> runCatching { cleaned.toLong(16) }.getOrNull()
         else -> null
     }
-    return argb?.let { Color(it) } ?: Color(0xFF6C5CE7) // Flutter's first palette color
+    return argb?.let { Color(it) } ?: Color(0xFF6C5CE7)
 }

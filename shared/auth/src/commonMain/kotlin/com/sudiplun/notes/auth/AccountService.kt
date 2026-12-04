@@ -3,43 +3,28 @@ package com.sudiplun.notes.auth
 import com.sudiplun.notes.sync.SyncPreferenceKeys
 import com.sudiplun.notes.sync.SyncPreferences
 
-/** The screen the account flow needs next; ports `AppTask.checkCloudSync`. */
 sealed interface OnboardingStep {
-    /** No session: [AccountService.signIn] or [AccountService.signUp]. */
     data object SignedOut : OnboardingStep
 
-    /** Signed in, but no device row yet: [AccountService.registerDevice]. */
     data object RegisterDevice : OnboardingStep
 
-    /** No `keys` row for the user: create one of [OnboardingStep.ChooseKeyType]. */
     data object ChooseKeyType : OnboardingStep
 
-    /** The row has a salt, so it needs the password. */
     data class UnlockPassword(val keys: ServerKeys) : OnboardingStep
 
-    /** The row has no salt, so it needs the 24 words. */
     data class UnlockAccessKey(val keys: ServerKeys) : OnboardingStep
 
-    /** Master key present: sync can run. */
     data object Ready : OnboardingStep
 }
 
-/**
- * Port of the password rules in `page_password_key_create.dart`.
- *
- * The Flutter form shows a rule per requirement plus a sequence warning, and
- * rejects the localized example passwords.
- */
 data class PasswordCheck(
     val longEnough: Boolean,
     val hasUppercase: Boolean,
     val hasLowercase: Boolean,
     val hasDigit: Boolean,
     val hasSpecial: Boolean,
-    /** Three or more consecutive letters or digits (`123`, `abc`, `cba`). */
     val hasSequence: Boolean,
 ) {
-    /** True when every rule is satisfied; the sequence check is separate. */
     val satisfiesRules: Boolean
         get() = longEnough && hasUppercase && hasLowercase && hasDigit && hasSpecial
 }
@@ -59,7 +44,6 @@ object PasswordRules {
         )
     }
 
-    /** The form's validate: rules plus no sequence plus no example password. */
     fun isAcceptable(password: String, examples: List<String> = emptyList()): Boolean {
         val check = check(password)
         return check.satisfiesRules && !check.hasSequence && password !in examples
@@ -90,15 +74,6 @@ object PasswordRules {
     }
 }
 
-/**
- * The account flow behind the Compose shell: sign-in, device registration and
- * master-key setup, ending with the sync session filled.
- *
- * Ports `AppTask.checkCloudSync` / `registerDevice` / `checkEncryptionKeys`
- * and `SyncUtils.signout`. The `Ready` step is exactly what
- * `SupabaseSyncSession` needs: a signed-in user, the `device_id` preference
- * and the master key in secure storage.
- */
 class AccountService(
     private val auth: AuthGateway,
     private val keys: KeyService,
@@ -107,7 +82,6 @@ class AccountService(
     private val store: LocalAccountStore,
 ) {
 
-    /** Decides the next screen from the server and secure-storage state. */
     suspend fun step(): OnboardingStep {
         auth.ready()
         val userId = auth.userId() ?: return OnboardingStep.SignedOut
@@ -128,7 +102,6 @@ class AccountService(
 
     suspend fun signUp(email: String, password: String): AuthOutcome {
         val outcome = auth.signUp(email.trim(), password)
-        // page_signin also creates the device id right after signing in.
         if (outcome is AuthOutcome.Success) devices.deviceId()
         return outcome
     }
@@ -136,14 +109,12 @@ class AccountService(
     suspend fun registerDevice(deviceTitle: String): RegisterOutcome =
         devices.register(deviceTitle)
 
-    /** Null when signed out; otherwise the 24 words to show once. */
     suspend fun createAccessKey(): AccessKeySetup? {
         auth.ready()
         val userId = auth.userId() ?: return null
         return keys.createAccessKey(userId)
     }
 
-    /** False when signed out or the server write fails. */
     suspend fun createPasswordKey(password: String): Boolean {
         auth.ready()
         val userId = auth.userId() ?: return false
@@ -160,14 +131,6 @@ class AccountService(
         return keys.unlockWithAccessKey(userId, words, row)
     }
 
-    /**
-     * Port of `SyncUtils.signout`: detach the device, end the session, drop the
-     * keys and preferences and wipe the local notes.
-     *
-     * The Flutter app keeps working offline after a sign-out only through the
-     * "simulate onboarding" test mode; a real sign-out wipes the database,
-     * because the notes can no longer be decrypted.
-     */
     suspend fun signOut(): Boolean {
         val userId = auth.userId()
         val deviceId = preferences.get(SyncPreferenceKeys.DEVICE_ID)
@@ -175,8 +138,6 @@ class AccountService(
             if (deviceId != null) devices.remove(deviceId)
             auth.signOut()
         } catch (t: Throwable) {
-            // Dart logs and continues: a dead network must not trap the user
-            // inside an account they no longer want to use.
         }
         if (userId != null) keys.clear(userId)
         preferences.delete(SyncPreferenceKeys.HAS_VALID_PLAN)

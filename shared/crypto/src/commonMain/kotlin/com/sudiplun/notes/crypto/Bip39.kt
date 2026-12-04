@@ -1,10 +1,5 @@
 package com.sudiplun.notes.crypto
 
-/**
- * BIP39 mnemonic encoding compatible with Dart's `bip39` package as used by
- * Note Safe: 32-byte access keys are shown as 24 English words. The mnemonic is
- * only an encoding of the raw key — no PBKDF2 seed derivation is used.
- */
 object Bip39 {
     private val index: Map<String, Int> = BIP39_ENGLISH.withIndex().associate { it.value to it.index }
 
@@ -30,7 +25,6 @@ object Bip39 {
         return words.joinToString(" ")
     }
 
-    /** Validates words and the checksum, then returns the original entropy. */
     fun mnemonicToEntropy(mnemonic: String): ByteArray {
         val normalized = mnemonic.trim().replace(Regex("\\s+"), " ")
         val words = if (normalized.isEmpty()) emptyList() else normalized.split(" ")

@@ -44,13 +44,6 @@ import com.sudiplun.notes.resources.Res
 import com.sudiplun.notes.resources.*
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * The account and onboarding screens, ported from the Flutter pages with the
- * same strings and validation order.
- *
- * These screens only render [AccountController.state] and forward input; the
- * controller and `shared:auth` own the logic.
- */
 @Composable
 fun AccountFlow(controller: AccountController) {
     val state by controller.state.collectAsState()
@@ -121,7 +114,6 @@ private fun Progress(busy: Boolean, text: String) {
     }
 }
 
-/** A password field; the app never shows or stores the plain text elsewhere. */
 @Composable
 private fun PasswordField(label: String, value: String, onValueChange: (String) -> Unit, ime: ImeAction = ImeAction.Next) {
     OutlinedTextField(
@@ -138,7 +130,6 @@ private fun PasswordField(label: String, value: String, onValueChange: (String) 
     )
 }
 
-/** `page_signin.dart`: create account and re-login share this form. */
 @Composable
 private fun SignInScreen(controller: AccountController, busy: Boolean, error: AccountError?) {
     var createAccount by remember { mutableStateOf(false) }
@@ -212,7 +203,6 @@ private fun SignInScreen(controller: AccountController, busy: Boolean, error: Ac
     }
 }
 
-/** `page_user_task.dart` `registerDevice`. */
 @Composable
 private fun RegisterDeviceScreen(controller: AccountController, busy: Boolean, error: AccountError?) {
     AccountScaffold(stringResource(Res.string.registerDeviceTitle)) {
@@ -255,7 +245,6 @@ private fun RegisterDeviceScreen(controller: AccountController, busy: Boolean, e
     }
 }
 
-/** `page_select_key_type.dart`: welcome, then the two options. */
 @Composable
 private fun KeyTypeScreen(controller: AccountController, error: AccountError?) {
     var welcomed by remember { mutableStateOf(false) }
@@ -320,7 +309,6 @@ private fun KeyTypeScreen(controller: AccountController, error: AccountError?) {
     }
 }
 
-/** `page_password_key_create.dart`: rules shown live, examples in a dialog. */
 @Composable
 private fun PasswordCreateScreen(controller: AccountController, busy: Boolean, error: AccountError?) {
     var password by remember { mutableStateOf("") }
@@ -403,7 +391,6 @@ private fun RuleItem(text: String, satisfied: Boolean) {
     )
 }
 
-/** `page_password_key_input.dart`. */
 @Composable
 private fun PasswordUnlockScreen(
     controller: AccountController,
@@ -436,7 +423,6 @@ private fun PasswordUnlockScreen(
     }
 }
 
-/** `page_access_key_notice.dart`: the 24 words are shown once, on the next page. */
 @Composable
 private fun AccessKeyNoticeScreen(controller: AccountController, busy: Boolean, error: AccountError?) {
     AccountScaffold(stringResource(Res.string.importantTitle)) {
@@ -460,7 +446,6 @@ private fun AccessKeyNoticeScreen(controller: AccountController, busy: Boolean, 
     }
 }
 
-/** `page_access_key.dart`: the only copy of the 24-word key. */
 @Composable
 private fun AccessKeyShowScreen(controller: AccountController, words: String) {
     AccountScaffold(stringResource(Res.string.accessKeyTitle)) {
@@ -479,7 +464,6 @@ private fun AccessKeyShowScreen(controller: AccountController, words: String) {
     }
 }
 
-/** `page_access_key_input.dart`: the 24 words of an existing account. */
 @Composable
 private fun AccessKeyUnlockScreen(
     controller: AccountController,

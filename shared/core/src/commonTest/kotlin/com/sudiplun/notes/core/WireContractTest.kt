@@ -6,7 +6,6 @@ import com.sudiplun.notes.core.model.Profile
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** Guards the numeric enum values and the map fallbacks against regressions. */
 class WireContractTest {
     @Test
     fun itemTypeValuesMatchDart() {

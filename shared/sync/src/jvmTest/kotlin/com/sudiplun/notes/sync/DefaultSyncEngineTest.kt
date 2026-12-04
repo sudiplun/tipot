@@ -102,7 +102,6 @@ class DefaultSyncEngineTest {
 
         engine.triggerSync()
 
-        // First cycle + one re-run triggered by the concurrent request.
         assertEquals(2, steps.calls.count { it == "push" })
     }
 
@@ -112,16 +111,15 @@ class DefaultSyncEngineTest {
         val events = mutableListOf<SyncEvent>()
         val engine = backgroundScope.engine()
         backgroundScope.launchCollect(engine, events)
-        runCurrent() // let the collector subscribe before the cycle emits
+        runCurrent()
 
         engine.triggerSync()
-        runCurrent() // deliver the buffered event to the collector
+        runCurrent()
 
         assertEquals("Plan expired", engine.status.value.error)
         assertTrue(events.any { it is SyncEvent.Failed && it.reason == "Plan expired" })
         assertNull(prefs.values[SyncPreferenceKeys.SYNC_RUNNING_AT])
 
-        // The next request must not be swallowed by a stuck guard.
         steps.fail = null
         engine.triggerSync()
         assertEquals(2, steps.calls.count { it == "push" })

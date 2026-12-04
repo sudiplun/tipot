@@ -7,7 +7,6 @@ import io.github.jan.supabase.storage.storage
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** Row shape of the `thmbs` table. */
 @Serializable
 private data class ThumbnailKeysRow(
     val id: String,
@@ -16,10 +15,6 @@ private data class ThumbnailKeysRow(
     @SerialName("key_nonce") val keyNonce: String,
 )
 
-/**
- * `RemoteThumbnailApi` over Supabase Storage bucket `thmbs` and table `thmbs`,
- * matching `pushThumbnail` / `fetchThumbnails` in the Flutter app.
- */
 class SupabaseThumbnailApi(private val supabase: SupabaseClient) : RemoteThumbnailApi {
 
     private val bucket get() = supabase.storage.from(BUCKET)

@@ -9,7 +9,6 @@ plugins {
     alias(libs.plugins.sqldelight) apply false
 }
 
-// supabase-kt and the modules must agree on one Ktor version.
 subprojects {
     configurations.configureEach {
         resolutionStrategy.eachDependency {

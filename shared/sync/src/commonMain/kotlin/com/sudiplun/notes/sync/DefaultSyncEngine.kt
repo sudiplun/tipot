@@ -13,36 +13,15 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
 
-/**
- * Port of `SyncUtils.triggerSync` / `_handleChange` for the steps implemented
- * so far (map push + fetch).
- *
- * Kept behaviour:
- *  - concurrent requests are folded into the running cycle (`_syncAgain`);
- *  - `scheduleSync` debounces bursts by one second;
- *  - `sync_running_at` is refreshed while a cycle runs and removed afterwards;
- *  - a full `item` batch re-runs the cycle immediately;
- *  - a missing master key or a removed device skips the cycle.
- *
- * Media file upload/download runs after the thumbnail steps. A Realtime
- * listener (with its 60 s fallback poll) is re-armed at the start of every
- * cycle and stopped with the engine.
- */
 class DefaultSyncEngine(
     private val steps: MapSyncSteps,
-    /** Thumbnail upload/download, run after the map fetch. */
     private val thumbnails: ThumbnailSteps? = null,
-    /** File upload/download, run after the thumbnail steps. */
     private val files: FileSteps? = null,
-    /** Realtime `sync_events` listener plus the 60 s fallback poll. */
     private val realtime: RealtimeSync? = null,
     private val changes: ChangeQueue,
     private val preferences: SyncPreferences,
-    /** `SyncUtils.canSync`: a sync needs the master key. */
     private val hasMasterKey: suspend () -> Boolean,
-    /** `SyncUtils.checkDeviceStatus`: true when the device was signed out. */
     private val deviceRemoved: suspend () -> Boolean = { false },
-    /** Scope used for the debounce timer. */
     private val scope: CoroutineScope,
     private val nowMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val debounceMillis: Long = 1_000,
@@ -65,7 +44,6 @@ class DefaultSyncEngine(
         _status.value = SyncStatus(pendingChanges = changes.count().toInt())
     }
 
-    /** `_handleChange`: coalesce bursts into a single cycle. */
     override fun scheduleSync() {
         debounceJob?.cancel()
         debounceJob = scope.launch {
@@ -86,19 +64,15 @@ class DefaultSyncEngine(
 
     private suspend fun runCycle() {
         if (syncing) {
-            // Let the running cycle pick this request up when it ends.
             syncAgain = true
             return
         }
-        // Claim the cycle before the first suspension point.
         syncing = true
         var success = false
         try {
             if (!hasMasterKey()) return
             if (deviceRemoved()) return
 
-            // The subscription does not survive a process restart, so re-arm
-            // it (idempotently) whenever a cycle starts.
             realtime?.ensureStarted()
 
             _status.value = _status.value.copy(
@@ -130,7 +104,6 @@ class DefaultSyncEngine(
                         thumbnails?.fetch()
                         files?.push()
                         files?.fetch()
-                        // A capped item batch means the queue still has work.
                         if (push.hasMore) syncAgain = true
                     } while (syncAgain)
                 } finally {

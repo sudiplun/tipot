@@ -22,14 +22,6 @@ import com.sudiplun.notes.sync.createNoteSafeSupabaseClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 
-/**
- * Builds the Linux desktop backends: libsecret storage, the unsupported
- * biometric fallback (matching the Flutter app's Linux skip) and the
- * in-process 15-minute background loop.
- *
- * [syncConfig] comes from the environment or the repo-root `.env`; without it
- * the app runs offline-only and background sync stays a no-op.
- */
 fun createDesktopAppServices(
     scope: CoroutineScope,
     syncConfig: SyncConfig? = null,
@@ -41,7 +33,6 @@ fun createDesktopAppServices(
             config = config,
             driverFactory = JvmDriverFactory(),
             secureStorage = secureStorage,
-            // Flutter reads `media_dir` from secure storage on first use.
             mediaPaths = {
                 JvmMediaPaths(
                     mediaDir = secureStorage.read(SecureStorageDefaults.MEDIA_DIR)
@@ -50,12 +41,9 @@ fun createDesktopAppServices(
             },
             fileSystem = JvmFileSystem(),
             archives = JvmBackupArchives(),
-            // `getApplicationDocumentsDirectory` on the desktop.
             documentsDir = JvmMediaPaths.defaultDocumentsDir().path,
             scope = scope,
-            // SQLite queries for the home Flows run off the UI thread.
             queryDispatcher = Dispatchers.IO,
-            // Keep the auth session in secure storage, not in java preferences.
             createClient = {
                 createNoteSafeSupabaseClient(it, SecureStorageSessionManager(secureStorage))
             },

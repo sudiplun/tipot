@@ -19,12 +19,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * Two devices, two real SQLite databases, one in-memory server: a change
- * enqueued on device A is pushed, fetched by device B, applied to B's database
- * and queued for its media downloads. This is the offline counterpart of the
- * Dart `sync_pipeline_test.dart` flows.
- */
 class OfflineSyncIntegrationTest {
     private val crypto = CryptoService()
     private val enqueuer = ChangeEnqueuer(crypto)
@@ -58,8 +52,6 @@ class OfflineSyncIntegrationTest {
         deviceA.enqueue(image, "item")
         assertEquals(3L, deviceA.queue.count())
 
-        // Device A pushes its queue and pulls nothing (the server excludes the
-        // requesting device, like fetch_changes does).
         with(deviceA) { engine().triggerSync() }
         assertEquals(
             SyncChangeTask.PUSH_THUMBNAIL_FILE.value,
@@ -68,8 +60,6 @@ class OfflineSyncIntegrationTest {
         )
         assertEquals(3, server.rows.size)
 
-        // Device B runs a full cycle: its push is empty, then the fetch applies
-        // A's three rows.
         with(deviceB) { engine().triggerSync() }
 
         val database = deviceB.database
@@ -93,7 +83,6 @@ class OfflineSyncIntegrationTest {
 
         assertEquals("3", deviceB.prefs.values[SyncPreferenceKeys.LAST_CHANGES_FETCHED_AT])
 
-        // The image item needs its encrypted file downloaded next.
         val media = deviceB.queue.all().single()
         assertEquals(SyncChangeTask.FETCH_THUMBNAIL_FILE.value, media.type)
         assertEquals("$userId|item1", media.id)
@@ -108,7 +97,6 @@ class OfflineSyncIntegrationTest {
         with(deviceA) { engine().triggerSync() }
         with(deviceB) { engine().triggerSync() }
 
-        // Deleting the category on A must cascade to B's group and item.
         deviceA.enqueue(categoryRow(), "category", deleteTask = 2)
         with(deviceA) { engine().triggerSync() }
         with(deviceB) { engine().triggerSync() }
@@ -121,14 +109,12 @@ class OfflineSyncIntegrationTest {
 
     @Test
     fun olderRemoteRowDoesNotOverwriteANewerLocalOne() = runTest {
-        // B already has a newer edit of the same category.
         deviceB.store.upsertFromServer(
             "category",
             "cat1",
             categoryRow(updatedAt = 10_000, title = "Local"),
             hasThumbnail = false,
         )
-        // A pushes an older edit that must lose the LWW comparison.
         deviceA.enqueue(categoryRow(updatedAt = 5_000, title = "Stale"), "category")
         with(deviceA) { engine().triggerSync() }
         with(deviceB) { engine().triggerSync() }
@@ -175,7 +161,6 @@ class OfflineSyncIntegrationTest {
                 userId = userId,
                 deviceId = deviceId,
                 masterKey = { masterKey },
-                // The fake server uses the row count as its cursor.
                 nowIso = { server.rows.size.toString() },
             ),
             changes = queue,
@@ -199,7 +184,6 @@ class OfflineSyncIntegrationTest {
         }
     }
 
-    /** In-memory `push_changes` + `fetch_changes` pair, excluding the caller. */
     private class FakeServer : RemoteSyncApi {
         data class Stored(val table: String, val deviceId: String, val row: JsonObject)
 

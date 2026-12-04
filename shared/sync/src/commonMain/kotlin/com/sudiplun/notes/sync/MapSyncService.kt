@@ -14,31 +14,19 @@ import kotlinx.serialization.json.intOrNull
 
 data class PushResult(
     val pushed: Int,
-    /** True when the `item` batch hit the 100-row cap. */
     val hasMore: Boolean,
 )
 
 data class FetchResult(
     val applied: Int,
-    /** Rows that failed on both the first pass and the retry. */
     val failed: Int,
 )
 
-/** The map half of a sync cycle, as driven by the orchestrator. */
 interface MapSyncSteps {
     suspend fun push(): PushResult
     suspend fun fetch(): FetchResult
 }
 
-/**
- * Map half of the sync cycle: encrypted `category` / `itemgroup` / `item`
- * payloads. Ports `pushMapChanges` and `fetchMapChanges` from utils_sync.dart;
- * thumbnails and media files are separate steps handled by later services.
- *
- * Media download steps discovered while applying rows are written to the same
- * `change` queue the Flutter app uses (`fetchThumbnail`, `fetchFile`, …), so a
- * single queue drives both implementations.
- */
 class MapSyncService(
     private val crypto: CryptoService,
     private val changes: ChangeQueue,
@@ -48,13 +36,8 @@ class MapSyncService(
     private val userId: String,
     private val deviceId: String,
     private val masterKey: suspend () -> ByteArray?,
-    /** Injectable clock; the cursor must be taken before the fetch request. */
     private val nowIso: () -> String,
 ) : MapSyncSteps {
-    /**
-     * Push one batch per table in Flutter's order, all in a single
-     * `push_changes` invocation, then advance each queued change one step.
-     */
     override suspend fun push(): PushResult {
         val key = masterKey() ?: return PushResult(0, false)
 
@@ -78,7 +61,6 @@ class MapSyncService(
         try {
             remote.pushChanges(deviceId, batches)
         } catch (e: RemoteSyncException) {
-            // Dart clears the plan flag and keeps the changes queued for retry.
             if (e.planExpired) preferences.put(SyncPreferenceKeys.HAS_VALID_PLAN, "no")
             throw e
         }
@@ -95,12 +77,6 @@ class MapSyncService(
         return PushResult(queued.size, hasMore)
     }
 
-    /**
-     * Fetch and apply remote rows. Failed rows are retried once after the batch
-     * because a child may fail only until its parent (category/group) is
-     * applied. The cursor is saved only when at least one table key was
-     * returned, and it is the time taken *before* the request.
-     */
     override suspend fun fetch(): FetchResult {
         val key = masterKey() ?: return FetchResult(0, 0)
         val lastAt = preferences.get(SyncPreferenceKeys.LAST_CHANGES_FETCHED_AT)
@@ -138,8 +114,6 @@ class MapSyncService(
             }
         }
 
-        // The Dart app treats the presence of a table key as "had changes",
-        // even if the list is empty, and still advances the cursor.
         if (response.isNotEmpty()) {
             preferences.put(SyncPreferenceKeys.LAST_CHANGES_FETCHED_AT, cursorBeforeFetch)
         }
@@ -169,8 +143,6 @@ class MapSyncService(
 
         val task = mediaTaskFor(table, clean, hasThumbnail)
         if (task != null) {
-            // Prefer the stored data: the store rewrites data.path to the local
-            // media location, and a later file download must write there.
             val mediaData = store.localData(table, rowId) ?: decodeDataMap(clean["data"])
             changes.upcert(
                 Change(
@@ -192,10 +164,6 @@ class MapSyncService(
     companion object {
         const val ITEM_BATCH_LIMIT = 100
 
-        /**
-         * Port of the media-step selection at the end of `applyFetchedRow`.
-         * Returns null when the row has no media to download.
-         */
         fun mediaTaskFor(
             table: String,
             row: JsonObject,

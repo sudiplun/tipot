@@ -5,11 +5,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/**
- * Placeholder used until Phase 2 lands. Keeping it here lets the UI compile and
- * makes the expected seam explicit: the Compose layer never talks to Supabase
- * directly (unlike the Flutter pages).
- */
 class NoopSyncEngine : SyncEngine {
     private val _status = MutableStateFlow(SyncStatus())
     override val status = _status.asStateFlow()

@@ -4,13 +4,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
-/**
- * Linux desktop [SecureStorage] over libsecret's `secret-tool` CLI.
- *
- * `flutter_secure_storage_linux` uses libsecret directly; invoking
- * `secret-tool` with the same service/account attributes stores the values in
- * the user's Secret Service collection.
- */
 class JvmSecretToolSecureStorage(
     private val service: String = "ntsapp",
     private val label: String = "Note Safe",

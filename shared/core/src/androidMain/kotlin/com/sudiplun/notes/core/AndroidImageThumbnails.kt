@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import java.io.ByteArrayOutputStream
 
-/** Android version of Dart's `getImageThumbnail`. */
 actual object ImageThumbnails {
     actual fun create(bytes: ByteArray, maxSize: Int): ByteArray? {
         val source = runCatching {
@@ -16,11 +15,6 @@ actual object ImageThumbnails {
     }
 }
 
-/**
- * Scales a decoded frame to `maxSize` px wide and PNG-encodes it, like
- * `getImageThumbnail`; the video probe feeds its `MediaMetadataRetriever`
- * frame through this path.
- */
 internal fun Bitmap.toPngThumbnail(maxSize: Int): ByteArray? {
     val width = maxSize.coerceAtMost(this.width).coerceAtLeast(1)
     val height = (this.height.toDouble() * width / this.width)

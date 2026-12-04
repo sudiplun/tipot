@@ -16,8 +16,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Must run before the activity is started: it registers the activity
-        // result launchers used by the system integrations.
         val services = createAndroidAppServices(this, servicesScope, buildSyncConfig())
         enableEdgeToEdge()
         setContent { App(services) }
@@ -28,7 +26,6 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    /** The build's Supabase keys; empty when the build had no `.env`. */
     private fun buildSyncConfig(): SyncConfig? {
         val url = BuildConfig.SUPABASE_URL
         val key = BuildConfig.SUPABASE_KEY

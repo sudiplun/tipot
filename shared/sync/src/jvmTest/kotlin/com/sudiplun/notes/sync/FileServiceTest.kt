@@ -99,7 +99,6 @@ class FileServiceTest {
         assertEquals("user-1", remote.uploaded?.first)
         assertEquals("hash.png", remote.uploaded?.second)
 
-        // The stored size is the encrypted size, like the Flutter client.
         val expectedSize = crypto.encryptFile(plain).cipher.size.toLong()
         assertEquals(expectedSize, database.notesQueries.selectFileById("user-1|hash.png")
             .executeAsOne().size)
@@ -109,7 +108,6 @@ class FileServiceTest {
         assertEquals(1, row.partsUploaded)
         assertEquals(0L, queue.count())
 
-        // The uploaded bytes decrypt back with the row's wrapped key.
         val fileKey = crypto.decryptBytes(
             Base64.Default.decode(row.keyCipher),
             Base64.Default.decode(row.keyNonce),

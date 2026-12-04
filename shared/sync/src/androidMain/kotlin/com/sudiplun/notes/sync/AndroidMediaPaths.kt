@@ -3,13 +3,6 @@ package com.sudiplun.notes.sync
 import android.content.Context
 import java.io.File
 
-/**
- * Android `LocalMediaPaths`.
- *
- * Uses the app-private files directory as the documents directory, then joins
- * `mediaDir` (Flutter's secure-storage `media_dir`, `ntsmedia` by default), the
- * MIME directory and the file name — the same layout as Dart's `getFilePath`.
- */
 class AndroidMediaPaths(
     context: Context,
     private val mediaDir: String = LocalMediaPaths.DEFAULT_MEDIA_DIR,

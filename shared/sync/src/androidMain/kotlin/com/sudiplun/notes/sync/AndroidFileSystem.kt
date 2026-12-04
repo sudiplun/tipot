@@ -2,13 +2,6 @@ package com.sudiplun.notes.sync
 
 import java.io.File
 
-/**
- * Android `LocalFileSystem`.
- *
- * The media directory lives under the app-private files directory; only the
- * final path is computed by [AndroidMediaPaths]. Writes create the parent
- * directory the way Dart's `checkAndCreateDirectory` does.
- */
 class AndroidFileSystem : LocalFileSystem {
 
     override suspend fun read(path: String): ByteArray? {

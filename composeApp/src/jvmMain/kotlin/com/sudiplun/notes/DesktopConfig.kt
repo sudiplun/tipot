@@ -3,14 +3,6 @@ package com.sudiplun.notes
 import com.sudiplun.notes.sync.SyncConfig
 import java.io.File
 
-/**
- * Supabase keys for the desktop app, from the environment or a `.env` file —
- * the desktop equivalent of `--dart-define-from-file=.env`.
- *
- * The file is looked up in the working directory and its parents, so running
- * the app from `ntsapp-kmp/` finds the repo-root `.env`. Missing keys return
- * null and the app runs offline-only.
- */
 internal fun desktopSyncConfig(): SyncConfig? {
     val url = valueFor("SUPABASE_URL") ?: return null
     val key = valueFor("SUPABASE_KEY") ?: return null

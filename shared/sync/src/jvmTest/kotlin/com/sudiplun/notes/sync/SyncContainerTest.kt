@@ -45,7 +45,6 @@ class SyncContainerTest {
         mediaPaths = { JvmMediaPaths(documentsDir = root) },
         fileSystem = JvmFileSystem(),
         scope = this,
-        // No plugins: an installed client would reach the network.
         createClient = { createSupabaseClient(it.supabaseUrl, it.supabaseKey) {} },
         deviceStatuses = { deviceStatus },
         sessionFactory = { _, _ ->
@@ -64,7 +63,6 @@ class SyncContainerTest {
         val database = assertNotNull(container.database)
         assertEquals(0, database.notesQueries.selectAllCategories().executeAsList().size)
         assertNotNull(container.ftsBackend)
-        // The version marker is what stops the next start from re-creating.
         JdbcSqliteDriver("jdbc:sqlite:$path").use { driver ->
             assertEquals(NoteSafeDatabase.Schema.version, schemaVersion(driver))
         }
@@ -72,7 +70,6 @@ class SyncContainerTest {
 
     @Test
     fun adoptsALegacyFlutterVersionMarker() = runTest {
-        // The Flutter app left its v17 file behind; same columns, other marker.
         JdbcSqliteDriver("jdbc:sqlite:$path").use { legacy ->
             NoteSafeDatabase.Schema.create(legacy).value
             legacy.execute(null, "PRAGMA user_version = 17", 0)
@@ -119,8 +116,6 @@ class SyncContainerTest {
         container.syncOnce()
 
         val engine = assertNotNull(container.engine)
-        // The fake client has no Functions plugin, so the fetch step fails
-        // instead of reaching the network; the cycle must report it.
         assertNotNull(engine.status.value.error)
         assertTrue(!engine.status.value.running)
 
@@ -170,7 +165,6 @@ class SyncContainerTest {
     }
 }
 
-/** In-memory secure storage; the container never writes it here. */
 private class FakeSecureStorage : SecureStorage {
     private val values = mutableMapOf<String, String>()
     override suspend fun read(key: String): String? = values[key]

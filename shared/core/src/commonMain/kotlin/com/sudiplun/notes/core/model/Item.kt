@@ -4,7 +4,6 @@ import com.sudiplun.notes.core.ItemType
 import com.sudiplun.notes.core.MapCodec
 import kotlinx.serialization.Serializable
 
-/** Port of lib/models/model_item.dart — table `item`. */
 @Serializable
 data class Item(
     val id: String? = Category.randomId(),
@@ -41,7 +40,7 @@ data class Item(
             val type = when (rawType) {
                 is ItemType -> rawType
                 else -> ItemType.fromValue((rawType as? Number)?.toInt())
-                    ?: ItemType.TEXT // Dart throws on unknown values; default keeps the port resilient.
+                    ?: ItemType.TEXT
             }
             return Item(
                 id = m["id"] as? String ?: Category.randomId(),

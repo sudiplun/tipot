@@ -1,15 +1,7 @@
 package com.sudiplun.notes.core
 
-/**
- * Port of the change-queue state machine in `lib/models/model_change.dart`.
- *
- * A queued change walks through task steps, then is deleted. Media steps must
- * never be dropped when a row is edited, otherwise the file never reaches the
- * server and other devices receive a note without its attachment.
- */
 object SyncStateMachine {
 
-    /** Dart `getPushChangeTaskType(table, thumbnailIsNull, map)`. */
     fun pushChangeTaskType(
         table: String,
         thumbnailIsNull: Boolean,
@@ -34,14 +26,12 @@ object SyncStateMachine {
             ItemType.AUDIO,
             -> SyncChangeTask.PUSH_MAP_FILE
 
-            // DATE and unknown types fall through to the plain map push.
             else -> SyncChangeTask.PUSH_MAP
         }
 
         else -> SyncChangeTask.PUSH_MAP
     }
 
-    /** Dart `getNextSyncState(current)`. */
     fun nextSyncState(current: SyncChangeTask): SyncState = when (current) {
         SyncChangeTask.PUSH_MAP,
         SyncChangeTask.PUSH_FILE,
@@ -63,7 +53,6 @@ object SyncStateMachine {
         else -> SyncState.INITIAL
     }
 
-    /** Dart `getNextTaskType(current)`; [SyncChangeTask.DELETE] means "drop the row". */
     fun nextTaskType(current: SyncChangeTask): SyncChangeTask = when (current) {
         SyncChangeTask.DELETE,
         SyncChangeTask.PUSH_MAP,
@@ -88,7 +77,6 @@ object SyncStateMachine {
         SyncChangeTask.DELETE_THUMBNAIL -> SyncChangeTask.DELETE
     }
 
-    /** Dart `isMediaUploadTask(type)`. */
     fun isMediaUploadTask(type: SyncChangeTask?): Boolean = when (type) {
         SyncChangeTask.PUSH_MAP_FILE,
         SyncChangeTask.PUSH_MAP_THUMBNAIL,
@@ -101,7 +89,6 @@ object SyncStateMachine {
         else -> false
     }
 
-    /** Dart `nextTaskAfterUpdate(...)`, preserving an in-flight media upload. */
     fun nextTaskAfterUpdate(
         table: String,
         thumbnailIsNull: Boolean,

@@ -25,10 +25,6 @@ import org.jetbrains.compose.resources.stringResource
 import java.awt.Desktop
 import java.io.File
 
-/**
- * The desktop app has no embedded media framework, so this hands the file to
- * the system player (`xdg-open`, the same handler as the document opener).
- */
 @Composable
 actual fun PlatformMediaPlayer(
     path: String,

@@ -82,19 +82,6 @@ import com.sudiplun.notes.sync.BackupResult
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * `page_settings` down to its Restore row.
- *
- * Theme, Lock, Time format, Font size, Language and Auto-open group read and
- * write the local `setting` table through [AppSettings] — the same keys the
- * Flutter app uses, so a device that ran both apps keeps its choices. The
- * Language row opens Flutter's bottom-sheet list as a dialog and its reset
- * clears the `app_locale` override. Backup and Restore run
- * [com.sudiplun.notes.sync.BackupService]: the zip is shared on Android and
- * saved through the platform file dialog on the desktop, exactly like the
- * Dart page. The rows below Restore (review, share, desktop link, logging,
- * version) are not ported.
- */
 @Composable
 fun SettingsScreen(
     services: AppServices,
@@ -112,7 +99,6 @@ fun SettingsScreen(
     var languagePicker by remember { mutableStateOf(false) }
     var groups by remember { mutableStateOf(emptyList<GroupModel>()) }
 
-    // `_supportedLanguages`: the ARB locale codes with their native names.
     val languages = listOf(
         "ar" to stringResource(Res.string.languageArabic),
         "de" to stringResource(Res.string.languageGerman),
@@ -143,13 +129,11 @@ fun SettingsScreen(
     val errorTitleLabel = stringResource(Res.string.errorTitle)
     val shareText = stringResource(Res.string.hereIsTheBackupFile)
 
-    // `_loadAutoOpenGroup`: the row shows the group's title.
     LaunchedEffect(notes) {
         groups = notes?.let { runCatching { it.activeGroups() }.getOrDefault(emptyList()) }
             ?: emptyList()
     }
 
-    /** `createDownloadBackup`: share on mobile, save-file dialog on desktop. */
     fun createBackup() {
         if (backup == null || busy) return
         scope.launch {
@@ -181,7 +165,6 @@ fun SettingsScreen(
         }
     }
 
-    /** `restoreZipBackup`: pick the zip, extract it and re-insert its rows. */
     fun restoreBackup() {
         if (backup == null || busy) return
         scope.launch {
@@ -196,8 +179,6 @@ fun SettingsScreen(
             if (error != null) {
                 alert = errorTitleLabel to error
             } else {
-                // The restored `setting` rows (theme, font scale, ...) apply
-                // immediately, and the group picker sees the restored groups.
                 settings.load(services.settings)
                 groups = notes?.let { runCatching { it.activeGroups() }.getOrDefault(emptyList()) }
                     ?: emptyList()
@@ -252,7 +233,6 @@ fun SettingsScreen(
                                     if (!want) {
                                         scope.launch { settings.setLocalAuth(false) }
                                     } else {
-                                        // `_authenticate` before enabling.
                                         scope.launch {
                                             if (services.biometrics.unlock(authReason)) {
                                                 settings.setLocalAuth(true)
@@ -301,8 +281,6 @@ fun SettingsScreen(
                         label = stringResource(Res.string.fontSizeLabel),
                         trailing = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                // `reduceTextSizeTooltip`/`increaseTextSizeTooltip`
-                                // label these in Flutter; the glyphs stand alone here.
                                 TextButton(
                                     onClick = {
                                         scope.launch { settings.decreaseFontScale() }
@@ -363,8 +341,6 @@ fun SettingsScreen(
                             { groupPicker = true }
                         },
                     )
-                    // Both rows need the open database; without sync they
-                    // are shown disabled rather than silently doing nothing.
                     SettingsRow(
                         label = stringResource(Res.string.backupLabel),
                         onClick = if (backup != null) ({ createBackup() }) else null,
@@ -411,7 +387,6 @@ fun SettingsScreen(
                 groupPicker = false
                 scope.launch {
                     settings.setAutoOpenGroup(group.id)
-                    // Keep the row's subtitle in step with the new setting.
                     groups = notes?.let { runCatching { it.activeGroups() }.getOrDefault(groups) }
                         ?: groups
                 }
@@ -420,7 +395,6 @@ fun SettingsScreen(
     }
 }
 
-/** `_showAutoOpenGroupPicker`: the active groups with the current one checked. */
 @Composable
 private fun GroupPickerDialog(
     groups: List<GroupModel>,
@@ -451,10 +425,6 @@ private fun GroupPickerDialog(
     }
 }
 
-/**
- * `_showLanguagePicker`: every app language with its native name and a check
- * on the chosen one. Picking a row stores it; the row's reset clears it.
- */
 @Composable
 private fun LanguagePickerDialog(
     languages: List<Pair<String, String>>,
@@ -489,7 +459,6 @@ private fun LanguagePickerDialog(
     }
 }
 
-/** One `ListTile` of the page: label, optional subtitle and trailing widget. */
 @Composable
 private fun SettingsRow(
     label: String,

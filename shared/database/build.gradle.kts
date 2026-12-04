@@ -43,11 +43,7 @@ sqldelight {
     databases {
         create("NoteSafeDatabase") {
             packageName.set("com.sudiplun.notes.database")
-            // UPSERT (ON CONFLICT ... DO UPDATE) needs SQLite >= 3.24.
             dialect("app.cash.sqldelight:sqlite-3-38-dialect:${libs.versions.sqldelight.get()}")
-            // The Flutter app ships schema version 17. SQLDelight's schema
-            // version starts at 1 for a fresh KMP install; migrations from the
-            // legacy file are handled in Phase 2 (see LegacyMigrationPlan.md).
             schemaOutputDirectory.set(file("src/commonMain/sqldelight/databases"))
         }
     }

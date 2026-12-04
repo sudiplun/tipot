@@ -1,9 +1,5 @@
 package com.sudiplun.notes.crypto
 
-/**
- * Minimal libsodium surface used by Note Safe. Implemented on JVM/Android with
- * LazySodium; a C-interop actual can be added for iOS/macOS later.
- */
 interface SodiumBackend {
     fun randomBytes(size: Int): ByteArray
     fun secretBoxKeygen(): ByteArray
@@ -15,13 +11,11 @@ interface SodiumBackend {
     fun secretStreamInitPull(header: ByteArray, key: ByteArray): SecretStreamPull
 }
 
-/** Stateful push side of crypto_secretstream_xchacha20poly1305. */
 interface SecretStreamPush {
     val header: ByteArray
     fun push(message: ByteArray, tag: Byte): ByteArray
 }
 
-/** Stateful pull side of crypto_secretstream_xchacha20poly1305. */
 interface SecretStreamPull {
     fun pull(cipher: ByteArray): SecretStreamChunk
 }
@@ -49,8 +43,7 @@ object SodiumConstants {
     const val TAG_MESSAGE: Byte = 0
     const val TAG_FINAL: Byte = 3
 
-    // From Dart: opsLimitSensitive * 4, memLimitModerate, Argon2id13.
     const val ARGON2ID_OPS_LIMIT = 16L
     const val ARGON2ID_MEM_LIMIT = 268_435_456L
-    const val ARGON2ID_ALG = 2 // crypto_pwhash_ALG_ARGON2ID13
+    const val ARGON2ID_ALG = 2
 }

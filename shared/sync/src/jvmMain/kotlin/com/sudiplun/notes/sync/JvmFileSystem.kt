@@ -2,13 +2,6 @@ package com.sudiplun.notes.sync
 
 import java.io.File
 
-/**
- * JVM Desktop `LocalFileSystem`.
- *
- * Files live under `documentsDir/<mediaDir>/<mimeDirectory>/`; only the final
- * path is computed by [JvmMediaPaths]. Writes create the parent directory the
- * way Dart's `checkAndCreateDirectory` does.
- */
 class JvmFileSystem : LocalFileSystem {
 
     override suspend fun read(path: String): ByteArray? {

@@ -11,7 +11,6 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** `thmbs` table columns needed to decrypt a thumbnail object. */
 @Serializable
 data class ThumbnailKeys(
     @SerialName("cipher_nonce") val cipherNonce: String,
@@ -19,47 +18,33 @@ data class ThumbnailKeys(
     @SerialName("key_nonce") val keyNonce: String,
 )
 
-/** Raised when the `thmbs` bucket has no object for a row (HTTP 404). */
 class ThumbnailNotFoundException(path: String) :
     Exception("Thumbnail not found: $path")
 
-/** Local thumbnail read/write; writes must not advance `updated_at`. */
 interface LocalThumbnailStore {
     suspend fun getThumbnail(table: String, rowId: String): ByteArray?
     suspend fun saveThumbnail(table: String, rowId: String, thumbnail: ByteArray)
 
-    /** False when the row was deleted before its thumbnail arrived. */
     suspend fun rowExists(table: String, rowId: String): Boolean
 }
 
-/** The two halves of a thumbnail transfer: storage object + `thmbs` keys row. */
 interface RemoteThumbnailApi {
     suspend fun upload(userId: String, rowId: String, cipher: ByteArray)
     suspend fun upsertKeys(changeId: String, keys: ThumbnailKeys)
     suspend fun fetchKeys(changeId: String): ThumbnailKeys?
 
-    /** @throws ThumbnailNotFoundException when the object is gone. */
     suspend fun download(userId: String, rowId: String): ByteArray
 
     suspend fun delete(userId: String, rowId: String)
     suspend fun deleteKeys(changeId: String)
 }
 
-/** The thumbnail half of the sync cycle, as driven by the orchestrator. */
 interface ThumbnailSteps {
     suspend fun delete(): Int
     suspend fun push(): Int
     suspend fun fetch(): Int
 }
 
-/**
- * Port of `pushThumbnails` / `fetchThumbnails` from utils_sync.dart.
- *
- * Bucket `thmbs`, object `$userId/$rowId`; the object body is the secretbox
- * ciphertext of the raw thumbnail bytes, and the `thmbs` row holds the key
- * material under the change id. A change whose thumbnail is absent (locally or
- * remotely) is advanced instead of being retried forever.
- */
 @OptIn(ExperimentalEncodingApi::class)
 class ThumbnailService(
     private val crypto: CryptoService,
@@ -70,7 +55,6 @@ class ThumbnailService(
     private val onError: (String, Throwable) -> Unit = { _, _ -> },
 ) : ThumbnailSteps {
 
-    /** Port of `deleteThumbnails`: object, then `thmbs` row, then advance. */
     override suspend fun delete(): Int {
         val queued = changes.byType(SyncChangeTask.DELETE_THUMBNAIL)
         var deleted = 0
@@ -125,7 +109,6 @@ class ThumbnailService(
         val (userId, rowId) = splitChangeId(change.id) ?: return false
         val thumbnail = local.getThumbnail(change.name, rowId)
         if (thumbnail == null) {
-            // Nothing to upload; do not block the file step behind it.
             advance(change)
             return false
         }
@@ -148,14 +131,12 @@ class ThumbnailService(
     private suspend fun fetchOne(change: Change): Boolean {
         val (userId, rowId) = splitChangeId(change.id) ?: return false
         if (!local.rowExists(change.name, rowId)) {
-            // The row was deleted locally while the change was queued.
             advance(change)
             return false
         }
 
         val keys = remote.fetchKeys(change.id)
         if (keys == null) {
-            // The remote row has no thumbnail (the note may just not have one).
             advance(change)
             return false
         }
@@ -185,7 +166,6 @@ class ThumbnailService(
         return true
     }
 
-    /** `ModelChange.upgradeSyncTask`: move one step, deleting terminal steps. */
     private fun advance(change: Change) {
         val current = SyncChangeTask.fromValue(change.type) ?: return
         val next = SyncStateMachine.nextTaskType(current)

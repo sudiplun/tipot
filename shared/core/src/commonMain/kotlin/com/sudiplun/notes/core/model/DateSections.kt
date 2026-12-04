@@ -5,14 +5,8 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
-/** One day's notes, in the order the store returned them (newest first). */
 data class DateSection(val date: LocalDate, val notes: List<Item>)
 
-/**
- * Port of the date rows that Flutter builds in `PageItems._addItemsToDisplayList`:
- * notes are grouped by their local calendar day and a date row is rendered above
- * each group when the group has Date/Time enabled.
- */
 object DateSections {
     fun sections(
         items: List<Item>,
@@ -28,11 +22,6 @@ object DateSections {
         return groups.map { DateSection(it.key, it.value) }
     }
 
-    /**
-     * Lazy-list row of the first section at or before [date]: one date row plus
-     * every note above it. A date older than the list jumps to the last
-     * section; a future date jumps to the first.
-     */
     fun rowIndex(sections: List<DateSection>, date: LocalDate): Int {
         var index = 0
         var last = 0

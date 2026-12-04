@@ -104,7 +104,6 @@ class BackupServiceTest {
         assertTrue(File(dumps, "item.txt").readText().contains("buy milk"))
 
         ZipFile(zipPath).use { zip ->
-            // Flutter's encoder keeps the directory name of what it adds.
             assertTrue(zip.getEntry("ntsbackup/category.txt") != null)
             assertTrue(zip.getEntry("ntsmedia/image/photo.png") != null)
         }
@@ -117,7 +116,6 @@ class BackupServiceTest {
         media.writeBytes(byteArrayOf(1, 2, 3))
         val zipPath = service.createBackup().path!!
 
-        // Wipe everything the way a fresh install after the backup would.
         val queries = database.notesQueries
         driver.execute(null, "DELETE FROM item", 0)
         driver.execute(null, "DELETE FROM itemgroup", 0)
@@ -133,7 +131,6 @@ class BackupServiceTest {
         assertEquals(0L, category.archived_at)
         val group = queries.selectAllGroups().executeAsList().single()
         assertEquals("category-1", group.category_id)
-        // The `data` map round-trips as stored text, so group settings survive.
         assertEquals("{\"date_time\":1,\"note_border\":0}", group.data_)
         val item = queries.selectAllItems().executeAsList().single()
         assertEquals("buy milk", item.text)
@@ -142,7 +139,6 @@ class BackupServiceTest {
     }
 }
 
-/** In-memory secure storage with the two directories Flutter always reads. */
 private class BackupSecureStorage : SecureStorage {
     private val values = mutableMapOf<String, String>()
 

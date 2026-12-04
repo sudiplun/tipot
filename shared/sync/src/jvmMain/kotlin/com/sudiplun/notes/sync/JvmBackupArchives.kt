@@ -5,10 +5,6 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-/**
- * Desktop `BackupArchives` over `java.util.zip`, mirroring the `archive`
- * package calls in `utils/backup_restore.dart`.
- */
 class JvmBackupArchives : BackupArchives {
 
     override suspend fun emptyDir(path: String): String? = runCatching {
@@ -47,7 +43,6 @@ class JvmBackupArchives : BackupArchives {
             var entry: ZipEntry? = input.nextEntry
             while (entry != null) {
                 val target = File(base, entry.name).canonicalFile
-                // Refuse entries that climb out of the destination directory.
                 if (target.path == base.path || target.path.startsWith(base.path + File.separator)) {
                     if (entry.isDirectory) {
                         target.mkdirs()
