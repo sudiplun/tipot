@@ -47,7 +47,10 @@ kotlin {
             runtimeOnly(libs.lazysodium.java)
         }
         androidMain.dependencies {
-            implementation(libs.lazysodium.android)
+            implementation("com.goterl:lazysodium-android:${libs.versions.lazysodium.get()}") {
+                exclude(group = "net.java.dev.jna", module = "jna")
+            }
+            implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
         }
         jvmTest.dependencies {
             implementation(libs.kotlin.test)
