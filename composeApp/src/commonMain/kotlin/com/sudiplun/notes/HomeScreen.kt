@@ -89,12 +89,14 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
 import com.sudiplun.notes.core.ContactData
 import com.sudiplun.notes.core.ContactEntry
+import com.sudiplun.notes.core.ContactInfo
 import com.sudiplun.notes.core.ItemType
 import com.sudiplun.notes.core.LocationAccess
 import com.sudiplun.notes.core.LocationData
 import com.sudiplun.notes.core.GeoPosition
 import com.sudiplun.notes.core.LocationResult
 import com.sudiplun.notes.core.MediaData
+import com.sudiplun.notes.core.SyncState
 import com.sudiplun.notes.core.WaveformSamples
 import com.sudiplun.notes.core.formatFullDate
 import com.sudiplun.notes.core.model.Category
@@ -118,7 +120,13 @@ import com.sudiplun.notes.resources.changeTaskTypeTooltip
 import com.sudiplun.notes.resources.dateTimeToggleLabel
 import com.sudiplun.notes.resources.closeTooltip
 import com.sudiplun.notes.resources.colorLabel
+import com.sudiplun.notes.resources.contactAddressesLabel
 import com.sudiplun.notes.resources.contactAttachmentLabel
+import com.sudiplun.notes.resources.contactEmailsLabel
+import com.sudiplun.notes.resources.contactFirstNameLabel
+import com.sudiplun.notes.resources.contactLastNameLabel
+import com.sudiplun.notes.resources.contactNameLabel
+import com.sudiplun.notes.resources.contactPhonesLabel
 import com.sudiplun.notes.resources.deleteGroupButtonLabel
 import com.sudiplun.notes.resources.editGroupMenuItemLabel
 import com.sudiplun.notes.resources.editGroupTitle
@@ -131,6 +139,7 @@ import com.sudiplun.notes.resources.fileSizeUnitGigabytes
 import com.sudiplun.notes.resources.fileSizeUnitKilobytes
 import com.sudiplun.notes.resources.fileSizeUnitMegabytes
 import com.sudiplun.notes.resources.fileSizeZero
+import com.sudiplun.notes.resources.downloadTooltip
 import com.sudiplun.notes.resources.filesAttachmentLabel
 import com.sudiplun.notes.resources.goToDateLabel
 import com.sudiplun.notes.resources.grantPermissionButtonLabel
@@ -278,6 +287,8 @@ fun HomeScreen(
     var dialog by remember { mutableStateOf<HomeDialog?>(null) }
     var editing by remember { mutableStateOf<Item?>(null) }
     var viewing by remember { mutableStateOf<Item?>(null) }
+    // A location note whose coordinate is being picked again.
+    var editingLocation by remember { mutableStateOf<Item?>(null) }
     var recordingDialog by remember { mutableStateOf(false) }
     var locationDialog by remember { mutableStateOf(false) }
     var contactDialog by remember { mutableStateOf(false) }
@@ -926,6 +937,16 @@ fun HomeScreen(
                                 act { it.setItemCompleted(item.id!!, completed) }
                             },
                             onOpenMedia = ::openMedia,
+                            onDownload = { item ->
+                                val sync = services.sync
+                                if (sync != null) {
+                                    scope.launch {
+                                        runCatching { sync.downloadMedia(item.id!!) }
+                                            .onSuccess { if (!it) error = fileNotAvailable }
+                                            .onFailure { error = it.message ?: it.toString() }
+                                    }
+                                }
+                            },
                         )
                     }
                 }
@@ -1053,6 +1074,31 @@ fun HomeScreen(
             onStarChange = { starred -> act { it.setItemStarred(item.id!!, starred) } },
             onPinChange = { pinned -> act { it.setItemPinned(item.id!!, pinned) } },
             onArchive = { mutate { it.archiveItem(item.id!!) } },
+            onDataChange = { data -> act { it.updateItemData(item.id!!, data) } },
+            onContactChange = { data, text ->
+                act { it.updateContactItem(item.id!!, data, text) }
+            },
+            onPickLocation = {
+                editingLocation = item
+                editing = null
+            },
+        )
+    }
+
+    editingLocation?.let { item ->
+        LocationPickerDialog(
+            location = services.location,
+            initial = LocationData.parse(item.data),
+            onDismiss = { editingLocation = null },
+            onPick = { latitude, longitude ->
+                editingLocation = null
+                act {
+                    it.updateItemData(
+                        item.id!!,
+                        LocationData.encode(latitude, longitude),
+                    )
+                }
+            },
         )
     }
 
@@ -1416,6 +1462,7 @@ private fun NoteList(
     onClick: (Item) -> Unit,
     onToggleCompleted: (Item, Boolean) -> Unit,
     onOpenMedia: (Item) -> Unit = {},
+    onDownload: (Item) -> Unit = {},
     noteBorder: Boolean = true,
 ) {
     val rows: List<Any> = remember(items, sections, showDateTime) {
@@ -1466,14 +1513,21 @@ private fun NoteList(
                 if (contact) ContactData.parse(item.data) else null
             }
             val title = info?.title ?: item.text
+            val downloadable = item.state == SyncState.DOWNLOADABLE.value
             Card(
-                modifier = Modifier.clickable {
-                    when {
-                        image || video || audio || document || location ->
-                            onOpenMedia(item)
-                        else -> onClick(item)
-                    }
-                },
+                modifier = Modifier.combinedClickable(
+                    onClick = {
+                        when {
+                            downloadable -> onDownload(item)
+                            image || video || audio || document || location ->
+                                onOpenMedia(item)
+                            else -> onClick(item)
+                        }
+                    },
+                    // A long press opens the editor, which carries the
+                    // media, location and contact payload forms.
+                    onLongClick = { onClick(item) },
+                ),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -1530,6 +1584,13 @@ private fun NoteList(
                             .padding(8.dp),
                     ) {
                     Column(Modifier.fillMaxWidth()) {
+                        if (downloadable) {
+                            Text(
+                                stringResource(Res.string.downloadTooltip),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                         when {
                             image && thumbnail != null -> Unit
                             image -> Text(
@@ -2246,13 +2307,30 @@ private fun NoteEditorDialog(
     onStarChange: (Boolean) -> Unit,
     onPinChange: (Boolean) -> Unit,
     onArchive: () -> Unit,
+    onDataChange: (String) -> Unit,
+    onContactChange: (String, String) -> Unit,
+    onPickLocation: () -> Unit,
 ) {
     var current by remember(item.id) { mutableStateOf(item) }
     var value by remember(item.id) { mutableStateOf(item.text) }
     var saved by remember(item.id) { mutableStateOf(item.text.trim()) }
+    var payload by remember(item.id) { mutableStateOf(item.data) }
     var showGroups by remember(item.id) { mutableStateOf(false) }
     val task = current.type == ItemType.TASK || current.type == ItemType.COMPLETED_TASK
     val completed = current.type == ItemType.COMPLETED_TASK
+    val location = current.type == ItemType.LOCATION
+    val contact = current.type == ItemType.CONTACT
+    val media = current.type == ItemType.IMAGE || current.type == ItemType.VIDEO ||
+        current.type == ItemType.AUDIO || current.type == ItemType.DOCUMENT
+    val mediaInfo = remember(item.id) {
+        if (media) MediaData.parse(payload) else null
+    }
+    var mediaTitle by remember(item.id) {
+        mutableStateOf(mediaInfo?.title.orEmpty())
+    }
+    var savedMediaTitle by remember(item.id) {
+        mutableStateOf(mediaInfo?.title.orEmpty())
+    }
 
     fun setType(type: ItemType) {
         current = current.copy(type = type)
@@ -2269,9 +2347,28 @@ private fun NoteEditorDialog(
         saved = trimmed
     }
 
+    // The media title saves on the same pause, so a rename is one change.
+    LaunchedEffect(mediaTitle) {
+        val trimmed = mediaTitle.trim()
+        if (!media || trimmed == savedMediaTitle) return@LaunchedEffect
+        delay(700)
+        MediaData.withTitle(payload, trimmed)?.let { rewritten ->
+            payload = rewritten
+            onDataChange(rewritten)
+        }
+        savedMediaTitle = trimmed
+    }
+
     fun close() {
         val trimmed = value.trim()
         if (trimmed.isNotEmpty() && trimmed != saved) onSave(trimmed)
+        val title = mediaTitle.trim()
+        if (media && title != savedMediaTitle) {
+            MediaData.withTitle(payload, title)?.let { rewritten ->
+                payload = rewritten
+                onDataChange(rewritten)
+            }
+        }
         onDismiss()
     }
 
@@ -2280,12 +2377,51 @@ private fun NoteEditorDialog(
         title = { Text(stringResource(Res.string.editNoteTooltip)) },
         text = {
             Column {
-                OutlinedTextField(
-                    value = value,
-                    onValueChange = { value = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 3,
-                )
+                // A typed note carries its content in `data`, so its free
+                // text (the `DND|#..` marker) is not editable here.
+                if (!media && !location && !contact) {
+                    OutlinedTextField(
+                        value = value,
+                        onValueChange = { value = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3,
+                    )
+                }
+                if (media) {
+                    OutlinedTextField(
+                        value = mediaTitle,
+                        onValueChange = { mediaTitle = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text(stringResource(Res.string.titleInputLabel)) },
+                    )
+                }
+                if (location) {
+                    val position = remember(item.id) { LocationData.parse(payload) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            position?.let { "${it.latitude}, ${it.longitude}" }
+                                ?: stringResource(Res.string.locationItemLabel),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        TextButton(onClick = onPickLocation) {
+                            Text(stringResource(Res.string.selectLocationTitle))
+                        }
+                    }
+                }
+                if (contact) {
+                    ContactPayloadFields(
+                        data = payload,
+                        onSave = { data, text ->
+                            payload = data
+                            onContactChange(data, text)
+                        },
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2366,6 +2502,106 @@ private fun NoteEditorDialog(
     )
 }
 
+/**
+ * The contact payload form: name, first/last name and the phone, email and
+ * address lists (one entry per line), saved back into `data` and the
+ * `DND|#contact|..` note text in one edit.
+ */
+@Composable
+private fun ContactPayloadFields(
+    data: String?,
+    onSave: (String, String) -> Unit,
+) {
+    val info = remember(data) { ContactData.parse(data) }
+    var expanded by remember(data) { mutableStateOf(false) }
+    var name by remember(data) { mutableStateOf(info?.name.orEmpty()) }
+    var firstName by remember(data) { mutableStateOf(info?.firstName.orEmpty()) }
+    var lastName by remember(data) { mutableStateOf(info?.lastName.orEmpty()) }
+    var phones by remember(data) { mutableStateOf(info?.phones.orEmpty().joinToString("\n")) }
+    var emails by remember(data) { mutableStateOf(info?.emails.orEmpty().joinToString("\n")) }
+    var addresses by remember(data) {
+        mutableStateOf(info?.addresses.orEmpty().joinToString("\n"))
+    }
+    val canSave = name.isNotBlank() || phones.isNotBlank() ||
+        emails.isNotBlank() || addresses.isNotBlank()
+
+    fun lines(text: String): List<String> =
+        text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+
+    TextButton(onClick = { expanded = !expanded }) {
+        Text(stringResource(Res.string.contactAttachmentLabel))
+    }
+    if (expanded) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 320.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(stringResource(Res.string.contactNameLabel)) },
+            )
+            OutlinedTextField(
+                value = firstName,
+                onValueChange = { firstName = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(stringResource(Res.string.contactFirstNameLabel)) },
+            )
+            OutlinedTextField(
+                value = lastName,
+                onValueChange = { lastName = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(stringResource(Res.string.contactLastNameLabel)) },
+            )
+            OutlinedTextField(
+                value = phones,
+                onValueChange = { phones = it },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 2,
+                label = { Text(stringResource(Res.string.contactPhonesLabel)) },
+            )
+            OutlinedTextField(
+                value = emails,
+                onValueChange = { emails = it },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 2,
+                label = { Text(stringResource(Res.string.contactEmailsLabel)) },
+            )
+            OutlinedTextField(
+                value = addresses,
+                onValueChange = { addresses = it },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 2,
+                label = { Text(stringResource(Res.string.contactAddressesLabel)) },
+            )
+            TextButton(
+                enabled = canSave,
+                onClick = {
+                    val edited = ContactInfo(
+                        name = name.trim(),
+                        firstName = firstName.trim(),
+                        lastName = lastName.trim(),
+                        phones = lines(phones),
+                        emails = lines(emails),
+                        addresses = lines(addresses),
+                    )
+                    onSave(ContactData.encode(edited), ContactData.encodeText(edited))
+                    expanded = false
+                },
+            ) {
+                Text(stringResource(Res.string.okButtonLabel))
+            }
+        }
+    }
+}
+
 private const val DEFAULT_MAP_LATITUDE = 20.5937
 private const val DEFAULT_MAP_LONGITUDE = 78.9629
 
@@ -2379,15 +2615,21 @@ private fun LocationPickerDialog(
     location: LocationAccess,
     onDismiss: () -> Unit,
     onPick: (Double, Double) -> Unit,
+    initial: GeoPosition? = null,
 ) {
-    // Flutter's initial camera: India at zoom 5.
-    var selected by remember {
-        mutableStateOf(GeoPosition(DEFAULT_MAP_LATITUDE, DEFAULT_MAP_LONGITUDE))
+    // Flutter's initial camera: India at zoom 5; an existing location note
+    // starts on its own coordinate instead.
+    var selected by remember(initial) {
+        mutableStateOf(initial ?: GeoPosition(DEFAULT_MAP_LATITUDE, DEFAULT_MAP_LONGITUDE))
     }
     // A current/last-known fix moves the camera, unlike a map tap.
-    var focus by remember { mutableStateOf<GeoPosition?>(null) }
-    var latitudeText by remember { mutableStateOf("") }
-    var longitudeText by remember { mutableStateOf("") }
+    var focus by remember(initial) { mutableStateOf(initial) }
+    var latitudeText by remember(initial) {
+        mutableStateOf(initial?.latitude?.toString() ?: "")
+    }
+    var longitudeText by remember(initial) {
+        mutableStateOf(initial?.longitude?.toString() ?: "")
+    }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val serviceDisabled = stringResource(Res.string.pleaseEnableLocationServicesContent)
@@ -2400,8 +2642,8 @@ private fun LocationPickerDialog(
 
     // `_getLastLocation`: quiet on open, no permission prompt. Flutter skips
     // it on Linux, so the desktop coordinate form does too.
-    LaunchedEffect(location) {
-        if (!platformHasMapPicker) return@LaunchedEffect
+    LaunchedEffect(location, initial) {
+        if (!platformHasMapPicker || initial != null) return@LaunchedEffect
         location.lastKnownIfPermitted()?.let {
             selected = it
             focus = it

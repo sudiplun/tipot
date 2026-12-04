@@ -8,6 +8,12 @@ plugins {
 }
 
 kotlin {
+    // `LocalAppLocale` is an expect object, the shape the resources guide
+    // uses for the runtime locale; the feature is still marked Beta.
+    compilerOptions {
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
+
     jvm()
     // AGP 9: a KMP module configures its Android target through the
     // Android-KMP library plugin; the application entry point lives in

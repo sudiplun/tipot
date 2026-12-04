@@ -214,6 +214,33 @@ class FileService(
         return fetched
     }
 
+    suspend fun downloadOnDemand(
+        userId: String,
+        itemId: String,
+        fileName: String,
+        filePath: String,
+    ): Boolean {
+        local.setRowState(NotesStore.TABLE_ITEM, itemId, SyncState.DOWNLOADING)
+        val downloaded = runCatching {
+            val server = remote.fetchRow("$userId|$fileName") ?: return@runCatching false
+            if (server.uploadedAt == 0L) return@runCatching false
+            val key = decryptFileKey(server.keyCipher, server.keyNonce)
+                ?: return@runCatching false
+            val cipher = remote.download(userId, fileName)
+            val plain = crypto.decryptFile(cipher, key)
+            files.write(filePath, plain)
+            true
+        }.onFailure {
+            onError("downloadOnDemand|$fileName", it)
+        }.getOrDefault(false)
+        local.setRowState(
+            NotesStore.TABLE_ITEM,
+            itemId,
+            if (downloaded) SyncState.DOWNLOADED else SyncState.DOWNLOADABLE,
+        )
+        return downloaded
+    }
+
     private suspend fun deleteOne(change: Change): Boolean {
         val (userId, _) = splitChangeId(change.id) ?: run {
             advance(change)

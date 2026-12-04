@@ -2,7 +2,9 @@ package com.sudiplun.notes.sync
 
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
+import com.sudiplun.notes.core.ContactData
 import com.sudiplun.notes.core.ContactEntry
+import com.sudiplun.notes.core.ContactInfo
 import com.sudiplun.notes.core.FtsBackend
 import com.sudiplun.notes.core.ItemType
 import com.sudiplun.notes.core.MapCodec
@@ -811,28 +813,20 @@ class NotesStore(
     )
 
     suspend fun createContactItem(groupId: String, contact: ContactEntry): ItemModel {
-        val name = contact.displayName.orEmpty()
-        val firstName = contact.firstName.orEmpty()
-        val lastName = contact.lastName.orEmpty()
-        val phones = contact.phones
-        val emails = contact.emails
-        val addresses = contact.addresses
-        val data = JsonObject(
-            buildMap<String, JsonElement> {
-                put("name", JsonPrimitive(name))
-                put("first", JsonPrimitive(firstName))
-                put("last", JsonPrimitive(lastName))
-                put("phones", JsonArray(phones.map { JsonPrimitive(it) }))
-                put("emails", JsonArray(emails.map { JsonPrimitive(it) }))
-                put("addresses", JsonArray(addresses.map { JsonPrimitive(it) }))
-            },
-        ).toString()
+        val info = ContactInfo(
+            name = contact.displayName.orEmpty(),
+            firstName = contact.firstName.orEmpty(),
+            lastName = contact.lastName.orEmpty(),
+            phones = contact.phones,
+            emails = contact.emails,
+            addresses = contact.addresses,
+        )
         return createRichItem(
             groupId = groupId,
-            text = "DND|#contact|$name|$firstName|$lastName|${phones.joinToString("|")}",
+            text = ContactData.encodeText(info),
             type = ItemType.CONTACT,
             thumbnail = contact.photoThumbnail,
-            data = data,
+            data = ContactData.encode(info),
         )
     }
 
@@ -899,6 +893,19 @@ class NotesStore(
         data: String?,
         pushToSync: Boolean = true,
     ): ItemModel? = editItem(itemId, pushToSync) { it.copy(data = data) }
+
+    /**
+     * A contact edit rewrites both halves of the note: the `data` map and the
+     * `DND|#contact|..` text that search and older clients read.
+     */
+    suspend fun updateContactItem(
+        itemId: String,
+        data: String,
+        text: String,
+        pushToSync: Boolean = true,
+    ): ItemModel? = editItem(itemId, pushToSync) {
+        it.copy(data = data, text = text)
+    }
 
     /**
      * `ModelItem.update(["type"])`: a checklist task is a text row whose type

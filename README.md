@@ -21,7 +21,7 @@ gaps and packaging deferred until after the mobile release.
 | 2–3 | Auth + onboarding | ✅ Sign-in/sign-up, device registration, password or 24-word master-key setup, Compose flow |
 | 3 | Platform services (keystore, biometrics, background sync, system integrations) | ✅ Backends + `AppServices` composition root wired into the shell |
 | 4 | Rich media & maps | 🚧 Image/doc/location/contact/video/audio notes, thumbnails, pickers, a paged media viewer with zoom, playback, audio recording with a live waveform and a recorded WAV's playback waveform + seek bar, a MapLibre map picker on Android and contact detail |
-| 5 | Full Compose UI port | 🚧 Home, editor, search, trash, ordering, group edit, settings and DND screens are in; the settings language row and the rows below Restore are out |
+| 5 | Full Compose UI port | 🚧 Home, editor, search, trash, ordering, group edit, settings (including the language picker) and DND screens are in; the rows below Restore are out |
 | 6 | CI/CD & release packaging | ⬜ Android release first, desktop packaging after the mobile release |
 
 ## Modules
@@ -129,7 +129,9 @@ Implemented in `shared:sync`:
 - `DefaultSyncEngine` — the push → fetch → media cycle with debounce,
   heartbeat, re-run on a full item batch and typed failure events.
 - `ThumbnailService` / `FileService` — encrypted `thmbs` and `media`
-  transfers with the 50 MiB upload / 20 MiB auto-download limits.
+  transfers with the 50 MiB upload / 20 MiB auto-download limits, plus
+  on-demand download for larger files (the list shows `Download`, then opens
+  the media once the row reaches `downloaded`).
 - `RealtimeSyncCoordinator` — `sync_events` subscription with the 5 → 60 s
   retry backoff and the 60 s fallback poll.
 - `SyncContainer` — opens the database (`openNoteSafeDatabase`), builds the
@@ -231,6 +233,9 @@ media upload steps. The note list shows the thumbnail or the document name
 and size; an image opens in a full-screen viewer and a document opens through
 the platform file handler. Location notes are created from a coordinate
 picker (fields plus "use current location") and open in the platform map app;
+a long press on a row opens the editor, where a media note's title, a
+location's coordinates and a contact's fields can be rewritten
+(`updateItemData` / `updateContactItem`);
 contact notes are created from the device contact list (permission, photo and
 phones) and their row shows the name, phones and photo. Video and audio
 picked through Files become video/audio notes (`DND|#video|name` /
@@ -268,16 +273,18 @@ rounded `surfaceContainerLow` card, and off removes it.
 
 The home menu's `settingsTitle` entry opens the ported settings page
 (`page_settings` down to its Restore row): dark-mode theme, biometric Lock,
-time format, 10% font-size steps, the auto-open group, and zip Backup /
-Restore. Values live in the local `setting` table under Flutter's keys, so a
-device that ran both apps keeps its choices. Theme, font scale and the
-auto-open group apply immediately (the first two through `AppSettings` in the
-shell). Backup writes the four table dumps plus the media folder into
-`<backup_dir>_<yyyyMMdd>.zip` — the same layout Flutter produces — sharing it
-on Android and saving it through the platform dialog on the desktop; Restore
-extracts the zip and re-inserts every row. The language picker is not ported
-because Compose resources 1.8.2 has no public runtime-locale API, and the
-rows below Restore (review, share, desktop link, logging, version) are out of
+time format, 10% font-size steps, language, the auto-open group, and zip
+Backup / Restore. Values live in the local `setting` table under Flutter's
+keys, so a device that ran both apps keeps its choices. Theme, font scale,
+language and the auto-open group apply immediately (the first three through
+`AppSettings` in the shell; the language row changes the platform locale
+through the `LocalAppLocale` expect/actual, see `SESSION_HANDOFF.md` §4.48).
+Backup writes the
+four table dumps plus the media folder into `<backup_dir>_<yyyyMMdd>.zip` —
+the same layout Flutter produces — sharing it on Android and saving it
+through the platform dialog on the desktop; Restore extracts the zip and
+re-inserts every row. The rows below Restore (review, share, desktop link,
+logging, version) are out of
 scope; time format is stored but the KMP lists show date-only rows.
 
 Search is paged like `page_search`: ten results per request, the next page
@@ -290,8 +297,7 @@ The DND page's FAB creates a home-level group: the same title/Date-Time
 dialog as a category's groups, filed under the hidden `DND` category, and the
 new group's notes page opens right after (`createNoteGroup`'s behaviour).
 
-Not ported yet: `group_id` edits, the contact's
-first/last/emails/addresses and "add to contacts",
+Not ported yet: Flutter's contact "add to contacts",
 desktop video metadata/thumbnails,
 Flutter's
  full-spectrum colour picker and `task_mode`,

@@ -2,6 +2,7 @@ package com.sudiplun.notes.sync
 
 import com.sudiplun.notes.core.FtsBackend
 import com.sudiplun.notes.core.ImageThumbnails
+import com.sudiplun.notes.core.MediaData
 import com.sudiplun.notes.core.SecureStorage
 import com.sudiplun.notes.crypto.CryptoService
 import com.sudiplun.notes.database.ChangeQueue
@@ -184,9 +185,22 @@ class SyncContainer(
     /** Reads a media file for the audio waveform; null when it is absent. */
     suspend fun readMediaBytes(path: String): ByteArray? = fileSystem.read(path)
 
+    private var fileSteps: FileService? = null
+
     /** Local note CRUD for the home screens; null until [start] opened the DB. */
     var notes: NotesStore? = null
         private set
+
+    suspend fun downloadMedia(itemId: String): Boolean {
+        val store = database ?: return false
+        val userId = sessionRef?.userId ?: return false
+        val row = store.notesQueries.selectItemById(itemId).executeAsOneOrNull()
+            ?: return false
+        val data = MediaData.parse(row.data_) ?: return false
+        val name = data.name ?: return false
+        val path = data.path ?: return false
+        return fileSteps?.downloadOnDemand(userId, itemId, name, path) ?: false
+    }
 
     /** Image/document intake for the home screens; null until [start]. */
     var mediaIntake: MediaFileIntake? = null
@@ -366,6 +380,7 @@ class SyncContainer(
             files = fileSystem,
             masterKey = masterKey,
         )
+        fileSteps = files
         val realtime = RealtimeSyncCoordinator(
             listener = SupabaseRealtimeListener(boot.client, scope),
             preferences = boot.preferences,

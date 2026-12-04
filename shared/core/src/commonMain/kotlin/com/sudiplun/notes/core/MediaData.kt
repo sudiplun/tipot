@@ -51,6 +51,26 @@ object MediaData {
             duration = text("duration"),
         )
     }
+
+    /**
+     * Rewrites only the `title` key of a media note's data, keeping every
+     * other key (including ones this parser does not know) untouched.
+     */
+    fun withTitle(data: String?, title: String?): String? {
+        val map = when (data) {
+            is String -> runCatching {
+                Json.parseToJsonElement(data) as? JsonObject
+            }.getOrNull()
+            else -> null
+        } ?: return data
+        val rewritten = JsonObject(
+            buildMap {
+                putAll(map)
+                if (title.isNullOrEmpty()) remove("title") else put("title", JsonPrimitive(title))
+            },
+        )
+        return rewritten.toString()
+    }
 }
 
 /** `page_contact_pick` stores `name` plus string arrays. */
@@ -77,6 +97,25 @@ object ContactData {
             addresses = strings("addresses"),
         )
     }
+
+    /** The `data` map `page_contact_pick` stores for a picked contact. */
+    fun encode(info: ContactInfo): String = JsonObject(
+        buildMap {
+            put("name", JsonPrimitive(info.name.orEmpty()))
+            put("first", JsonPrimitive(info.firstName.orEmpty()))
+            put("last", JsonPrimitive(info.lastName.orEmpty()))
+            put("phones", JsonArray(info.phones.map { JsonPrimitive(it) }))
+            put("emails", JsonArray(info.emails.map { JsonPrimitive(it) }))
+            put("addresses", JsonArray(info.addresses.map { JsonPrimitive(it) }))
+        },
+    ).toString()
+
+    /** The `DND|#contact|..` note text, which search reads instead of `data`. */
+    fun encodeText(info: ContactInfo): String {
+        val phones = info.phones.joinToString("|")
+        return "DND|#contact|${info.name.orEmpty()}|" +
+            "${info.firstName.orEmpty()}|${info.lastName.orEmpty()}|$phones"
+    }
 }
 
 /** `DND|#location` stores `lat` and `lng`; both null when either is missing. */
@@ -94,4 +133,12 @@ object LocationData {
         val longitude = number("lng") ?: return null
         return GeoPosition(latitude, longitude)
     }
+
+    /** `DND|#location` stores this map, as Flutter's picker writes it. */
+    fun encode(latitude: Double, longitude: Double): String = JsonObject(
+        mapOf(
+            "lat" to JsonPrimitive(latitude),
+            "lng" to JsonPrimitive(longitude),
+        ),
+    ).toString()
 }

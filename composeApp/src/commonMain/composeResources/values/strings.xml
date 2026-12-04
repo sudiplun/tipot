@@ -370,4 +370,10 @@
     <string name="seedItemWater">2L of water a day</string>
     <string name="seedItemSteps">Walk 10,000 steps</string>
     <string name="goToDateLabel">Go to date…</string>
+    <string name="contactNameLabel">Name</string>
+    <string name="contactFirstNameLabel">First name</string>
+    <string name="contactLastNameLabel">Last name</string>
+    <string name="contactPhonesLabel">Phones</string>
+    <string name="contactEmailsLabel">Emails</string>
+    <string name="contactAddressesLabel">Addresses</string>
 </resources>

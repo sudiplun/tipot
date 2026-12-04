@@ -46,11 +46,34 @@ import com.sudiplun.notes.resources.fontSizeLabel
 import com.sudiplun.notes.resources.h12Label
 import com.sudiplun.notes.resources.h24Label
 import com.sudiplun.notes.resources.hereIsTheBackupFile
+import com.sudiplun.notes.resources.languageArabic
+import com.sudiplun.notes.resources.languageChineseSimplified
+import com.sudiplun.notes.resources.languageDutch
+import com.sudiplun.notes.resources.languageEnglish
+import com.sudiplun.notes.resources.languageFrench
+import com.sudiplun.notes.resources.languageGerman
+import com.sudiplun.notes.resources.languageGreek
+import com.sudiplun.notes.resources.languageHebrew
+import com.sudiplun.notes.resources.languageHindi
+import com.sudiplun.notes.resources.languageIndonesian
+import com.sudiplun.notes.resources.languageItalian
+import com.sudiplun.notes.resources.languageJapanese
+import com.sudiplun.notes.resources.languageKorean
+import com.sudiplun.notes.resources.languageLabel
+import com.sudiplun.notes.resources.languagePersian
+import com.sudiplun.notes.resources.languagePortuguese
+import com.sudiplun.notes.resources.languageRussian
+import com.sudiplun.notes.resources.languageSpanish
+import com.sudiplun.notes.resources.languageThai
+import com.sudiplun.notes.resources.languageTurkish
+import com.sudiplun.notes.resources.languageUkrainian
+import com.sudiplun.notes.resources.languageVietnamese
 import com.sudiplun.notes.resources.lockLabel
 import com.sudiplun.notes.resources.okButtonLabel
 import com.sudiplun.notes.resources.pleaseAuthenticate
 import com.sudiplun.notes.resources.restoreLabel
 import com.sudiplun.notes.resources.selectGroupTitle
+import com.sudiplun.notes.resources.selectLanguageTitle
 import com.sudiplun.notes.resources.settingsTitle
 import com.sudiplun.notes.resources.themeLabel
 import com.sudiplun.notes.resources.timeFormatLabel
@@ -62,13 +85,15 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * `page_settings` down to its Restore row.
  *
- * Theme, Lock, Time format, Font size and Auto-open group read and write the
- * local `setting` table through [AppSettings] — the same keys the Flutter app
- * uses, so a device that ran both apps keeps its choices. Backup and Restore
- * run [com.sudiplun.notes.sync.BackupService]: the zip is shared on Android and
+ * Theme, Lock, Time format, Font size, Language and Auto-open group read and
+ * write the local `setting` table through [AppSettings] — the same keys the
+ * Flutter app uses, so a device that ran both apps keeps its choices. The
+ * Language row opens Flutter's bottom-sheet list as a dialog and its reset
+ * clears the `app_locale` override. Backup and Restore run
+ * [com.sudiplun.notes.sync.BackupService]: the zip is shared on Android and
  * saved through the platform file dialog on the desktop, exactly like the
  * Dart page. The rows below Restore (review, share, desktop link, logging,
- * version) and the language picker are not ported.
+ * version) are not ported.
  */
 @Composable
 fun SettingsScreen(
@@ -84,7 +109,33 @@ fun SettingsScreen(
     var alert by remember { mutableStateOf<Pair<String, String>?>(null) }
     var timeFormatMenu by remember { mutableStateOf(false) }
     var groupPicker by remember { mutableStateOf(false) }
+    var languagePicker by remember { mutableStateOf(false) }
     var groups by remember { mutableStateOf(emptyList<GroupModel>()) }
+
+    // `_supportedLanguages`: the ARB locale codes with their native names.
+    val languages = listOf(
+        "ar" to stringResource(Res.string.languageArabic),
+        "de" to stringResource(Res.string.languageGerman),
+        "el" to stringResource(Res.string.languageGreek),
+        "en" to stringResource(Res.string.languageEnglish),
+        "es" to stringResource(Res.string.languageSpanish),
+        "fa" to stringResource(Res.string.languagePersian),
+        "fr" to stringResource(Res.string.languageFrench),
+        "he" to stringResource(Res.string.languageHebrew),
+        "hi" to stringResource(Res.string.languageHindi),
+        "id" to stringResource(Res.string.languageIndonesian),
+        "it" to stringResource(Res.string.languageItalian),
+        "ja" to stringResource(Res.string.languageJapanese),
+        "ko" to stringResource(Res.string.languageKorean),
+        "nl" to stringResource(Res.string.languageDutch),
+        "pt" to stringResource(Res.string.languagePortuguese),
+        "ru" to stringResource(Res.string.languageRussian),
+        "th" to stringResource(Res.string.languageThai),
+        "tr" to stringResource(Res.string.languageTurkish),
+        "uk" to stringResource(Res.string.languageUkrainian),
+        "vi" to stringResource(Res.string.languageVietnamese),
+        "zh" to stringResource(Res.string.languageChineseSimplified),
+    )
 
     val authReason = stringResource(Res.string.pleaseAuthenticate)
     val couldNotCreateLabel = stringResource(Res.string.couldNotCreate)
@@ -271,6 +322,26 @@ fun SettingsScreen(
                         },
                     )
                     SettingsRow(
+                        label = stringResource(Res.string.languageLabel),
+                        subtitle = settings.locale?.let { code ->
+                            languages.firstOrNull { it.first == code }?.second
+                        },
+                        trailing = if (settings.locale == null) {
+                            null
+                        } else {
+                            {
+                                TextButton(
+                                    onClick = {
+                                        scope.launch { settings.setLocale(null) }
+                                    },
+                                ) {
+                                    Text("\u21BA")
+                                }
+                            }
+                        },
+                        onClick = { languagePicker = true },
+                    )
+                    SettingsRow(
                         label = stringResource(Res.string.autoOpenGroupLabel),
                         subtitle = groups
                             .firstOrNull { it.id == settings.autoOpenGroupId }
@@ -320,6 +391,18 @@ fun SettingsScreen(
         )
     }
 
+    if (languagePicker) {
+        LanguagePickerDialog(
+            languages = languages,
+            selected = settings.locale,
+            onDismiss = { languagePicker = false },
+            onPick = { code ->
+                languagePicker = false
+                scope.launch { settings.setLocale(code) }
+            },
+        )
+    }
+
     if (groupPicker) {
         GroupPickerDialog(
             groups = groups,
@@ -361,6 +444,44 @@ private fun GroupPickerDialog(
                                 .clickable { onPick(group) }
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * `_showLanguagePicker`: every app language with its native name and a check
+ * on the chosen one. Picking a row stores it; the row's reset clears it.
+ */
+@Composable
+private fun LanguagePickerDialog(
+    languages: List<Pair<String, String>>,
+    selected: String?,
+    onDismiss: () -> Unit,
+    onPick: (String) -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = MaterialTheme.shapes.large) {
+            Column(Modifier.padding(vertical = 16.dp)) {
+                Text(
+                    stringResource(Res.string.selectLanguageTitle),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                LazyColumn(Modifier.fillMaxWidth()) {
+                    items(languages, key = { it.first }) { (code, name) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onPick(code) }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(name, modifier = Modifier.weight(1f))
+                            if (code == selected) Text("\u2713")
+                        }
                     }
                 }
             }

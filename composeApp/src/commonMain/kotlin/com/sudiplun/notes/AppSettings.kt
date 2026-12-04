@@ -14,8 +14,8 @@ import kotlin.math.roundToInt
  * `fontScale` (1.2 by default, 0.7..1.8 in 0.1 steps), `local_auth`
  * (`yes`/`no`), `time_format` (`H12`/`H24`) and `autoopengroup`.
  *
- * The Flutter page's `locale` row is not ported: Compose resources 1.8.2 has no
- * public runtime-locale API, so the setting could not change the UI.
+ * `locale` (the `app_locale` setting) overrides the resource language; an
+ * absent value follows the device locale, like Flutter's `LocaleProvider`.
  *
  * [load] runs once the sync container has opened the database; the setters are
  * safe to call before that (they only update the in-memory state).
@@ -41,6 +41,10 @@ class AppSettings {
     var autoOpenGroupId by mutableStateOf("")
         private set
 
+    /** A BCP 47 language tag, or null to follow the device locale. */
+    var locale by mutableStateOf<String?>(null)
+        private set
+
     suspend fun load(store: SettingStore?) {
         this.store = store
         val store = store ?: return
@@ -55,6 +59,7 @@ class AppSettings {
         localAuth = store.getBoolean(LOCAL_AUTH_KEY)
         timeFormat = store.get(TIME_FORMAT_KEY, H12)
         autoOpenGroupId = store.get(AUTO_OPEN_GROUP_KEY) ?: ""
+        locale = store.get(LOCALE_KEY)?.takeIf { it.isNotEmpty() }
     }
 
     suspend fun setDarkMode(dark: Boolean) {
@@ -93,6 +98,13 @@ class AppSettings {
         store?.put(TIME_FORMAT_KEY, format)
     }
 
+    /** `_showLanguagePicker`'s choice; null clears the override. */
+    suspend fun setLocale(code: String?) {
+        locale = code?.takeIf { it.isNotEmpty() }
+        val chosen = locale
+        if (chosen == null) store?.delete(LOCALE_KEY) else store?.put(LOCALE_KEY, chosen)
+    }
+
     suspend fun setAutoOpenGroup(groupId: String?) {
         autoOpenGroupId = groupId.orEmpty()
         if (autoOpenGroupId.isEmpty()) {
@@ -111,6 +123,7 @@ class AppSettings {
         const val LOCAL_AUTH_KEY = "local_auth"
         const val TIME_FORMAT_KEY = "time_format"
         const val AUTO_OPEN_GROUP_KEY = "autoopengroup"
+        const val LOCALE_KEY = "app_locale"
 
         const val H12 = "H12"
         const val H24 = "H24"

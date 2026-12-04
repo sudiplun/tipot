@@ -1,7 +1,9 @@
 package com.sudiplun.notes.sync
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.sudiplun.notes.core.ContactData
 import com.sudiplun.notes.core.ContactEntry
+import com.sudiplun.notes.core.ContactInfo
 import com.sudiplun.notes.core.FtsBackend
 import com.sudiplun.notes.core.ItemType
 import com.sudiplun.notes.core.MediaData
@@ -923,6 +925,35 @@ class NotesStoreTest {
         assertEquals(before, queue.count())
         val plain = plaintext(item.id!!)
         assertEquals(data, plain["data"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun editingAContactRewritesDataAndText() = runTest {
+        val notes = store()
+        keysReady()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "People")
+        val item = notes.createItem(group.id!!, "DND|#contact|Ada")
+        val info = ContactInfo(
+            name = "Grace Hopper",
+            firstName = "Grace",
+            lastName = "Hopper",
+            phones = listOf("555-0111"),
+            emails = listOf("grace@example.com"),
+            addresses = emptyList(),
+        )
+        val data = ContactData.encode(info)
+        val text = ContactData.encodeText(info)
+        val before = queue.count()
+
+        val updated = notes.updateContactItem(item.id!!, data, text)
+
+        assertEquals(data, updated!!.data)
+        assertEquals(text, updated.text)
+        assertEquals(before, queue.count())
+        val plain = plaintext(item.id!!)
+        assertEquals(data, plain["data"]!!.jsonPrimitive.content)
+        assertEquals(text, plain["text"]!!.jsonPrimitive.content)
     }
 
     @Test

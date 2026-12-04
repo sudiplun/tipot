@@ -23,16 +23,28 @@ import com.sudiplun.notes.resources.seedItemMorningWorkout
 import com.sudiplun.notes.resources.seedItemSteps
 import com.sudiplun.notes.resources.seedItemWater
 import com.sudiplun.notes.resources.seedItemWelcome
-import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * Flutter's `createCategoryAndGroupsWithNotesOnFreshInstall`, run once the
- * container has opened the database. The seed strings follow the device
- * locale, so they are resolved here and passed down; the store skips the seed
- * when a marker or existing content says it already ran.
+ * container has opened the database. The seed strings are resolved here
+ * through the composition (and so the app language) and passed down; the
+ * store skips the seed when a marker or existing content says it already ran.
  */
 @Composable
 private fun SeedDefaults(services: AppServices) {
+    // Resolved through the app language, so the seed content follows the
+    // Settings language like every other string.
+    val notesGroupTitle = stringResource(Res.string.seedGroupNotes)
+    val welcomeText = stringResource(Res.string.seedItemWelcome)
+    val tasksCategoryTitle = stringResource(Res.string.seedCategoryTasks)
+    val fitnessGroupTitle = stringResource(Res.string.seedGroupFitness)
+    val tasks = listOf(
+        stringResource(Res.string.seedItemMorningWorkout),
+        stringResource(Res.string.seedItemMeditation),
+        stringResource(Res.string.seedItemWater),
+        stringResource(Res.string.seedItemSteps),
+    )
     LaunchedEffect(services.sync) {
         val container = services.sync ?: return@LaunchedEffect
         // start() is idempotent: it only opens the database once, and the
@@ -40,16 +52,11 @@ private fun SeedDefaults(services: AppServices) {
         container.start()
         val notes = container.notes ?: return@LaunchedEffect
         notes.seedDefaults(
-            notesGroupTitle = getString(Res.string.seedGroupNotes),
-            welcomeText = getString(Res.string.seedItemWelcome),
-            tasksCategoryTitle = getString(Res.string.seedCategoryTasks),
-            fitnessGroupTitle = getString(Res.string.seedGroupFitness),
-            tasks = listOf(
-                getString(Res.string.seedItemMorningWorkout),
-                getString(Res.string.seedItemMeditation),
-                getString(Res.string.seedItemWater),
-                getString(Res.string.seedItemSteps),
-            ),
+            notesGroupTitle = notesGroupTitle,
+            welcomeText = welcomeText,
+            tasksCategoryTitle = tasksCategoryTitle,
+            fitnessGroupTitle = fitnessGroupTitle,
+            tasks = tasks,
         )
     }
 }
@@ -63,9 +70,9 @@ private fun SeedDefaults(services: AppServices) {
  * filled. The remaining pages of the Flutter app (note editing, media, search,
  * archive, settings) are the rest of Phase 5.
  *
- * Theme and font scale come from [AppSettings] (`ModelSetting`), which the
- * settings page writes, so the dark-mode switch and the 10% text steps take
- * effect without a restart.
+ * Theme, font scale and language come from [AppSettings] (`ModelSetting`),
+ * which the settings page writes, so the dark-mode switch, the 10% text
+ * steps and the language choice take effect without a restart.
  */
 @Composable
 fun App(services: AppServices) {
@@ -85,24 +92,26 @@ fun App(services: AppServices) {
         LocalAppServices provides services,
         LocalDensity provides Density(density.density, settings.fontScale.toFloat()),
     ) {
-        MaterialTheme(
-            colorScheme = if (dark) darkColorScheme() else lightColorScheme(),
-        ) {
-            val account = services.account
-            if (account == null) {
-                HomeScreen(services, settings = settings)
-            } else {
-                LaunchedEffect(account) { account.start() }
-                val state by account.state.collectAsState()
-                if (state is AccountUiState.Ready) {
-                    SeedDefaults(services)
-                    HomeScreen(
-                        services,
-                        onSignOut = account::signOut,
-                        settings = settings,
-                    )
+        AppLocale(settings.locale) {
+            MaterialTheme(
+                colorScheme = if (dark) darkColorScheme() else lightColorScheme(),
+            ) {
+                val account = services.account
+                if (account == null) {
+                    HomeScreen(services, settings = settings)
                 } else {
-                    AccountFlow(account)
+                    LaunchedEffect(account) { account.start() }
+                    val state by account.state.collectAsState()
+                    if (state is AccountUiState.Ready) {
+                        SeedDefaults(services)
+                        HomeScreen(
+                            services,
+                            onSignOut = account::signOut,
+                            settings = settings,
+                        )
+                    } else {
+                        AccountFlow(account)
+                    }
                 }
             }
         }

@@ -95,4 +95,40 @@ class MimeTypesTest {
         assertNull(LocationData.parse(null))
         assertNull(LocationData.parse("not json"))
     }
+
+    @Test
+    fun writesPayloadsBackInFluttersShape() {
+        val contact = ContactInfo(
+            name = "Ada Lovelace",
+            firstName = "Ada",
+            lastName = "Lovelace",
+            phones = listOf("555-0100", "555-0101"),
+            emails = listOf("ada@example.com"),
+            addresses = listOf("12 St James's Square"),
+        )
+        assertEquals(contact, ContactData.parse(ContactData.encode(contact)))
+        assertEquals(
+            "DND|#contact|Ada Lovelace|Ada|Lovelace|555-0100|555-0101",
+            ContactData.encodeText(contact),
+        )
+
+        assertEquals(
+            GeoPosition(51.5, -0.12),
+            LocationData.parse(LocationData.encode(51.5, -0.12)),
+        )
+    }
+
+    @Test
+    fun rewritesOnlyTheMediaTitle() {
+        val original = "{\"path\":\"/a.png\",\"size\":4}"
+        val titled = MediaData.withTitle(original, "Cover")
+        assertEquals("Cover", MediaData.parse(titled)?.title)
+        assertEquals("/a.png", MediaData.parse(titled)?.path)
+        assertEquals(4L, MediaData.parse(titled)?.size)
+
+        assertNull(MediaData.parse(MediaData.withTitle(titled, ""))?.title)
+        assertEquals("/a.png", MediaData.parse(MediaData.withTitle(titled, ""))?.path)
+        assertEquals("not json", MediaData.withTitle("not json", "Cover"))
+        assertNull(MediaData.withTitle(null, "Cover"))
+    }
 }

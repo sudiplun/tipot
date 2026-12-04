@@ -304,6 +304,34 @@ class FileServiceTest {
         assertEquals(SyncChangeTask.DELETE_THUMBNAIL.value, queue.all().single().type)
     }
 
+    @Test
+    fun downloadOnDemandDecryptsWritesAndMarksDownloaded() = runTest {
+        insertItem()
+        val fileKey = ByteArray(32) { 5 }
+        val wrapped = crypto.encryptBytes(fileKey, masterKey)
+        remote.rows["user-1|hash.png"] = FileRow(
+            id = "user-1|hash.png",
+            changeId = "",
+            path = "",
+            size = plain.size.toLong(),
+            keyCipher = Base64.Default.encode(wrapped.cipher),
+            keyNonce = Base64.Default.encode(wrapped.nonce),
+            parts = 1,
+            partsUploaded = 1,
+            uploadedAt = 100,
+        )
+        remote.downloadedCipher = crypto.encryptFile(plain, fileKey).cipher
+        val target = "/data/ntsmedia/image/downloaded.png"
+
+        assertTrue(service().downloadOnDemand("user-1", "item-1", "hash.png", target))
+
+        assertContentEquals(plain, assertNotNull(files.data[target]))
+        assertEquals(
+            SyncState.DOWNLOADED.value,
+            database.notesQueries.selectItemById("item-1").executeAsOne().state?.toInt(),
+        )
+    }
+
     private class FakeRemote : RemoteFileApi {
         val rows = mutableMapOf<String, FileRow>()
         var inserted: Triple<String, String, Long>? = null
