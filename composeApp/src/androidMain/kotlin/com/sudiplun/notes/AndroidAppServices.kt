@@ -32,6 +32,7 @@ object AppServicesHolder {
 fun createAndroidAppServices(
     activity: ComponentActivity,
     scope: CoroutineScope,
+    appVersion: String,
     syncConfig: SyncConfig? = null,
 ): AppServices {
     val integrations = AndroidSystemIntegrations(activity)
@@ -83,6 +84,8 @@ fun createAndroidAppServices(
         ),
         sync = sync,
         account = account,
+        appVersion = appVersion,
+        isAndroid = true,
         scope = scope,
     )
     AppServicesHolder.current = services

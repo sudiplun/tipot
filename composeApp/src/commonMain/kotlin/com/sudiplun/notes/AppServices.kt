@@ -21,6 +21,8 @@ class AppServices(
     val integrations: SystemIntegrations,
     val sync: SyncContainer? = null,
     val account: AccountController? = null,
+    val appVersion: String = "",
+    val isAndroid: Boolean = false,
     private val scope: CoroutineScope,
     private val backgroundSyncTask: suspend () -> Unit = {},
 ) {

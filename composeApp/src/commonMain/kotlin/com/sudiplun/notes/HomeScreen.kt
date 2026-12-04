@@ -96,6 +96,7 @@ import com.sudiplun.notes.core.LocationData
 import com.sudiplun.notes.core.GeoPosition
 import com.sudiplun.notes.core.LocationResult
 import com.sudiplun.notes.core.MediaData
+import com.sudiplun.notes.core.SecureStorageDefaults
 import com.sudiplun.notes.core.SyncState
 import com.sudiplun.notes.core.WaveformSamples
 import com.sudiplun.notes.core.formatFullDate
@@ -111,6 +112,7 @@ import com.sudiplun.notes.resources.addCategoryTitle
 import com.sudiplun.notes.resources.addGroupTitle
 import com.sudiplun.notes.resources.addNoteHint
 import com.sudiplun.notes.resources.addNoteTooltip
+import com.sudiplun.notes.resources.appDescriptionContent
 import com.sudiplun.notes.resources.cancelButtonLabel
 import com.sudiplun.notes.resources.categoriesTabLabel
 import com.sudiplun.notes.resources.categoryLabel
@@ -128,6 +130,7 @@ import com.sudiplun.notes.resources.contactLastNameLabel
 import com.sudiplun.notes.resources.contactNameLabel
 import com.sudiplun.notes.resources.contactPhonesLabel
 import com.sudiplun.notes.resources.deleteGroupButtonLabel
+import com.sudiplun.notes.resources.didYouKnowTitle
 import com.sudiplun.notes.resources.editGroupMenuItemLabel
 import com.sudiplun.notes.resources.editGroupTitle
 import com.sudiplun.notes.resources.editNoteTooltip
@@ -143,6 +146,7 @@ import com.sudiplun.notes.resources.downloadTooltip
 import com.sudiplun.notes.resources.filesAttachmentLabel
 import com.sudiplun.notes.resources.goToDateLabel
 import com.sudiplun.notes.resources.grantPermissionButtonLabel
+import com.sudiplun.notes.resources.leaveAReviewLabel
 import com.sudiplun.notes.resources.groupTitleHint
 import com.sudiplun.notes.resources.groupsTabLabel
 import com.sudiplun.notes.resources.imagesAttachmentLabel
@@ -278,6 +282,8 @@ fun HomeScreen(
     var trashSelection by remember(trashTab) { mutableStateOf(emptySet<String>()) }
     var archiveTarget by remember { mutableStateOf<ArchiveTarget?>(null) }
     var editingGroup by remember { mutableStateOf<Group?>(null) }
+    var showReviewDialog by remember { mutableStateOf(false) }
+    var homeAppName by remember { mutableStateOf("") }
 
     LaunchedEffect(settings?.autoOpenGroupId, notes) {
         val groupId = settings?.autoOpenGroupId.orEmpty()
@@ -293,6 +299,10 @@ fun HomeScreen(
     }
     var reordering by remember(notes, level, collection) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(services) {
+        homeAppName = services.secureStorage.read(SecureStorageDefaults.APP_NAME) ?: ""
+    }
     val itemsListState = rememberLazyListState()
     val collectionListState = rememberLazyListState()
     val datePickerState = rememberDatePickerState()
@@ -553,7 +563,17 @@ fun HomeScreen(
                             Text("←", style = MaterialTheme.typography.titleLarge)
                         }
                     } else if (level != HomeLevel.Categories) {
-                        TextButton(onClick = { level = level.parent() }) {
+                        TextButton(onClick = {
+                            val leavesItems = level is HomeLevel.Items
+                            level = level.parent()
+                            if (leavesItems) {
+                                scope.launch {
+                                    if (settings?.shouldShowReviewDialog() == true) {
+                                        showReviewDialog = true
+                                    }
+                                }
+                            }
+                        }) {
                             Text("←", style = MaterialTheme.typography.titleLarge)
                         }
                     }
@@ -1099,6 +1119,31 @@ fun HomeScreen(
             dismissButton = {
                 TextButton(onClick = { archiveTarget = null }) {
                     Text(stringResource(Res.string.cancelButtonLabel))
+                }
+            },
+        )
+    }
+
+    if (showReviewDialog) {
+        AlertDialog(
+            onDismissRequest = { showReviewDialog = false },
+            title = { Text(stringResource(Res.string.didYouKnowTitle)) },
+            text = { Text(stringResource(Res.string.appDescriptionContent, homeAppName)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showReviewDialog = false
+                    scope.launch {
+                        services.integrations.urlLauncher.launch(
+                            "https://play.google.com/store/apps/details?id=com.sudiplun.notes",
+                        )
+                    }
+                }) {
+                    Text(stringResource(Res.string.leaveAReviewLabel))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReviewDialog = false }) {
+                    Text(stringResource(Res.string.closeTooltip))
                 }
             },
         )

@@ -21,7 +21,7 @@ gaps and packaging deferred until after the mobile release.
 | 2–3 | Auth + onboarding | ✅ Sign-in/sign-up, device registration, password or 24-word master-key setup, Compose flow |
 | 3 | Platform services (keystore, biometrics, background sync, system integrations) | ✅ Backends + `AppServices` composition root wired into the shell |
 | 4 | Rich media & maps | 🚧 Image/doc/location/contact/video/audio notes, thumbnails, pickers, a paged media viewer with zoom, playback, audio recording with a live waveform and a recorded WAV's playback waveform + seek bar, a MapLibre map picker on Android and contact detail |
-| 5 | Full Compose UI port | 🚧 Home, editor, search, trash, ordering, group edit, settings (including the language picker) and DND screens are in; the rows below Restore are out |
+| 5 | Full Compose UI port | 🚧 Home, editor, search, trash, ordering, group edit, settings (including the language picker and the rows below Restore), DND screens and the first-run review prompt are in; `task_mode`, the full-spectrum colour dialog, thumbnail editing and the trash snackbars remain, and the desktop two-pane layout is deferred |
 | 6 | CI/CD & release packaging | ⬜ Android release first, desktop packaging after the mobile release |
 
 ## Modules
@@ -272,9 +272,9 @@ the Note border setting on (the default) each note in a group is drawn on its
 rounded `surfaceContainerLow` card, and off removes it.
 
 The home menu's `settingsTitle` entry opens the ported settings page
-(`page_settings` down to its Restore row): dark-mode theme, biometric Lock,
-time format, 10% font-size steps, language, the auto-open group, and zip
-Backup / Restore. Values live in the local `setting` table under Flutter's
+(`page_settings`): dark-mode theme, biometric Lock, time format, 10% font-size
+steps, language, the auto-open group, zip Backup / Restore, Leave a review,
+Share, Desktop App (Android only), a Logging switch and the Version row. Values live in the local `setting` table under Flutter's
 keys, so a device that ran both apps keeps its choices. Theme, font scale,
 language and the auto-open group apply immediately (the first three through
 `AppSettings` in the shell; the language row changes the platform locale
@@ -283,9 +283,18 @@ Backup writes the
 four table dumps plus the media folder into `<backup_dir>_<yyyyMMdd>.zip` —
 the same layout Flutter produces — sharing it on Android and saving it
 through the platform dialog on the desktop; Restore extracts the zip and
-re-inserts every row. The rows below Restore (review, share, desktop link,
-logging, version) are out of
-scope; time format is stored but the KMP lists show date-only rows.
+re-inserts every row. Leave a review and Desktop App open their URLs, Share
+sends `shareAppMessage(appName, appLink)` through the share sheet, Logging
+writes Flutter's `logging_enabled` key through `AppSettings.loggingEnabled`
+and Version shows the platform version (`BuildConfig.VERSION_NAME` on Android,
+`1.0.0` on the desktop). Time format is stored but the KMP lists show
+date-only rows.
+
+On first run the app shows Flutter's review prompt once: `AppSettings` seeds
+`installed_at`, and after ten minutes `review_dialog_shown` gates the
+`didYouKnowTitle` / `appDescriptionContent` dialog, which opens the Play
+Store listing from its Leave a review action. `HomeScreen` checks it when the
+back arrow leaves a group's items page. See `SESSION_HANDOFF.md` §4.49.
 
 Search is paged like `page_search`: ten results per request, the next page
 appended as the end of the list comes into view, and every row shows its

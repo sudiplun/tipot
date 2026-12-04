@@ -16,7 +16,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val services = createAndroidAppServices(this, servicesScope, buildSyncConfig())
+        val services = createAndroidAppServices(
+            this,
+            servicesScope,
+            appVersion = BuildConfig.VERSION_NAME,
+            syncConfig = buildSyncConfig(),
+        )
         enableEdgeToEdge()
         setContent { App(services) }
     }

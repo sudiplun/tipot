@@ -25,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 fun createDesktopAppServices(
     scope: CoroutineScope,
     syncConfig: SyncConfig? = null,
+    appVersion: String = "",
 ): AppServices {
     val integrations = JvmSystemIntegrations()
     val secureStorage = CachingSecureStorage(JvmSecretToolSecureStorage())
@@ -75,6 +76,7 @@ fun createDesktopAppServices(
         ),
         sync = sync,
         account = account,
+        appVersion = appVersion,
         scope = scope,
     )
     return services

@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.sudiplun.notes.core.SecureStorageDefaults
 import com.sudiplun.notes.core.ShareContent
 import com.sudiplun.notes.resources.Res
 import com.sudiplun.notes.resources.autoOpenGroupLabel
@@ -41,6 +42,7 @@ import com.sudiplun.notes.resources.backupLabel
 import com.sudiplun.notes.resources.closeTooltip
 import com.sudiplun.notes.resources.couldNotCreate
 import com.sudiplun.notes.resources.couldNotShareFile
+import com.sudiplun.notes.resources.desktopAppLinkLabel
 import com.sudiplun.notes.resources.errorTitle
 import com.sudiplun.notes.resources.fontSizeLabel
 import com.sudiplun.notes.resources.h12Label
@@ -68,15 +70,21 @@ import com.sudiplun.notes.resources.languageThai
 import com.sudiplun.notes.resources.languageTurkish
 import com.sudiplun.notes.resources.languageUkrainian
 import com.sudiplun.notes.resources.languageVietnamese
+import com.sudiplun.notes.resources.leaveAReviewLabel
+import com.sudiplun.notes.resources.loadingLabel
 import com.sudiplun.notes.resources.lockLabel
+import com.sudiplun.notes.resources.loggingLabel
 import com.sudiplun.notes.resources.okButtonLabel
 import com.sudiplun.notes.resources.pleaseAuthenticate
 import com.sudiplun.notes.resources.restoreLabel
 import com.sudiplun.notes.resources.selectGroupTitle
 import com.sudiplun.notes.resources.selectLanguageTitle
 import com.sudiplun.notes.resources.settingsTitle
+import com.sudiplun.notes.resources.shareAppMessage
+import com.sudiplun.notes.resources.shareLabel
 import com.sudiplun.notes.resources.themeLabel
 import com.sudiplun.notes.resources.timeFormatLabel
+import com.sudiplun.notes.resources.versionLabel
 import com.sudiplun.notes.core.model.Group as GroupModel
 import com.sudiplun.notes.sync.BackupResult
 import kotlinx.coroutines.launch
@@ -98,6 +106,10 @@ fun SettingsScreen(
     var groupPicker by remember { mutableStateOf(false) }
     var languagePicker by remember { mutableStateOf(false) }
     var groups by remember { mutableStateOf(emptyList<GroupModel>()) }
+    var appName by remember { mutableStateOf("") }
+
+    val reviewUrl = "https://play.google.com/store/apps/details?id=com.sudiplun.notes"
+    val desktopUrl = "https://github.com/jeerovan/ntsapp/releases"
 
     val languages = listOf(
         "ar" to stringResource(Res.string.languageArabic),
@@ -132,6 +144,17 @@ fun SettingsScreen(
     LaunchedEffect(notes) {
         groups = notes?.let { runCatching { it.activeGroups() }.getOrDefault(emptyList()) }
             ?: emptyList()
+    }
+
+    LaunchedEffect(services) {
+        appName = services.secureStorage.read(SecureStorageDefaults.APP_NAME) ?: ""
+    }
+
+    val shareMessage = stringResource(Res.string.shareAppMessage, appName, reviewUrl)
+    val versionText = if (services.appVersion.isEmpty()) {
+        stringResource(Res.string.loadingLabel)
+    } else {
+        stringResource(Res.string.versionLabel, services.appVersion)
     }
 
     fun createBackup() {
@@ -349,6 +372,40 @@ fun SettingsScreen(
                         label = stringResource(Res.string.restoreLabel),
                         onClick = if (backup != null) ({ restoreBackup() }) else null,
                     )
+                    SettingsRow(
+                        label = stringResource(Res.string.leaveAReviewLabel),
+                        onClick = {
+                            scope.launch { services.integrations.urlLauncher.launch(reviewUrl) }
+                        },
+                    )
+                    SettingsRow(
+                        label = stringResource(Res.string.shareLabel),
+                        onClick = {
+                            scope.launch {
+                                services.integrations.share.share(ShareContent(text = shareMessage))
+                            }
+                        },
+                    )
+                    if (services.isAndroid) {
+                        SettingsRow(
+                            label = stringResource(Res.string.desktopAppLinkLabel),
+                            onClick = {
+                                scope.launch { services.integrations.urlLauncher.launch(desktopUrl) }
+                            },
+                        )
+                    }
+                    SettingsRow(
+                        label = stringResource(Res.string.loggingLabel),
+                        trailing = {
+                            Switch(
+                                checked = settings.loggingEnabled,
+                                onCheckedChange = { enabled ->
+                                    scope.launch { settings.setLogging(enabled) }
+                                },
+                            )
+                        },
+                    )
+                    SettingsRow(label = versionText)
                 }
             }
         }

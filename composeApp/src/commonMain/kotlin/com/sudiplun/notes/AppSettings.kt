@@ -27,6 +27,15 @@ class AppSettings {
     var locale by mutableStateOf<String?>(null)
         private set
 
+    var loggingEnabled by mutableStateOf(false)
+        private set
+
+    var installedAt by mutableStateOf(0L)
+        private set
+
+    var reviewDialogShown by mutableStateOf(false)
+        private set
+
     suspend fun load(store: SettingStore?) {
         this.store = store
         val store = store ?: return
@@ -42,6 +51,16 @@ class AppSettings {
         timeFormat = store.get(TIME_FORMAT_KEY, H12)
         autoOpenGroupId = store.get(AUTO_OPEN_GROUP_KEY) ?: ""
         locale = store.get(LOCALE_KEY)?.takeIf { it.isNotEmpty() }
+        loggingEnabled = store.getBoolean(LOGGING_KEY)
+        val savedInstalledAt = store.get(INSTALLED_AT_KEY)?.toLongOrNull() ?: 0L
+        installedAt = if (savedInstalledAt > 0L) {
+            savedInstalledAt
+        } else {
+            val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+            store.put(INSTALLED_AT_KEY, now.toString())
+            now
+        }
+        reviewDialogShown = store.getBoolean(REVIEW_SHOWN_KEY)
     }
 
     suspend fun setDarkMode(dark: Boolean) {
@@ -83,6 +102,20 @@ class AppSettings {
         if (chosen == null) store?.delete(LOCALE_KEY) else store?.put(LOCALE_KEY, chosen)
     }
 
+    suspend fun shouldShowReviewDialog(): Boolean {
+        if (reviewDialogShown) return false
+        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+        if (now - installedAt < REVIEW_DELAY_MILLIS) return false
+        reviewDialogShown = true
+        store?.put(REVIEW_SHOWN_KEY, "yes")
+        return true
+    }
+
+    suspend fun setLogging(enabled: Boolean) {
+        loggingEnabled = enabled
+        store?.put(LOGGING_KEY, if (enabled) "yes" else "no")
+    }
+
     suspend fun setAutoOpenGroup(groupId: String?) {
         autoOpenGroupId = groupId.orEmpty()
         if (autoOpenGroupId.isEmpty()) {
@@ -101,6 +134,9 @@ class AppSettings {
         const val TIME_FORMAT_KEY = "time_format"
         const val AUTO_OPEN_GROUP_KEY = "autoopengroup"
         const val LOCALE_KEY = "app_locale"
+        const val LOGGING_KEY = "logging_enabled"
+        const val INSTALLED_AT_KEY = "installed_at"
+        const val REVIEW_SHOWN_KEY = "review_dialog_shown"
 
         const val H12 = "H12"
         const val H24 = "H24"
@@ -109,5 +145,6 @@ class AppSettings {
         const val MIN_FONT_SCALE = 0.7
         const val MAX_FONT_SCALE = 1.8
         const val STEP = 0.1
+        const val REVIEW_DELAY_MILLIS = 10L * 60L * 1000L
     }
 }
