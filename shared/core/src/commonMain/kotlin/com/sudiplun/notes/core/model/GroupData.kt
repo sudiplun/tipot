@@ -21,11 +21,22 @@ object GroupData {
         return value.content != "0" && value.content != "false"
     }
 
+    fun taskMode(data: String?): Boolean {
+        if (data.isNullOrBlank()) return false
+        val root = runCatching { Json.parseToJsonElement(data) }
+            .getOrNull() as? JsonObject ?: return false
+        val value = root["task_mode"] as? JsonPrimitive ?: return false
+        return value.content == "1" || value.content == "true"
+    }
+
     fun setShowDateTime(data: String?, show: Boolean): String =
         write(data, "date_time", show)
 
     fun setNoteBorder(data: String?, show: Boolean): String =
         write(data, "note_border", show)
+
+    fun setTaskMode(data: String?, enabled: Boolean): String =
+        write(data, "task_mode", enabled)
 
     fun setSettings(data: String?, showDateTime: Boolean, noteBorder: Boolean): String =
         write(write(data, "date_time", showDateTime), "note_border", noteBorder)

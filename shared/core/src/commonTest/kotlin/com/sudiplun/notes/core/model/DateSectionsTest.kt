@@ -69,6 +69,18 @@ class DateSectionsTest {
     }
 
     @Test
+    fun groupTaskModeDefaultsToOffAndWritesOne() {
+        assertFalse(GroupData.taskMode(null))
+        assertFalse(GroupData.taskMode("{}"))
+        assertTrue(GroupData.taskMode("{\"task_mode\":1}"))
+
+        val data = GroupData.setTaskMode("{\"date_time\":0}", true)
+
+        assertTrue(GroupData.taskMode(data))
+        assertFalse(GroupData.showDateTime(data))
+    }
+
+    @Test
     fun theGroupEditPageWritesBothSwitchesAndKeepsOtherSettings() {
         val data = GroupData.setSettings(
             "{\"task_mode\":1}",

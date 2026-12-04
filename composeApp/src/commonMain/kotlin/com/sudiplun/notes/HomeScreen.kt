@@ -50,6 +50,8 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
@@ -74,7 +76,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -118,7 +122,9 @@ import com.sudiplun.notes.resources.categoriesTabLabel
 import com.sudiplun.notes.resources.categoryLabel
 import com.sudiplun.notes.resources.categoryGroupSeparator
 import com.sudiplun.notes.resources.categoryTitleHint
+import com.sudiplun.notes.resources.changeColorLabel
 import com.sudiplun.notes.resources.changeTaskTypeTooltip
+import com.sudiplun.notes.resources.checklistAttachmentLabel
 import com.sudiplun.notes.resources.dateTimeToggleLabel
 import com.sudiplun.notes.resources.closeTooltip
 import com.sudiplun.notes.resources.colorLabel
@@ -356,6 +362,9 @@ fun HomeScreen(
     var dateTimeOverride by remember(groupId) { mutableStateOf<Boolean?>(null) }
     val showDateTime = dateTimeOverride ?: (level as? HomeLevel.Items)
         ?.group?.let { GroupData.showDateTime(it.data) } ?: true
+    var taskModeOverride by remember(groupId) { mutableStateOf<Boolean?>(null) }
+    val creatingTask = taskModeOverride ?: (level as? HomeLevel.Items)
+        ?.group?.let { GroupData.taskMode(it.data) } ?: false
     val itemSections = remember(items, showDateTime) {
         if (showDateTime) DateSections.sections(items) else emptyList()
     }
@@ -377,6 +386,21 @@ fun HomeScreen(
             runCatching { block(store) }
                 .onSuccess { error = null }
                 .onFailure { error = it.message ?: it.toString() }
+        }
+    }
+
+    fun toggleTaskMode() {
+        val group = (level as? HomeLevel.Items)?.group ?: return
+        val target = !creatingTask
+        taskModeOverride = target
+        val store = notes ?: return
+        scope.launch {
+            runCatching { store.setGroupTaskMode(group.id!!, target) }
+                .onSuccess { error = null }
+                .onFailure {
+                    taskModeOverride = null
+                    error = it.message ?: it.toString()
+                }
         }
     }
 
@@ -646,6 +670,18 @@ fun HomeScreen(
                                         },
                                         onClick = {
                                             toggleDateTime()
+                                            menuOpen = false
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(stringResource(Res.string.checklistAttachmentLabel))
+                                        },
+                                        trailingIcon = {
+                                            if (creatingTask) Text("\u2713")
+                                        },
+                                        onClick = {
+                                            toggleTaskMode()
                                             menuOpen = false
                                         },
                                     )
@@ -970,7 +1006,15 @@ fun HomeScreen(
                     title = stringResource(Res.string.addNoteTooltip),
                     hint = stringResource(Res.string.addNoteHint),
                     onDismiss = { dialog = null },
-                    onConfirm = { text -> mutate { it.createItem(group.id!!, text) } },
+                    onConfirm = { text ->
+                        mutate {
+                            it.createItem(
+                                group.id!!,
+                                text,
+                                type = if (creatingTask) ItemType.TASK else ItemType.TEXT,
+                            )
+                        }
+                    },
                 )
             }
         }
@@ -1950,6 +1994,7 @@ private fun GroupEditDialog(
         mutableStateOf(GroupData.noteBorder(group.data))
     }
     var categoryMenu by remember { mutableStateOf(false) }
+    var colorPicker by remember { mutableStateOf(false) }
     var dndCategoryId by remember(notes) { mutableStateOf("") }
     val categoriesFlow = remember(notes) { notes.categoriesFlow() }
     val categories by categoriesFlow.collectAsState(emptyList())
@@ -2020,31 +2065,13 @@ private fun GroupEditDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
+                            .clickable { colorPicker = true }
                             .padding(vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        NotesStore.COLORS.forEach { hex ->
-                            val selected = hex.equals(color, ignoreCase = true)
-                            Box(
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .background(colorOf(hex))
-                                    .then(
-                                        if (selected) {
-                                            Modifier.border(
-                                                2.dp,
-                                                MaterialTheme.colorScheme.onSurface,
-                                                CircleShape,
-                                            )
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                    .clickable { color = hex },
-                            )
-                        }
+                        Dot(colorOf(color))
+                        Spacer(Modifier.size(12.dp))
+                        Text(stringResource(Res.string.changeColorLabel))
                     }
                     Spacer(Modifier.height(16.dp))
                     Text(
@@ -2116,7 +2143,101 @@ private fun GroupEditDialog(
             }
         }
     }
+
+    if (colorPicker) {
+        ColorPickerDialog(
+            initial = color,
+            onDismiss = { colorPicker = false },
+            onPick = { picked ->
+                color = picked
+                colorPicker = false
+            },
+        )
+    }
 }
+
+@Composable
+private fun ColorPickerDialog(
+    initial: String,
+    onDismiss: () -> Unit,
+    onPick: (String) -> Unit,
+) {
+    var selected by remember { mutableStateOf(colorOf(initial)) }
+    var hue by remember { mutableStateOf(0f) }
+    val hueColors = remember {
+        (0..10).map { step -> Color.hsv(step * 36f, 1f, 1f) }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        text = {
+            Column {
+                PICKER_COLORS.chunked(6).forEach { row ->
+                    Row(
+                        modifier = Modifier.padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        row.forEach { hex ->
+                            val swatch = colorOf(hex)
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(swatch)
+                                    .clickable { selected = swatch },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (swatch == selected) {
+                                    Text("\u2713", color = Color.White)
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Dot(selected)
+                    Spacer(Modifier.size(10.dp))
+                    Box(Modifier.weight(1f).height(30.dp)) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .background(Brush.horizontalGradient(hueColors)),
+                        )
+                        Slider(
+                            value = hue,
+                            onValueChange = { value ->
+                                hue = value
+                                selected = Color.hsv(value * 360f, 1f, 1f)
+                            },
+                            colors = SliderDefaults.colors(
+                                thumbColor = Color.Transparent,
+                                activeTrackColor = Color.Transparent,
+                                inactiveTrackColor = Color.Transparent,
+                            ),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onPick(colorToHex(selected)) }) {
+                Text(stringResource(Res.string.okButtonLabel))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(Res.string.cancelButtonLabel))
+            }
+        },
+    )
+}
+
+private val PICKER_COLORS = listOf(
+    "#06b6d4", "#0ea5e9", "#3b82f6", "#6366f1", "#8b5cf6", "#ec4899",
+    "#14b8a6", "#22c55e", "#84cc16", "#eab308", "#f97316", "#ef4444",
+    "#ffffff", "#e5e7eb", "#9ca3af", "#4b5563", "#1f2937", "#000000",
+)
 
 @Composable
 private fun GroupCreationDialog(
@@ -2907,6 +3028,11 @@ private fun readableFileSize(bytes: Long?): String {
         (kotlin.math.round(value * 100) / 100).toString()
     }
     return stringResource(Res.string.fileSizeFormat, rounded, units[unit])
+}
+
+private fun colorToHex(color: Color): String {
+    val rgb = color.toArgb() and 0xFFFFFF
+    return "#" + rgb.toString(16).padStart(6, '0').uppercase()
 }
 
 private fun colorOf(hex: String): Color {

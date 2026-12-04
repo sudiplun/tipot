@@ -411,6 +411,14 @@ class NotesStore(
         it.copy(data = GroupData.setShowDateTime(it.data, show))
     }
 
+    suspend fun setGroupTaskMode(
+        groupId: String,
+        enabled: Boolean,
+        pushToSync: Boolean = true,
+    ): GroupModel? = editGroup(groupId, pushToSync) {
+        it.copy(data = GroupData.setTaskMode(it.data, enabled))
+    }
+
     suspend fun archiveGroup(
         groupId: String,
         pushToSync: Boolean = true,
