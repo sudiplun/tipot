@@ -1,18 +1,17 @@
 package com.sudiplun.notes.crypto
 
-import com.goterl.lazysodium.SodiumJava
+import com.goterl.lazysodium.Sodium
 import com.goterl.lazysodium.interfaces.SecretStream
 import com.sun.jna.NativeLong
 
-actual fun createSodiumBackend(): SodiumBackend = LazysodiumBackend()
-
 /**
- * LazySodium raw-native implementation. We intentionally use the low-level
- * SodiumJava methods so the byte layout matches Dart's `sodium` package
- * exactly (no String/Base64 wrappers, no extra padding).
+ * LazySodium raw-native implementation shared by desktop and Android. We
+ * intentionally use the low-level Sodium methods so the byte layout matches
+ * Dart's `sodium` package exactly (no String/Base64 wrappers, no extra
+ * padding). The platform factory supplies `SodiumJava` on the JVM and
+ * `SodiumAndroid` on Android.
  */
-class LazysodiumBackend : SodiumBackend {
-    private val sodium = SodiumJava().also { it.sodium_init() }
+class LazysodiumBackend(private val sodium: Sodium) : SodiumBackend {
 
     override fun randomBytes(size: Int): ByteArray =
         ByteArray(size).also { sodium.randombytes_buf(it, size) }
