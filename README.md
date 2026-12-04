@@ -20,7 +20,7 @@ gaps and packaging deferred until after the mobile release.
 | 2 | Supabase + `SyncEngine` | ✅ Maps, thumbnails, files, Realtime, offline integration test, `SyncContainer` wired into the shell |
 | 2–3 | Auth + onboarding | ✅ Sign-in/sign-up, device registration, password or 24-word master-key setup, Compose flow |
 | 3 | Platform services (keystore, biometrics, background sync, system integrations) | ✅ Backends + `AppServices` composition root wired into the shell |
-| 4 | Rich media & maps | 🚧 Image/doc/location/contact/video/audio notes, thumbnails, pickers, a paged media viewer with zoom, playback, audio recording with a live waveform and a recorded WAV's playback waveform + seek bar, and a MapLibre map picker on Android; contact detail is open |
+| 4 | Rich media & maps | 🚧 Image/doc/location/contact/video/audio notes, thumbnails, pickers, a paged media viewer with zoom, playback, audio recording with a live waveform and a recorded WAV's playback waveform + seek bar, a MapLibre map picker on Android and contact detail |
 | 5 | Full Compose UI port | 🚧 Home, editor, search, trash, ordering, group edit, settings and DND screens are in; the settings language row and the rows below Restore are out |
 | 6 | CI/CD & release packaging | ⬜ Android release first, desktop packaging after the mobile release |
 
@@ -157,10 +157,11 @@ Implemented in `shared:sync`:
 `OnboardingStep.Ready` exactly when the sync session has a user, a `device_id`
 and the master key.
 
-Remaining: `checkDeviceStatus` (removed device → sign out), and the OTP /
-password reset / key-change screens. `pushLocalChanges` is ported: when the
-keys come into place, rows created before encryption existed (the fresh-install
-seed) are queued once and uploaded.
+`checkDeviceStatus` (removed device → sign out and wipe) is ported and wired
+through the container. Remaining: the OTP / password reset / key-change
+screens. `pushLocalChanges` is ported: when the keys come into place, rows
+created before encryption existed (the fresh-install seed) are queued once and
+uploaded.
 
 ## Home (Phase 5, started)
 

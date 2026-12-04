@@ -23,6 +23,8 @@ data class MediaInfo(
 /** The `data` map of a contact note, as Flutter's picker stores it. */
 data class ContactInfo(
     val name: String? = null,
+    val firstName: String? = null,
+    val lastName: String? = null,
     val phones: List<String> = emptyList(),
     val emails: List<String> = emptyList(),
     val addresses: List<String> = emptyList(),
@@ -68,6 +70,8 @@ object ContactData {
             }
         return ContactInfo(
             name = text("name"),
+            firstName = text("first"),
+            lastName = text("last"),
             phones = strings("phones"),
             emails = strings("emails"),
             addresses = strings("addresses"),

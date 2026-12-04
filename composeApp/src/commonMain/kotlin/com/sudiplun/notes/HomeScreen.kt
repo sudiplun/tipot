@@ -149,6 +149,7 @@ import com.sudiplun.notes.resources.saturdayLabel
 import com.sudiplun.notes.resources.sundayLabel
 import com.sudiplun.notes.resources.pickContactTitle
 import com.sudiplun.notes.resources.pleaseEnableLocationServicesContent
+import com.sudiplun.notes.resources.selectGroupTitle
 import com.sudiplun.notes.resources.selectLocationTitle
 import com.sudiplun.notes.resources.thursdayLabel
 import com.sudiplun.notes.resources.wednesdayLabel
@@ -323,6 +324,9 @@ fun HomeScreen(
     val groupsFlow = remember(notes, categoryId) {
         categoryId?.let { notes?.groupsFlow(it) } ?: flowOf(emptyList())
     }
+    val activeGroupsFlow = remember(notes) {
+        notes?.activeGroupsFlow() ?: flowOf(emptyList())
+    }
     val itemsFlow = remember(notes, groupId) {
         groupId?.let { notes?.itemsFlow(it) } ?: flowOf(emptyList())
     }
@@ -346,6 +350,7 @@ fun HomeScreen(
     }
     val homeEntries by homeFlow.collectAsState(emptyList())
     val groups by groupsFlow.collectAsState(emptyList())
+    val activeGroups by activeGroupsFlow.collectAsState(emptyList())
     val items by itemsFlow.collectAsState(emptyList())
     val starred by starredFlow.collectAsState(emptyList())
     val archived by archivedFlow.collectAsState(emptyList())
@@ -1036,8 +1041,13 @@ fun HomeScreen(
     editing?.let { item ->
         NoteEditorDialog(
             item = item,
+            groups = activeGroups,
             onDismiss = { editing = null },
             onSave = { text -> mutate { it.updateItem(item.id!!, text) } },
+            onMove = { groupId ->
+                mutate { it.moveItem(item.id!!, groupId) }
+                editing = null
+            },
             onDelete = { mutate { it.deleteItem(item.id!!) } },
             onTypeChange = { type -> act { it.setItemType(item.id!!, type) } },
             onStarChange = { starred -> act { it.setItemStarred(item.id!!, starred) } },
@@ -1575,6 +1585,20 @@ private fun NoteList(
                                 contactInfo?.phones?.forEach { phone ->
                                     Text(
                                         phone,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                contactInfo?.emails?.forEach { email ->
+                                    Text(
+                                        email,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                contactInfo?.addresses?.forEach { address ->
+                                    Text(
+                                        address,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -2213,8 +2237,10 @@ private fun TextInputDialog(
 @Composable
 private fun NoteEditorDialog(
     item: Item,
+    groups: List<Group>,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
+    onMove: (String) -> Unit,
     onDelete: () -> Unit,
     onTypeChange: (ItemType) -> Unit,
     onStarChange: (Boolean) -> Unit,
@@ -2224,6 +2250,7 @@ private fun NoteEditorDialog(
     var current by remember(item.id) { mutableStateOf(item) }
     var value by remember(item.id) { mutableStateOf(item.text) }
     var saved by remember(item.id) { mutableStateOf(item.text.trim()) }
+    var showGroups by remember(item.id) { mutableStateOf(false) }
     val task = current.type == ItemType.TASK || current.type == ItemType.COMPLETED_TASK
     val completed = current.type == ItemType.COMPLETED_TASK
 
@@ -2295,6 +2322,27 @@ private fun NoteEditorDialog(
                         },
                     ) {
                         Text(stringResource(Res.string.pinUnpinNotesTooltip))
+                    }
+                    Box {
+                        TextButton(onClick = { showGroups = true }) {
+                            Text(stringResource(Res.string.selectGroupTitle))
+                        }
+                        DropdownMenu(
+                            expanded = showGroups,
+                            onDismissRequest = { showGroups = false },
+                        ) {
+                            groups
+                                .filter { group -> group.id != current.groupId }
+                                .forEach { group ->
+                                    DropdownMenuItem(
+                                        text = { Text(group.title) },
+                                        onClick = {
+                                            showGroups = false
+                                            onMove(group.id!!)
+                                        },
+                                    )
+                                }
+                        }
                     }
                     TextButton(onClick = onArchive) {
                         Text(stringResource(Res.string.moveToTrashTooltip))

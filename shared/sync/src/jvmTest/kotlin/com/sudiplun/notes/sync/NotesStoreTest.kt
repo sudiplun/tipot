@@ -844,7 +844,7 @@ class NotesStoreTest {
     }
 
     @Test
-    fun contactNoteStoresItsNamePhonesAndPhoto() = runTest {
+    fun contactNoteStoresItsNameDetailsAndPhoto() = runTest {
         val notes = store()
         keysReady()
         val category = notes.createCategory("Work")
@@ -856,23 +856,73 @@ class NotesStoreTest {
             ContactEntry(
                 id = "contact-1",
                 displayName = "Ada Lovelace",
+                firstName = "Ada",
+                lastName = "Lovelace",
                 phones = listOf("555-0100", "555-0101"),
+                emails = listOf("ada@example.com"),
+                addresses = listOf("12 St James's Square"),
                 photoThumbnail = photo,
             ),
         )
 
         assertEquals(ItemType.CONTACT, item.type)
-        assertEquals("DND|#contact|Ada Lovelace|||555-0100|555-0101", item.text)
+        assertEquals(
+            "DND|#contact|Ada Lovelace|Ada|Lovelace|555-0100|555-0101",
+            item.text,
+        )
         assertEquals(photo.toList(), item.thumbnail?.toList())
         val plain = plaintext(item.id!!)
         val data = Json.parseToJsonElement(
             plain["data"]!!.jsonPrimitive.content,
         ).jsonObject
         assertEquals("Ada Lovelace", data["name"]!!.jsonPrimitive.content)
+        assertEquals("Ada", data["first"]!!.jsonPrimitive.content)
+        assertEquals("Lovelace", data["last"]!!.jsonPrimitive.content)
         assertEquals(2, data["phones"]!!.jsonArray.size)
-        assertEquals(0, data["emails"]!!.jsonArray.size)
+        assertEquals(1, data["emails"]!!.jsonArray.size)
+        assertEquals(1, data["addresses"]!!.jsonArray.size)
         assertEquals(1, plain["thumbnail"]!!.jsonPrimitive.int)
         assertEquals(3L, queue.count())
+    }
+
+    @Test
+    fun movingANoteRefilesItInAnotherGroup() = runTest {
+        val notes = store()
+        keysReady()
+        val category = notes.createCategory("Work")
+        val source = notes.createGroup(category.id!!, "Inbox")
+        val target = notes.createGroup(category.id!!, "Archive")
+        val item = notes.createItem(source.id!!, "hello")
+        val before = queue.count()
+
+        val moved = notes.moveItem(item.id!!, target.id!!)
+
+        assertEquals(target.id, moved!!.groupId)
+        assertEquals(before, queue.count())
+        val plain = plaintext(item.id!!)
+        assertEquals(target.id, plain["group_id"]!!.jsonPrimitive.content)
+        assertEquals(0, notes.items(source.id!!).size)
+        assertEquals(1, notes.items(target.id!!).size)
+    }
+
+    @Test
+    fun editingANoteDataQueuesTheMapChange() = runTest {
+        val notes = store()
+        keysReady()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "People")
+        val item = notes.createItem(group.id!!, "DND|#contact|Ada")
+        val data =
+            """{"name":"Ada","first":"Ada","last":"Lovelace",""" +
+                """"phones":[],"emails":[],"addresses":[]}"""
+        val before = queue.count()
+
+        val updated = notes.updateItemData(item.id!!, data)
+
+        assertEquals(data, updated!!.data)
+        assertEquals(before, queue.count())
+        val plain = plaintext(item.id!!)
+        assertEquals(data, plain["data"]!!.jsonPrimitive.content)
     }
 
     @Test

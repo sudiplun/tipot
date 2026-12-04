@@ -191,6 +191,13 @@ class NotesStore(
         queries.selectGroupsInCategory(categoryId).asFlow().mapToList(queryDispatcher)
             .map(::groupModels)
 
+    fun activeGroupsFlow(): Flow<List<GroupModel>> =
+        queries.selectAllGroups().asFlow().mapToList(queryDispatcher)
+            .map { rows ->
+                rows.filter { it.archived_at == 0L }.sortedBy { it.position }
+                    .map { it.toModel() }
+            }
+
     fun itemsFlow(groupId: String): Flow<List<ItemModel>> =
         queries.selectItemsInGroup(groupId).asFlow().mapToList(queryDispatcher)
             .map { rows -> rows.map { it.toModel() } }
@@ -803,28 +810,26 @@ class NotesStore(
         ).toString(),
     )
 
-    /**
-     * `page_contact_pick` -> `DND|#contact|name|first|last|phones` with the
-     * contact's photo thumbnail (Flutter's `photo?.thumbnail`). The KMP contact
-     * directory exposes the display name and phones only, so `first`, `last`,
-     * `emails` and `addresses` stay empty, as if the phone had none.
-     */
     suspend fun createContactItem(groupId: String, contact: ContactEntry): ItemModel {
         val name = contact.displayName.orEmpty()
+        val firstName = contact.firstName.orEmpty()
+        val lastName = contact.lastName.orEmpty()
         val phones = contact.phones
+        val emails = contact.emails
+        val addresses = contact.addresses
         val data = JsonObject(
             buildMap<String, JsonElement> {
                 put("name", JsonPrimitive(name))
-                put("first", JsonPrimitive(""))
-                put("last", JsonPrimitive(""))
+                put("first", JsonPrimitive(firstName))
+                put("last", JsonPrimitive(lastName))
                 put("phones", JsonArray(phones.map { JsonPrimitive(it) }))
-                put("emails", JsonArray(emptyList()))
-                put("addresses", JsonArray(emptyList()))
+                put("emails", JsonArray(emails.map { JsonPrimitive(it) }))
+                put("addresses", JsonArray(addresses.map { JsonPrimitive(it) }))
             },
         ).toString()
         return createRichItem(
             groupId = groupId,
-            text = "DND|#contact|$name|||${phones.joinToString("|")}",
+            text = "DND|#contact|$name|$firstName|$lastName|${phones.joinToString("|")}",
             type = ItemType.CONTACT,
             thumbnail = contact.photoThumbnail,
             data = data,
@@ -882,6 +887,18 @@ class NotesStore(
         require(text.isNotBlank()) { "a note needs text" }
         return editItem(itemId, pushToSync) { it.copy(text = text) }
     }
+
+    suspend fun moveItem(
+        itemId: String,
+        groupId: String,
+        pushToSync: Boolean = true,
+    ): ItemModel? = editItem(itemId, pushToSync) { it.copy(groupId = groupId) }
+
+    suspend fun updateItemData(
+        itemId: String,
+        data: String?,
+        pushToSync: Boolean = true,
+    ): ItemModel? = editItem(itemId, pushToSync) { it.copy(data = data) }
 
     /**
      * `ModelItem.update(["type"])`: a checklist task is a text row whose type

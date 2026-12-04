@@ -268,6 +268,18 @@ class AccountController(
         }
     }
 
+    suspend fun signOutNow() {
+        val container = container ?: return
+        container.start()
+        val accountService = service ?: buildService(container)
+        try {
+            accountService.signOut()
+            showStep(accountService.step())
+        } catch (t: Throwable) {
+            _error.value = AccountError.SomethingWentWrong
+        }
+    }
+
     /** The device name from `getDeviceName`, shown on the registration page. */
     fun deviceTitle(): String = deviceInfo.title()
 

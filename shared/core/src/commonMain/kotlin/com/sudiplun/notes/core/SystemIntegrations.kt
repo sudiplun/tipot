@@ -51,7 +51,11 @@ enum class LocationPermission { Denied, DeniedForever, Granted }
 data class ContactEntry(
     val id: String,
     val displayName: String?,
+    val firstName: String? = null,
+    val lastName: String? = null,
     val phones: List<String> = emptyList(),
+    val emails: List<String> = emptyList(),
+    val addresses: List<String> = emptyList(),
     val photoThumbnail: ByteArray? = null,
 )
 

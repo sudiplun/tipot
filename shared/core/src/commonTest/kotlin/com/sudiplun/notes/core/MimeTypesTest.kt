@@ -71,13 +71,15 @@ class MimeTypesTest {
     @Test
     fun parsesStoredContactData() {
         val contact = ContactData.parse(
-            """{"name":"Ada","first":"","last":"",""" +
-                """"phones":["555-0100"],"emails":["a@b.c"],"addresses":[]}""",
+            """{"name":"Ada","first":"Ada","last":"Lovelace",""" +
+                """"phones":["555-0100"],"emails":["a@b.c"],"addresses":["12 St James's Square"]}""",
         )
         assertEquals("Ada", contact?.name)
+        assertEquals("Ada", contact?.firstName)
+        assertEquals("Lovelace", contact?.lastName)
         assertEquals(listOf("555-0100"), contact?.phones)
         assertEquals(listOf("a@b.c"), contact?.emails)
-        assertEquals(emptyList(), contact?.addresses)
+        assertEquals(listOf("12 St James's Square"), contact?.addresses)
 
         assertNull(ContactData.parse(null))
         assertNull(ContactData.parse("not json"))

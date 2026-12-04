@@ -84,6 +84,7 @@ fun createAndroidAppServices(
             scope = scope,
         )
     }
+    sync?.onDeviceRemoved = { account?.signOutNow() }
     val services = AppServices(
         secureStorage = secureStorage,
         biometrics = BiometricAuthGuard(AndroidBiometricAuth(activity)),

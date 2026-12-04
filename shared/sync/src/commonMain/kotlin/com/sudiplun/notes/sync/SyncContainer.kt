@@ -16,6 +16,7 @@ import io.github.jan.supabase.auth.SessionManager
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.functions.Functions
+import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.storage.Storage
@@ -29,6 +30,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 import kotlin.time.Clock
 
 /**
@@ -40,6 +42,20 @@ class SyncSession(
     val deviceId: String,
     val masterKey: ByteArray,
 )
+
+fun interface DeviceStatusApi {
+    suspend fun status(deviceId: String): Int
+}
+
+@Serializable
+private data class DeviceStatusRow(val status: Int = 0)
+
+private fun supabaseDeviceStatusApi(client: SupabaseClient): DeviceStatusApi =
+    DeviceStatusApi { deviceId ->
+        client.from("devices")
+            .select { filter { eq("id", deviceId) } }
+            .decodeSingleOrNull<DeviceStatusRow>()?.status ?: 0
+    }
 
 /** Read at the start of every cycle, so a later sign-in needs no rebuild. */
 interface SyncSessionProvider {
@@ -131,6 +147,7 @@ class SyncContainer(
     /** Flutter's `getApplicationDocumentsDirectory`, for the backup zips. */
     private val documentsDir: String = "",
     private val createClient: (SyncConfig) -> SupabaseClient = ::createNoteSafeSupabaseClient,
+    private val deviceStatuses: (SupabaseClient) -> DeviceStatusApi = ::supabaseDeviceStatusApi,
     private val crypto: CryptoService = CryptoService(),
     /** Blocking SQLite work for the store's Flows; platforms pass their IO pool. */
     private val queryDispatcher: CoroutineDispatcher = Dispatchers.Default,
@@ -149,6 +166,8 @@ class SyncContainer(
     /** The Supabase client the account layer and the media steps share. */
     var client: SupabaseClient? = null
         private set
+
+    var onDeviceRemoved: (suspend () -> Unit)? = null
 
     /** Preferences (`preferences` table) shared with the account layer. */
     var preferences: SyncPreferences? = null
@@ -362,10 +381,18 @@ class SyncContainer(
             changes = changes,
             preferences = boot.preferences,
             hasMasterKey = { sessionRef?.masterKey != null },
-            // `checkDeviceStatus` needs the signed-out/sign-in flow and is not
-            // wired yet, so a removed device does not block a cycle here.
-            deviceRemoved = { false },
+            deviceRemoved = { checkDeviceStatus(boot) },
             scope = scope,
         )
+    }
+
+    private suspend fun checkDeviceStatus(boot: Boot): Boolean {
+        val deviceId = boot.preferences.get(SyncPreferenceKeys.DEVICE_ID) ?: return false
+        val status = runCatching { deviceStatuses(boot.client).status(deviceId) }
+            .getOrNull() ?: return false
+        if (status != 0) return false
+        boot.database.notesQueries.deleteAllCategories()
+        onDeviceRemoved?.invoke()
+        return true
     }
 }

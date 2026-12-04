@@ -15,6 +15,9 @@ import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Looper
 import android.provider.ContactsContract
+import android.provider.ContactsContract.CommonDataKinds.Email
+import android.provider.ContactsContract.CommonDataKinds.StructuredName
+import android.provider.ContactsContract.CommonDataKinds.StructuredPostal
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.webkit.MimeTypeMap
@@ -267,7 +270,15 @@ class AndroidSystemIntegrations(
                 contacts += ContactEntry(
                     id = id,
                     displayName = cursor.getString(1),
+                    firstName = nameOf(id, StructuredName.GIVEN_NAME),
+                    lastName = nameOf(id, StructuredName.FAMILY_NAME),
                     phones = phones,
+                    emails = valuesOf(Email.CONTENT_URI, Email.ADDRESS, id),
+                    addresses = valuesOf(
+                        StructuredPostal.CONTENT_URI,
+                        StructuredPostal.FORMATTED_ADDRESS,
+                        id,
+                    ),
                     photoThumbnail = thumbnail,
                 )
             }
@@ -283,20 +294,42 @@ class AndroidSystemIntegrations(
         runCatching { context.startActivity(intent) }
     }
 
-    private fun phonesOf(contactId: String): List<String> {
-        val phones = mutableListOf<String>()
-        context.contentResolver.query(
+    private fun phonesOf(contactId: String): List<String> =
+        valuesOf(
             ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-            arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
+            ContactsContract.CommonDataKinds.Phone.NUMBER,
+            contactId,
+        )
+
+    private fun nameOf(contactId: String, column: String): String? {
+        var name: String? = null
+        context.contentResolver.query(
+            ContactsContract.Data.CONTENT_URI,
+            arrayOf(column),
+            "${ContactsContract.Data.CONTACT_ID} = ? AND " +
+                "${ContactsContract.Data.MIMETYPE} = ?",
+            arrayOf(contactId, StructuredName.CONTENT_ITEM_TYPE),
+            null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) name = cursor.getString(0)
+        }
+        return name
+    }
+
+    private fun valuesOf(uri: Uri, column: String, contactId: String): List<String> {
+        val values = mutableListOf<String>()
+        context.contentResolver.query(
+            uri,
+            arrayOf(column),
             "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID} = ?",
             arrayOf(contactId),
             null,
         )?.use { cursor ->
             while (cursor.moveToNext()) {
-                cursor.getString(0)?.let(phones::add)
+                cursor.getString(0)?.takeIf { it.isNotEmpty() }?.let(values::add)
             }
         }
-        return phones
+        return values
     }
 
     private fun loadBytes(uri: Uri): ByteArray? =

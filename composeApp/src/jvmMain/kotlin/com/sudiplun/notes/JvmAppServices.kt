@@ -69,6 +69,7 @@ fun createDesktopAppServices(
             scope = scope,
         )
     }
+    sync?.onDeviceRemoved = { account?.signOutNow() }
     lateinit var services: AppServices
     services = AppServices(
         secureStorage = secureStorage,

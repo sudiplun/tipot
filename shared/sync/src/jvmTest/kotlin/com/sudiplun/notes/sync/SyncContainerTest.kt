@@ -36,7 +36,9 @@ class SyncContainerTest {
         root.deleteRecursively()
     }
 
-    private fun kotlinx.coroutines.CoroutineScope.container() = SyncContainer(
+    private fun kotlinx.coroutines.CoroutineScope.container(
+        deviceStatus: DeviceStatusApi = DeviceStatusApi { 1 },
+    ) = SyncContainer(
         config = SyncConfig("https://example.supabase.co", "test-anon-key"),
         driverFactory = JvmDriverFactory(path),
         secureStorage = storage,
@@ -45,6 +47,7 @@ class SyncContainerTest {
         scope = this,
         // No plugins: an installed client would reach the network.
         createClient = { createSupabaseClient(it.supabaseUrl, it.supabaseKey) {} },
+        deviceStatuses = { deviceStatus },
         sessionFactory = { _, _ ->
             object : SyncSessionProvider {
                 override suspend fun current(): SyncSession? = session
@@ -138,6 +141,32 @@ class SyncContainerTest {
         container.triggerSync()
 
         assertNull(container.engine)
+    }
+
+    @Test
+    fun aRemovedDeviceSignsOutAndWipesLocalRows() = runTest {
+        session = SyncSession("user-1", "device-1", ByteArray(32) { 7 })
+        var status = 1
+        var signedOut = 0
+        val container = backgroundScope.container(DeviceStatusApi { status })
+        container.onDeviceRemoved = { signedOut++ }
+
+        container.start()
+        container.preferences!!.put(SyncPreferenceKeys.DEVICE_ID, "device-1")
+        container.notes!!.createCategory("Work")
+        assertEquals(
+            1,
+            container.database!!.notesQueries.selectAllCategories().executeAsList().size,
+        )
+
+        status = 0
+        container.triggerSync()
+
+        assertEquals(1, signedOut)
+        assertEquals(
+            0,
+            container.database!!.notesQueries.selectAllCategories().executeAsList().size,
+        )
     }
 }
 
