@@ -50,6 +50,8 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -136,6 +138,7 @@ import com.sudiplun.notes.resources.contactLastNameLabel
 import com.sudiplun.notes.resources.contactNameLabel
 import com.sudiplun.notes.resources.contactPhonesLabel
 import com.sudiplun.notes.resources.deleteGroupButtonLabel
+import com.sudiplun.notes.resources.deletedPermanentlyLabel
 import com.sudiplun.notes.resources.didYouKnowTitle
 import com.sudiplun.notes.resources.editGroupMenuItemLabel
 import com.sudiplun.notes.resources.editGroupTitle
@@ -180,6 +183,7 @@ import com.sudiplun.notes.resources.useCurrentLocationTooltip
 import com.sudiplun.notes.resources.moveToTrashTooltip
 import com.sudiplun.notes.resources.noteBorderToggleLabel
 import com.sudiplun.notes.resources.microphonePermissionRequired
+import com.sudiplun.notes.resources.movedToTrash
 import com.sudiplun.notes.resources.noteTypeAudio
 import com.sudiplun.notes.resources.noteTypeEmpty
 import com.sudiplun.notes.resources.noteTypeVideo
@@ -190,6 +194,7 @@ import com.sudiplun.notes.resources.recentNotesMenuItemLabel
 import com.sudiplun.notes.resources.reorderMenuItemLabel
 import com.sudiplun.notes.resources.reorderingTitle
 import com.sudiplun.notes.resources.restoreLabel
+import com.sudiplun.notes.resources.restoredLabel
 import com.sudiplun.notes.resources.settingsTitle
 import com.sudiplun.notes.resources.searchHint
 import com.sudiplun.notes.resources.searchNotesTooltip
@@ -290,6 +295,10 @@ fun HomeScreen(
     var editingGroup by remember { mutableStateOf<Group?>(null) }
     var showReviewDialog by remember { mutableStateOf(false) }
     var homeAppName by remember { mutableStateOf("") }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val restoredMessage = stringResource(Res.string.restoredLabel)
+    val deletedMessage = stringResource(Res.string.deletedPermanentlyLabel)
+    val movedMessage = stringResource(Res.string.movedToTrash)
 
     LaunchedEffect(settings?.autoOpenGroupId, notes) {
         val groupId = settings?.autoOpenGroupId.orEmpty()
@@ -497,7 +506,14 @@ fun HomeScreen(
         }
     }
 
-    fun mutate(block: suspend (NotesStore) -> Unit) {
+    fun notify(message: String) {
+        scope.launch { snackbarHostState.showSnackbar(message) }
+    }
+
+    fun mutate(
+        message: String? = null,
+        block: suspend (NotesStore) -> Unit,
+    ) {
         val store = notes ?: return
         scope.launch {
             runCatching { block(store) }
@@ -505,6 +521,7 @@ fun HomeScreen(
                     dialog = null
                     editing = null
                     error = null
+                    message?.let { notify(it) }
                 }
                 .onFailure { error = it.message ?: it.toString() }
         }
@@ -527,6 +544,7 @@ fun HomeScreen(
                 .onSuccess {
                     trashSelection = emptySet()
                     error = null
+                    notify(restoredMessage)
                 }
                 .onFailure { error = it.message ?: it.toString() }
         }
@@ -549,12 +567,14 @@ fun HomeScreen(
                 .onSuccess {
                     trashSelection = emptySet()
                     error = null
+                    notify(deletedMessage)
                 }
                 .onFailure { error = it.message ?: it.toString() }
         }
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -1073,7 +1093,7 @@ fun HomeScreen(
             onTypeChange = { type -> act { it.setItemType(item.id!!, type) } },
             onStarChange = { starred -> act { it.setItemStarred(item.id!!, starred) } },
             onPinChange = { pinned -> act { it.setItemPinned(item.id!!, pinned) } },
-            onArchive = { mutate { it.archiveItem(item.id!!) } },
+            onArchive = { mutate(message = movedMessage) { it.archiveItem(item.id!!) } },
             onDataChange = { data -> act { it.updateItemData(item.id!!, data) } },
             onContactChange = { data, text ->
                 act { it.updateContactItem(item.id!!, data, text) }
@@ -1151,7 +1171,10 @@ fun HomeScreen(
                                             store.archiveGroup(target.group.id!!)
                                     }
                                 }
-                                    .onSuccess { error = null }
+                                    .onSuccess {
+                                        error = null
+                                        notify(movedMessage)
+                                    }
                                     .onFailure { error = it.message ?: it.toString() }
                             }
                         }
@@ -1223,7 +1246,7 @@ fun HomeScreen(
                 },
                 onDelete = {
                     editingGroup = null
-                    mutate { it.archiveGroup(group.id!!) }
+                    mutate(message = movedMessage) { it.archiveGroup(group.id!!) }
                 },
             )
         }

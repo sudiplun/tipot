@@ -21,7 +21,7 @@ gaps and packaging deferred until after the mobile release.
 | 2–3 | Auth + onboarding | ✅ Sign-in/sign-up, device registration, password or 24-word master-key setup, Compose flow |
 | 3 | Platform services (keystore, biometrics, background sync, system integrations) | ✅ Backends + `AppServices` composition root wired into the shell |
 | 4 | Rich media & maps | 🚧 Image/doc/location/contact/video/audio notes, thumbnails, pickers, a paged media viewer with zoom, playback, audio recording with a live waveform and a recorded WAV's playback waveform + seek bar, a MapLibre map picker on Android and contact detail |
-| 5 | Full Compose UI port | 🚧 Home, editor, search, trash, ordering, group edit, settings (including the language picker and the rows below Restore), DND screens, the first-run review prompt, task mode and the full-spectrum colour dialog are in; the trash snackbars remain, group thumbnails are preserved but not editable (Flutter has no picker), and the desktop two-pane layout is deferred |
+| 5 | Full Compose UI port | ✅ Done for Android: home, editor, search, trash, ordering, group edit, settings (including the language picker and the rows below Restore), DND screens, the first-run review prompt, task mode, the full-spectrum colour dialog and the trash/archive snackbars are in; group thumbnails are preserved but not editable (Flutter has no picker), and the desktop two-pane layout is deferred |
 | 6 | CI/CD & release packaging | ⬜ Android release first, desktop packaging after the mobile release |
 
 ## Modules
@@ -270,7 +270,8 @@ category (with a "no category" entry that moves it back to the hidden `DND`
 category), the Date/Time and Note border switches, and Delete, which moves
 the group to the trash. Saving goes through
 `NotesStore.updateGroup`, which rewrites title, `category_id`, colour and the
-`data` map and queues one group change; a blank title is rejected. The whole
+`data` map and queues one group change; a blank title is rejected. Deleting a
+note, group or category shows Flutter's "Moved to trash" snackbar. The whole
 group edit page is one `Dialog` and reads its categories from a Flow. With
 the Note border setting on (the default) each note in a group is drawn on its
 rounded `surfaceContainerLow` card, and off removes it.
@@ -310,11 +311,15 @@ The DND page's FAB creates a home-level group: the same title/Date-Time
 dialog as a category's groups, filed under the hidden `DND` category, and the
 new group's notes page opens right after (`createNoteGroup`'s behaviour).
 
-Not ported yet: Flutter's contact "add to contacts",
-desktop video metadata/thumbnails, the pre-2024 `NTS*.zip` legacy restore
-and the trash's restored/deleted snackbars. A group's stored thumbnail is
-preserved by `updateGroup`, but Flutter's edit page has no thumbnail picker,
-so there is no UI to port. The Recent list
+The trash's Restore and permanent delete show "Restored." and "Deleted
+permanently." from a `SnackbarHostState` in the home `Scaffold`, the same
+messages as Flutter's `page_archived_*`; the note, group and category trash
+actions show "Moved to trash".
+
+Not ported yet: Flutter's contact "add to contacts", desktop video
+metadata/thumbnails and the pre-2024 `NTS*.zip` legacy restore. A group's
+stored thumbnail is preserved by `updateGroup`, but Flutter's edit page has
+no thumbnail picker, so there is no UI to port. The Recent list
 and the `recentNotesMenuItemLabel` string are KMP additions, not Flutter
 behaviour.
 
