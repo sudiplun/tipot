@@ -121,13 +121,15 @@ show_artifacts() {
   case " $BUILT " in
   *" android "*)
     case "$BUILD_MODE" in
-      debug) file="androidApp/build/outputs/apk/debug/androidApp-debug.apk" ;;
-      *) file="androidApp/build/outputs/apk/release/androidApp-release-unsigned.apk" ;;
+      debug) pattern="androidApp/build/outputs/apk/debug/*.apk" ;;
+      *) pattern="androidApp/build/outputs/apk/release/*.apk" ;;
     esac
-    if [ -f "$file" ]; then
-      found=1
-      printf '  %-58s %s\n' "$file" "$(du -h "$file" | cut -f1)"
-    fi
+    for file in $pattern; do
+      if [ -f "$file" ]; then
+        found=1
+        printf '  %-58s %s\n' "$file" "$(du -h "$file" | cut -f1)"
+      fi
+    done
     ;;
   esac
 

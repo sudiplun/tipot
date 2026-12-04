@@ -22,7 +22,7 @@ gaps and packaging deferred until after the mobile release.
 | 3 | Platform services (keystore, biometrics, background sync, system integrations) | ✅ Backends + `AppServices` composition root wired into the shell |
 | 4 | Rich media & maps | 🚧 Image/doc/location/contact/video/audio notes, thumbnails, pickers, a paged media viewer with zoom, playback, audio recording with a live waveform and a recorded WAV's playback waveform + seek bar, a MapLibre map picker on Android and contact detail |
 | 5 | Full Compose UI port | ✅ Done for Android: home, editor, search, trash, ordering, group edit, settings (including the language picker and the rows below Restore), DND screens, the first-run review prompt, task mode, the full-spectrum colour dialog and the trash/archive snackbars are in; group thumbnails are preserved but not editable (Flutter has no picker), and the desktop two-pane layout is deferred |
-| 6 | CI/CD & release packaging | ⬜ Android release first, desktop packaging after the mobile release |
+| 6 | CI/CD & release packaging | 🚧 Android release configured: optional keystore signing, R8, ABI splits (`arm64-v8a`, `armeabi-v7a`, `x86_64`) and `.github/workflows/KMP.yaml`; a signed release and the first workflow run are pending, then desktop packaging |
 
 ## Modules
 
@@ -87,6 +87,15 @@ The generated runtime currently bundles `java.base java.datatransfer java.xml
 java.prefs java.desktop java.logging jdk.crypto.ec`. Phase 6 will add any extra
 modules (e.g. `java.sql`, `java.naming`) required by Supabase/Ktor and wire up
 AppImage/deb release jobs.
+
+On Android, `assembleRelease` now enables R8 with `androidApp/proguard-rules.pro`
+and splits the APK per ABI (`arm64-v8a`, `armeabi-v7a`, `x86_64`), which brings
+the arm64 build to about 20 MB from 62 MB. Signing is optional: write
+`androidApp/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`,
+`keyPassword`) or set the same names as environment variables, otherwise the
+release stays unsigned. `.github/workflows/KMP.yaml` runs the tests and debug APK,
+and on `v*` tags builds signed split APKs from the existing `ANDROID_*` and
+`SUPABASE_*` secrets.
 
 ## Crypto interop (Phase 0)
 

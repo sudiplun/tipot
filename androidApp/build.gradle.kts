@@ -1,3 +1,4 @@
+import java.util.Properties
 
 val dotEnv: Map<String, String> = rootProject.file("../.env")
     .takeIf { it.isFile }
@@ -13,6 +14,17 @@ val dotEnv: Map<String, String> = rootProject.file("../.env")
     .orEmpty()
 
 fun envValue(name: String): String = System.getenv(name) ?: dotEnv[name] ?: ""
+
+val keystoreProperties = Properties().apply {
+    val file = file("keystore.properties")
+    if (file.isFile) file.inputStream().use { load(it) }
+}
+
+fun secret(name: String): String? =
+    keystoreProperties.getProperty(name) ?: System.getenv(name)
+
+val releaseStoreFile = secret("storeFile")?.let { file(it) }
+val hasReleaseSigning = releaseStoreFile?.isFile == true
 
 plugins {
     alias(libs.plugins.androidApplication)
@@ -51,9 +63,33 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = secret("storePassword")
+                keyAlias = secret("keyAlias")
+                keyPassword = secret("keyPassword")
+            }
+        }
+    }
     buildTypes {
         getByName("release") {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            signingConfig = signingConfigs.findByName("release")
+        }
+    }
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = false
         }
     }
 }
