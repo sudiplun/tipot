@@ -6,7 +6,6 @@ import com.sudiplun.notes.database.JvmDriverFactory
 import com.sudiplun.notes.database.NoteSafeDatabase
 import com.sudiplun.notes.database.schemaVersion
 import io.github.jan.supabase.createSupabaseClient
-import kotlinx.coroutines.test.runTest
 import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -16,6 +15,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
 
 class SyncContainerTest {
     private lateinit var root: java.io.File
@@ -37,22 +37,23 @@ class SyncContainerTest {
     }
 
     private fun kotlinx.coroutines.CoroutineScope.container(
-        deviceStatus: DeviceStatusApi = DeviceStatusApi { 1 },
-    ) = SyncContainer(
-        config = SyncConfig("https://example.supabase.co", "test-anon-key"),
-        driverFactory = JvmDriverFactory(path),
-        secureStorage = storage,
-        mediaPaths = { JvmMediaPaths(documentsDir = root) },
-        fileSystem = JvmFileSystem(),
-        scope = this,
-        createClient = { createSupabaseClient(it.supabaseUrl, it.supabaseKey) {} },
-        deviceStatuses = { deviceStatus },
-        sessionFactory = { _, _ ->
-            object : SyncSessionProvider {
-                override suspend fun current(): SyncSession? = session
-            }
-        },
-    )
+        deviceStatus: DeviceStatusApi = DeviceStatusApi { 1 }
+    ) =
+        SyncContainer(
+            config = SyncConfig("https://example.supabase.co", "test-anon-key"),
+            driverFactory = JvmDriverFactory(path),
+            secureStorage = storage,
+            mediaPaths = { JvmMediaPaths(documentsDir = root) },
+            fileSystem = JvmFileSystem(),
+            scope = this,
+            createClient = { createSupabaseClient(it.supabaseUrl, it.supabaseKey) {} },
+            deviceStatuses = { deviceStatus },
+            sessionFactory = { _, _ ->
+                object : SyncSessionProvider {
+                    override suspend fun current(): SyncSession? = session
+                }
+            },
+        )
 
     @Test
     fun startCreatesTheSchemaOnAFreshInstall() = runTest {
@@ -167,7 +168,9 @@ class SyncContainerTest {
 
 private class FakeSecureStorage : SecureStorage {
     private val values = mutableMapOf<String, String>()
+
     override suspend fun read(key: String): String? = values[key]
+
     override suspend fun write(key: String, value: String) {
         values[key] = value
     }

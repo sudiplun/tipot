@@ -19,18 +19,19 @@ private data class FileRowPayload(
     @SerialName("uploaded_at") val uploadedAt: Long = 0,
     @SerialName("b2_id") val b2Id: String? = null,
 ) {
-    fun toRow() = FileRow(
-        id = id,
-        changeId = changeId ?: "",
-        path = path ?: "",
-        size = size,
-        keyCipher = keyCipher,
-        keyNonce = keyNonce,
-        parts = parts,
-        partsUploaded = partsUploaded,
-        uploadedAt = uploadedAt,
-        b2Id = b2Id,
-    )
+    fun toRow() =
+        FileRow(
+            id = id,
+            changeId = changeId ?: "",
+            path = path ?: "",
+            size = size,
+            keyCipher = keyCipher,
+            keyNonce = keyNonce,
+            parts = parts,
+            partsUploaded = partsUploaded,
+            uploadedAt = uploadedAt,
+            b2Id = b2Id,
+        )
 }
 
 @Serializable
@@ -44,15 +45,16 @@ private data class FileInsertPayload(
 )
 
 class SupabaseFileApi(private val supabase: SupabaseClient) : RemoteFileApi {
-
-    private val bucket get() = supabase.storage.from(BUCKET)
+    private val bucket
+        get() = supabase.storage.from(BUCKET)
 
     override suspend fun upload(userId: String, fileName: String, cipher: ByteArray) {
         bucket.upload("$userId/$fileName", cipher) { upsert = true }
     }
 
     override suspend fun fetchRow(id: String): FileRow? =
-        supabase.from(TABLE)
+        supabase
+            .from(TABLE)
             .select { filter { eq("id", id) } }
             .decodeSingleOrNull<FileRowPayload>()
             ?.toRow()
@@ -65,16 +67,18 @@ class SupabaseFileApi(private val supabase: SupabaseClient) : RemoteFileApi {
         parts: Int,
         size: Long,
     ) {
-        supabase.from(TABLE).insert(
-            FileInsertPayload(
-                id = id,
-                userId = userId,
-                keyCipher = keyCipher,
-                keyNonce = keyNonce,
-                parts = parts,
-                size = size,
-            ),
-        )
+        supabase
+            .from(TABLE)
+            .insert(
+                FileInsertPayload(
+                    id = id,
+                    userId = userId,
+                    keyCipher = keyCipher,
+                    keyNonce = keyNonce,
+                    parts = parts,
+                    size = size,
+                )
+            )
     }
 
     override suspend fun markUploaded(id: String, uploadedAt: Long, partsUploaded: Int) {

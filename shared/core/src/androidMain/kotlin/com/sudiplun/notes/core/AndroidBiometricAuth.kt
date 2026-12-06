@@ -6,14 +6,13 @@ import android.content.pm.PackageManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.CancellationSignal
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 class AndroidBiometricAuth(
     private val activity: Activity,
     private val cancelText: String = "Cancel",
 ) : BiometricAuth {
-
     override suspend fun isDeviceSupported(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
         val keyguard = activity.getSystemService(KeyguardManager::class.java)
@@ -36,17 +35,18 @@ class AndroidBiometricAuth(
                 }
             }
 
-            val callback = object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(
-                    result: BiometricPrompt.AuthenticationResult,
-                ) {
-                    if (continuation.isActive) continuation.resume(true)
-                }
+            val callback =
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(
+                        result: BiometricPrompt.AuthenticationResult
+                    ) {
+                        if (continuation.isActive) continuation.resume(true)
+                    }
 
-                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    if (continuation.isActive) continuation.resume(false)
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                        if (continuation.isActive) continuation.resume(false)
+                    }
                 }
-            }
 
             continuation.invokeOnCancellation { cancellationSignal.cancel() }
             builder.build().authenticate(cancellationSignal, executor, callback)

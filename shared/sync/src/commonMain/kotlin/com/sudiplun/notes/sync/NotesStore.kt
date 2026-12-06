@@ -9,26 +9,23 @@ import com.sudiplun.notes.core.FtsBackend
 import com.sudiplun.notes.core.ItemType
 import com.sudiplun.notes.core.MapCodec
 import com.sudiplun.notes.core.MediaData
+import com.sudiplun.notes.core.model.Category as CategoryModel
+import com.sudiplun.notes.core.model.Group as GroupModel
+import com.sudiplun.notes.core.model.GroupData
+import com.sudiplun.notes.core.model.Item as ItemModel
+import com.sudiplun.notes.core.model.SearchHit
 import com.sudiplun.notes.database.Category as CategoryRow
 import com.sudiplun.notes.database.ChangeQueue
 import com.sudiplun.notes.database.FtsManager
 import com.sudiplun.notes.database.Item as ItemRow
 import com.sudiplun.notes.database.Itemgroup as GroupRow
 import com.sudiplun.notes.database.NoteSafeDatabase
-import com.sudiplun.notes.core.model.Category as CategoryModel
-import com.sudiplun.notes.core.model.Group as GroupModel
-import com.sudiplun.notes.core.model.GroupData
-import com.sudiplun.notes.core.model.Item as ItemModel
-import com.sudiplun.notes.core.model.SearchHit
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -48,7 +45,8 @@ class NotesStore(
     private val mediaPaths: LocalMediaPaths? = null,
     private val files: LocalFileSystem? = null,
 ) {
-    private val queries get() = database.notesQueries
+    private val queries
+        get() = database.notesQueries
 
     fun categories(): List<CategoryModel> =
         categoryModels(queries.selectActiveCategories().executeAsList())
@@ -77,183 +75,217 @@ class NotesStore(
         val color: String
         val position: Int
 
-        data class CategoryEntry(
-            val category: CategoryModel,
-            val groupCount: Int = 0,
-        ) : HomeEntry {
-            override val id: String get() = category.id ?: ""
-            override val title: String get() = category.title
-            override val color: String get() = category.color
-            override val position: Int get() = category.position
+        data class CategoryEntry(val category: CategoryModel, val groupCount: Int = 0) : HomeEntry {
+            override val id: String
+                get() = category.id ?: ""
+
+            override val title: String
+                get() = category.title
+
+            override val color: String
+                get() = category.color
+
+            override val position: Int
+                get() = category.position
         }
 
-        data class GroupEntry(
-            val group: GroupModel,
-            val lastItem: ItemModel? = null,
-        ) : HomeEntry {
-            override val id: String get() = group.id ?: ""
-            override val title: String get() = group.title
-            override val color: String get() = group.color
-            override val position: Int get() = group.position
+        data class GroupEntry(val group: GroupModel, val lastItem: ItemModel? = null) : HomeEntry {
+            override val id: String
+                get() = group.id ?: ""
+
+            override val title: String
+                get() = group.title
+
+            override val color: String
+                get() = group.color
+
+            override val position: Int
+                get() = group.position
         }
     }
 
     suspend fun homeEntries(): List<HomeEntry> =
         (categories().map { cat ->
-            val count = cat.id?.let { queries.selectGroupsInCategory(it).executeAsList().size } ?: 0
-            HomeEntry.CategoryEntry(cat, count)
-        } + dndGroups().map { grp ->
-            val last = grp.id?.let { queries.selectItemsInGroup(it).executeAsList().firstOrNull()?.toModel() }
-            HomeEntry.GroupEntry(grp, last)
-        }).sortedBy { it.position }
-
-    fun homeEntriesFlow(): Flow<List<HomeEntry>> = combine(
-        categoriesFlow(),
-        dndGroupsFlow(),
-        queries.selectAllGroups().asFlow().mapToList(queryDispatcher),
-        queries.selectAllItems().asFlow().mapToList(queryDispatcher),
-    ) { categories, groups, _, _ ->
-        withContext(queryDispatcher) {
-            (categories.map { cat ->
-                val count = cat.id?.let { queries.selectGroupsInCategory(it).executeAsList().size } ?: 0
+                val count =
+                    cat.id?.let { queries.selectGroupsInCategory(it).executeAsList().size } ?: 0
                 HomeEntry.CategoryEntry(cat, count)
-            } + groups.map { grp ->
-                val last = grp.id?.let { queries.selectItemsInGroup(it).executeAsList().firstOrNull()?.toModel() }
-                HomeEntry.GroupEntry(grp, last)
-            }).sortedBy { it.position }
+            } +
+                dndGroups().map { grp ->
+                    val last =
+                        grp.id?.let {
+                            queries.selectItemsInGroup(it).executeAsList().firstOrNull()?.toModel()
+                        }
+                    HomeEntry.GroupEntry(grp, last)
+                })
+            .sortedBy { it.position }
+
+    fun homeEntriesFlow(): Flow<List<HomeEntry>> =
+        combine(
+            categoriesFlow(),
+            dndGroupsFlow(),
+            queries.selectAllGroups().asFlow().mapToList(queryDispatcher),
+            queries.selectAllItems().asFlow().mapToList(queryDispatcher),
+        ) { categories, groups, _, _ ->
+            withContext(queryDispatcher) {
+                (categories.map { cat ->
+                        val count =
+                            cat.id?.let { queries.selectGroupsInCategory(it).executeAsList().size }
+                                ?: 0
+                        HomeEntry.CategoryEntry(cat, count)
+                    } +
+                        groups.map { grp ->
+                            val last =
+                                grp.id?.let {
+                                    queries
+                                        .selectItemsInGroup(it)
+                                        .executeAsList()
+                                        .firstOrNull()
+                                        ?.toModel()
+                                }
+                            HomeEntry.GroupEntry(grp, last)
+                        })
+                    .sortedBy { it.position }
+            }
         }
-    }
 
     fun recentItems(): List<ItemModel> =
         queries.selectRecentItems().executeAsList().map { it.toModel() }
 
     suspend fun dndGroups(): List<GroupModel> =
-        groupModels(
-            queries.selectDndGroups().executeAsList(),
-        )
+        groupModels(queries.selectDndGroups().executeAsList())
 
-    suspend fun mediaItems(groupId: String): List<ItemModel> = withContext(queryDispatcher) {
-        queries.selectMediaItemsInGroup(groupId).executeAsList().map { it.toModel() }
-    }
+    suspend fun mediaItems(groupId: String): List<ItemModel> =
+        withContext(queryDispatcher) {
+            queries.selectMediaItemsInGroup(groupId).executeAsList().map { it.toModel() }
+        }
 
-    suspend fun activeGroups(): List<GroupModel> = withContext(queryDispatcher) {
-        groupModels(
-            queries.selectAllGroups().executeAsList()
-                .filter { it.archived_at == 0L }
-                .sortedBy { it.position },
-        )
-    }
+    suspend fun activeGroups(): List<GroupModel> =
+        withContext(queryDispatcher) {
+            groupModels(
+                queries
+                    .selectAllGroups()
+                    .executeAsList()
+                    .filter { it.archived_at == 0L }
+                    .sortedBy { it.position }
+            )
+        }
 
-    suspend fun dndCategory(): CategoryModel = withContext(queryDispatcher) {
-        queries.selectCategoryById(dndCategoryId()).executeAsOne().toModel()
-    }
+    suspend fun dndCategory(): CategoryModel =
+        withContext(queryDispatcher) {
+            queries.selectCategoryById(dndCategoryId()).executeAsOne().toModel()
+        }
 
     fun categoriesFlow(): Flow<List<CategoryModel>> =
-        queries.selectActiveCategories().asFlow().mapToList(queryDispatcher)
-            .map(::categoryModels)
+        queries.selectActiveCategories().asFlow().mapToList(queryDispatcher).map(::categoryModels)
 
     fun groupsFlow(categoryId: String): Flow<List<GroupModel>> =
-        queries.selectGroupsInCategory(categoryId).asFlow().mapToList(queryDispatcher)
-            .map(::groupModels)
-
-    fun groupEntriesFlow(categoryId: String): Flow<List<HomeEntry.GroupEntry>> = combine(
-        groupsFlow(categoryId),
-        queries.selectAllItems().asFlow().mapToList(queryDispatcher),
-    ) { groups, _ ->
-        withContext(queryDispatcher) {
-            groups.map { grp ->
-                val last = grp.id?.let { queries.selectItemsInGroup(it).executeAsList().firstOrNull()?.toModel() }
-                HomeEntry.GroupEntry(grp, last)
-            }
-        }
-    }
-
-    fun activeGroupsFlow(): Flow<List<GroupModel>> =
-        queries.selectAllGroups().asFlow().mapToList(queryDispatcher)
-            .map { rows ->
-                rows.filter { it.archived_at == 0L }.sortedBy { it.position }
-                    .map { it.toModel() }
-            }
-
-    fun itemsFlow(groupId: String): Flow<List<ItemModel>> =
-        queries.selectItemsInGroup(groupId).asFlow().mapToList(queryDispatcher)
-            .map { rows -> rows.map { it.toModel() } }
-
-    fun starredItemsFlow(): Flow<List<ItemModel>> =
-        queries.selectStarredItems().asFlow().mapToList(queryDispatcher)
-            .map { rows -> rows.map { it.toModel() } }
-
-    fun archivedItemsFlow(): Flow<List<ItemModel>> =
-        queries.selectArchivedItems().asFlow().mapToList(queryDispatcher)
-            .map { rows -> rows.map { it.toModel() } }
-
-    fun archivedGroupsFlow(): Flow<List<GroupModel>> =
-        queries.selectArchivedGroups().asFlow().mapToList(queryDispatcher)
-            .map(::groupModels)
-
-    fun archivedCategoriesFlow(): Flow<List<CategoryModel>> =
-        queries.selectArchivedCategories().asFlow().mapToList(queryDispatcher)
-            .map(::categoryModels)
-
-    fun recentItemsFlow(): Flow<List<ItemModel>> =
-        queries.selectRecentItems().asFlow().mapToList(queryDispatcher)
-            .map { rows -> rows.map { it.toModel() } }
-
-    fun dndGroupsFlow(): Flow<List<GroupModel>> =
-        queries.selectDndGroups().asFlow()
+        queries
+            .selectGroupsInCategory(categoryId)
+            .asFlow()
             .mapToList(queryDispatcher)
             .map(::groupModels)
 
-    private suspend fun dndCategoryId(): String = withContext(queryDispatcher) {
-        queries.selectCategoryByTitle(DND).executeAsOneOrNull()?.id ?: run {
-            val at = now()
-            val id = randomId()
-            queries.insertCategory(
-                id = id,
-                profile_id = null,
-                title = DND,
-                color = colorFor(0),
-                position = 0,
-                archived_at = 0,
-                at = at,
-                state = 0,
-                updated_at = at,
-                thumbnail = null,
-            )
-            id
+    fun groupEntriesFlow(categoryId: String): Flow<List<HomeEntry.GroupEntry>> =
+        combine(
+            groupsFlow(categoryId),
+            queries.selectAllItems().asFlow().mapToList(queryDispatcher),
+        ) { groups, _ ->
+            withContext(queryDispatcher) {
+                groups.map { grp ->
+                    val last =
+                        grp.id?.let {
+                            queries.selectItemsInGroup(it).executeAsList().firstOrNull()?.toModel()
+                        }
+                    HomeEntry.GroupEntry(grp, last)
+                }
+            }
         }
-    }
+
+    fun activeGroupsFlow(): Flow<List<GroupModel>> =
+        queries.selectAllGroups().asFlow().mapToList(queryDispatcher).map { rows ->
+            rows.filter { it.archived_at == 0L }.sortedBy { it.position }.map { it.toModel() }
+        }
+
+    fun itemsFlow(groupId: String): Flow<List<ItemModel>> =
+        queries.selectItemsInGroup(groupId).asFlow().mapToList(queryDispatcher).map { rows ->
+            rows.map { it.toModel() }
+        }
+
+    fun starredItemsFlow(): Flow<List<ItemModel>> =
+        queries.selectStarredItems().asFlow().mapToList(queryDispatcher).map { rows ->
+            rows.map { it.toModel() }
+        }
+
+    fun archivedItemsFlow(): Flow<List<ItemModel>> =
+        queries.selectArchivedItems().asFlow().mapToList(queryDispatcher).map { rows ->
+            rows.map { it.toModel() }
+        }
+
+    fun archivedGroupsFlow(): Flow<List<GroupModel>> =
+        queries.selectArchivedGroups().asFlow().mapToList(queryDispatcher).map(::groupModels)
+
+    fun archivedCategoriesFlow(): Flow<List<CategoryModel>> =
+        queries.selectArchivedCategories().asFlow().mapToList(queryDispatcher).map(::categoryModels)
+
+    fun recentItemsFlow(): Flow<List<ItemModel>> =
+        queries.selectRecentItems().asFlow().mapToList(queryDispatcher).map { rows ->
+            rows.map { it.toModel() }
+        }
+
+    fun dndGroupsFlow(): Flow<List<GroupModel>> =
+        queries.selectDndGroups().asFlow().mapToList(queryDispatcher).map(::groupModels)
+
+    private suspend fun dndCategoryId(): String =
+        withContext(queryDispatcher) {
+            queries.selectCategoryByTitle(DND).executeAsOneOrNull()?.id
+                ?: run {
+                    val at = now()
+                    val id = randomId()
+                    queries.insertCategory(
+                        id = id,
+                        profile_id = null,
+                        title = DND,
+                        color = colorFor(0),
+                        position = 0,
+                        archived_at = 0,
+                        at = at,
+                        state = 0,
+                        updated_at = at,
+                        thumbnail = null,
+                    )
+                    id
+                }
+        }
 
     private fun categoryModels(rows: List<CategoryRow>): List<CategoryModel> =
-        rows.filter { it.title != DND }
-            .sortedBy { it.position ?: 0L }
-            .map { it.toModel() }
+        rows.filter { it.title != DND }.sortedBy { it.position ?: 0L }.map { it.toModel() }
 
     private fun groupModels(rows: List<GroupRow>): List<GroupModel> =
         rows.sortedBy { it.position ?: 0L }.map { it.toModel() }
 
-    suspend fun search(
-        query: String,
-        limit: Int = 50,
-        offset: Int = 0,
-    ): List<ItemModel> {
+    suspend fun search(query: String, limit: Int = 50, offset: Int = 0): List<ItemModel> {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return emptyList()
         return withContext(queryDispatcher) {
             val tokens = trimmed.split(WHITESPACE).filter { it.isNotEmpty() }
-            val ftsIds = if (fts != null && ftsBackend != FtsBackend.PLAIN && tokens.isNotEmpty()) {
-                val expression = fts.matchExpression(ftsBackend, tokens)
-                runCatching { fts.search(ftsBackend, expression, limit.toLong(), offset.toLong()) }
-                    .getOrDefault(emptyList())
-            } else {
-                emptyList()
-            }
-            val rows = if (ftsIds.isNotEmpty()) {
-                ftsIds.mapNotNull { queries.selectItemById(it).executeAsOneOrNull() }
-            } else {
-                queries.searchItemsLike("%$trimmed%", limit.toLong(), offset.toLong())
-                    .executeAsList()
-            }
+            val ftsIds =
+                if (fts != null && ftsBackend != FtsBackend.PLAIN && tokens.isNotEmpty()) {
+                    val expression = fts.matchExpression(ftsBackend, tokens)
+                    runCatching {
+                            fts.search(ftsBackend, expression, limit.toLong(), offset.toLong())
+                        }
+                        .getOrDefault(emptyList())
+                } else {
+                    emptyList()
+                }
+            val rows =
+                if (ftsIds.isNotEmpty()) {
+                    ftsIds.mapNotNull { queries.selectItemById(it).executeAsOneOrNull() }
+                } else {
+                    queries
+                        .searchItemsLike("%$trimmed%", limit.toLong(), offset.toLong())
+                        .executeAsList()
+                }
             rows.map { it.toModel() }
         }
     }
@@ -262,17 +294,22 @@ class NotesStore(
         query: String,
         limit: Int = SEARCH_PAGE_SIZE,
         offset: Int = 0,
-    ): List<SearchHit> = withContext(queryDispatcher) {
-        search(query, limit, offset).map { item ->
-            val group = queries.selectGroupById(item.groupId).executeAsOneOrNull()
-                ?.let { groupModels(listOf(it)).firstOrNull() }
-            val category = group?.let {
-                queries.selectCategoryById(it.categoryId).executeAsOneOrNull()
-                    ?.let { row -> categoryModels(listOf(row)).firstOrNull() }
+    ): List<SearchHit> =
+        withContext(queryDispatcher) {
+            search(query, limit, offset).map { item ->
+                val group =
+                    queries.selectGroupById(item.groupId).executeAsOneOrNull()?.let {
+                        groupModels(listOf(it)).firstOrNull()
+                    }
+                val category =
+                    group?.let {
+                        queries.selectCategoryById(it.categoryId).executeAsOneOrNull()?.let { row ->
+                            categoryModels(listOf(row)).firstOrNull()
+                        }
+                    }
+                SearchHit(item = item, group = group, category = category)
             }
-            SearchHit(item = item, group = group, category = category)
         }
-    }
 
     suspend fun seedDefaults(
         notesGroupTitle: String,
@@ -280,74 +317,75 @@ class NotesStore(
         tasksCategoryTitle: String,
         fitnessGroupTitle: String,
         tasks: List<String>,
-    ): Boolean = withContext(queryDispatcher) {
-        if (preferences.get(SEEDED_DEFAULTS) == "yes") return@withContext false
-        if (queries.selectAllCategories().executeAsList().isNotEmpty()) return@withContext false
-        val at = now()
-        database.transaction {
-            val dndId = randomId()
-            queries.insertCategory(
-                id = dndId,
-                profile_id = null,
-                title = DND,
-                color = colorFor(0),
-                position = 0,
-                archived_at = 0,
-                at = at,
-                state = 0,
-                updated_at = at,
-                thumbnail = null,
-            )
-            val notesGroupId = randomId()
-            queries.insertGroup(
-                id = notesGroupId,
-                category_id = dndId,
-                title = notesGroupTitle,
-                pinned = 0,
-                position = 0,
-                archived_at = 0,
-                color = colorFor(0),
-                at = at,
-                updated_at = at,
-                thumbnail = null,
-                data_ = null,
-                state = 0,
-            )
-            insertSeededItem(notesGroupId, welcomeText, ItemType.TEXT, at)
+    ): Boolean =
+        withContext(queryDispatcher) {
+            if (preferences.get(SEEDED_DEFAULTS) == "yes") return@withContext false
+            if (queries.selectAllCategories().executeAsList().isNotEmpty()) return@withContext false
+            val at = now()
+            database.transaction {
+                val dndId = randomId()
+                queries.insertCategory(
+                    id = dndId,
+                    profile_id = null,
+                    title = DND,
+                    color = colorFor(0),
+                    position = 0,
+                    archived_at = 0,
+                    at = at,
+                    state = 0,
+                    updated_at = at,
+                    thumbnail = null,
+                )
+                val notesGroupId = randomId()
+                queries.insertGroup(
+                    id = notesGroupId,
+                    category_id = dndId,
+                    title = notesGroupTitle,
+                    pinned = 0,
+                    position = 0,
+                    archived_at = 0,
+                    color = colorFor(0),
+                    at = at,
+                    updated_at = at,
+                    thumbnail = null,
+                    data_ = null,
+                    state = 0,
+                )
+                insertSeededItem(notesGroupId, welcomeText, ItemType.TEXT, at)
 
-            val tasksCategoryId = randomId()
-            queries.insertCategory(
-                id = tasksCategoryId,
-                profile_id = null,
-                title = tasksCategoryTitle,
-                color = colorFor(4),
-                position = 4,
-                archived_at = 0,
-                at = at,
-                state = 0,
-                updated_at = at,
-                thumbnail = null,
-            )
-            val fitnessGroupId = randomId()
-            queries.insertGroup(
-                id = fitnessGroupId,
-                category_id = tasksCategoryId,
-                title = fitnessGroupTitle,
-                pinned = 0,
-                position = 0,
-                archived_at = 0,
-                color = colorFor(0),
-                at = at,
-                updated_at = at,
-                thumbnail = null,
-                data_ = null,
-                state = 0,
-            )
-            tasks.forEach { insertSeededItem(fitnessGroupId, it, ItemType.TASK, at) }
+                val tasksCategoryId = randomId()
+                queries.insertCategory(
+                    id = tasksCategoryId,
+                    profile_id = null,
+                    title = tasksCategoryTitle,
+                    color = colorFor(4),
+                    position = 4,
+                    archived_at = 0,
+                    at = at,
+                    state = 0,
+                    updated_at = at,
+                    thumbnail = null,
+                )
+                val fitnessGroupId = randomId()
+                queries.insertGroup(
+                    id = fitnessGroupId,
+                    category_id = tasksCategoryId,
+                    title = fitnessGroupTitle,
+                    pinned = 0,
+                    position = 0,
+                    archived_at = 0,
+                    color = colorFor(0),
+                    at = at,
+                    updated_at = at,
+                    thumbnail = null,
+                    data_ = null,
+                    state = 0,
+                )
+                tasks.forEach { insertSeededItem(fitnessGroupId, it, ItemType.TASK, at) }
+            }
+            preferences.put(SEEDED_DEFAULTS, "yes")
+            true
         }
-        preferences.put(SEEDED_DEFAULTS, "yes")
-        true
-    }
 
     private fun insertSeededItem(groupId: String, text: String, type: ItemType, at: Long) {
         queries.insertItem(
@@ -369,14 +407,15 @@ class NotesStore(
     suspend fun createCategory(title: String): CategoryModel {
         val count = queries.selectAllCategories().executeAsList().size
         val at = now()
-        val category = CategoryModel(
-            id = randomId(),
-            title = title,
-            color = colorFor(count),
-            position = count * 1000,
-            at = at,
-            updatedAt = at,
-        )
+        val category =
+            CategoryModel(
+                id = randomId(),
+                title = title,
+                color = colorFor(count),
+                position = count * 1000,
+                at = at,
+                updatedAt = at,
+            )
         queries.insertCategory(
             id = category.id!!,
             profile_id = null,
@@ -402,21 +441,23 @@ class NotesStore(
     ): GroupModel {
         val count = queries.selectGroupsInCategoryAll(categoryId).executeAsList().size
         val at = now()
-        val data = if (showDateTime && noteBorder) {
-            null
-        } else {
-            GroupData.setSettings(null, showDateTime, noteBorder)
-        }
-        val group = GroupModel(
-            id = randomId(),
-            categoryId = categoryId,
-            title = title,
-            position = count * 1000,
-            color = color ?: colorFor(count),
-            at = at,
-            updatedAt = at,
-            data = data,
-        )
+        val data =
+            if (showDateTime && noteBorder) {
+                null
+            } else {
+                GroupData.setSettings(null, showDateTime, noteBorder)
+            }
+        val group =
+            GroupModel(
+                id = randomId(),
+                categoryId = categoryId,
+                title = title,
+                position = count * 1000,
+                color = color ?: colorFor(count),
+                at = at,
+                updatedAt = at,
+                data = data,
+            )
         queries.insertGroup(
             id = group.id!!,
             category_id = group.categoryId,
@@ -439,27 +480,21 @@ class NotesStore(
         groupId: String,
         show: Boolean,
         pushToSync: Boolean = true,
-    ): GroupModel? = editGroup(groupId, pushToSync) {
-        it.copy(data = GroupData.setShowDateTime(it.data, show))
-    }
+    ): GroupModel? =
+        editGroup(groupId, pushToSync) { it.copy(data = GroupData.setShowDateTime(it.data, show)) }
 
     suspend fun setGroupTaskMode(
         groupId: String,
         enabled: Boolean,
         pushToSync: Boolean = true,
-    ): GroupModel? = editGroup(groupId, pushToSync) {
-        it.copy(data = GroupData.setTaskMode(it.data, enabled))
-    }
+    ): GroupModel? =
+        editGroup(groupId, pushToSync) { it.copy(data = GroupData.setTaskMode(it.data, enabled)) }
 
-    suspend fun archiveGroup(
-        groupId: String,
-        pushToSync: Boolean = true,
-    ): GroupModel? = editGroup(groupId, pushToSync) { it.copy(archivedAt = now()) }
+    suspend fun archiveGroup(groupId: String, pushToSync: Boolean = true): GroupModel? =
+        editGroup(groupId, pushToSync) { it.copy(archivedAt = now()) }
 
-    suspend fun restoreGroup(
-        groupId: String,
-        pushToSync: Boolean = true,
-    ): GroupModel? = editGroup(groupId, pushToSync) { it.copy(archivedAt = 0) }
+    suspend fun restoreGroup(groupId: String, pushToSync: Boolean = true): GroupModel? =
+        editGroup(groupId, pushToSync) { it.copy(archivedAt = 0) }
 
     suspend fun updateGroup(
         groupId: String,
@@ -481,8 +516,7 @@ class NotesStore(
             when (entry) {
                 is HomeEntry.CategoryEntry ->
                     editCategory(entry.id, true) { it.copy(position = index) }
-                is HomeEntry.GroupEntry ->
-                    editGroup(entry.id, true) { it.copy(position = index) }
+                is HomeEntry.GroupEntry -> editGroup(entry.id, true) { it.copy(position = index) }
             }
         }
     }
@@ -493,40 +527,32 @@ class NotesStore(
         }
     }
 
-    suspend fun archiveCategory(
-        categoryId: String,
-        pushToSync: Boolean = true,
-    ): CategoryModel? {
+    suspend fun archiveCategory(categoryId: String, pushToSync: Boolean = true): CategoryModel? {
         if (queries.selectCategoryById(categoryId).executeAsOneOrNull()?.title == DND) {
             return null
         }
         return editCategory(categoryId, pushToSync) { it.copy(archivedAt = now()) }
     }
 
-    suspend fun restoreCategory(
-        categoryId: String,
-        pushToSync: Boolean = true,
-    ): CategoryModel? = editCategory(categoryId, pushToSync) {
-        it.copy(archivedAt = 0)
-    }
+    suspend fun restoreCategory(categoryId: String, pushToSync: Boolean = true): CategoryModel? =
+        editCategory(categoryId, pushToSync) { it.copy(archivedAt = 0) }
 
     suspend fun deleteGroupCascade(groupId: String): Boolean {
         val existing = queries.selectGroupById(groupId).executeAsOneOrNull() ?: return false
         val model = existing.toModel()
-        queries.selectItemsInGroupAll(groupId).executeAsList()
-            .forEach { deleteItem(it) }
+        queries.selectItemsInGroupAll(groupId).executeAsList().forEach { deleteItem(it) }
         queries.deleteGroup(groupId)
         enqueue(TABLE_GROUP, model.copy(updatedAt = now()).toMap(), deleteTask = DELETE_TASK)
         return true
     }
 
     suspend fun deleteCategoryCascade(categoryId: String): Boolean {
-        val existing = queries.selectCategoryById(categoryId).executeAsOneOrNull()
-            ?: return false
+        val existing = queries.selectCategoryById(categoryId).executeAsOneOrNull() ?: return false
         val model = existing.toModel()
         if (model.title == DND) return false
-        queries.selectGroupsInCategoryAll(categoryId).executeAsList()
-            .forEach { deleteGroupCascade(it) }
+        queries.selectGroupsInCategoryAll(categoryId).executeAsList().forEach {
+            deleteGroupCascade(it)
+        }
         queries.deleteCategory(categoryId)
         enqueue(TABLE_CATEGORY, model.copy(updatedAt = now()).toMap(), deleteTask = DELETE_TASK)
         return true
@@ -537,11 +563,11 @@ class NotesStore(
         pushToSync: Boolean,
         transform: (GroupModel) -> GroupModel,
     ): GroupModel? {
-        val existing = queries.selectGroupById(groupId).executeAsOneOrNull()
-            ?: return null
-        val updated = transform(existing.toModel()).let {
-            it.copy(updatedAt = if (pushToSync) now() else it.updatedAt)
-        }
+        val existing = queries.selectGroupById(groupId).executeAsOneOrNull() ?: return null
+        val updated =
+            transform(existing.toModel()).let {
+                it.copy(updatedAt = if (pushToSync) now() else it.updatedAt)
+            }
         queries.updateGroup(
             category_id = updated.categoryId,
             title = updated.title,
@@ -568,11 +594,11 @@ class NotesStore(
         pushToSync: Boolean,
         transform: (CategoryModel) -> CategoryModel,
     ): CategoryModel? {
-        val existing = queries.selectCategoryById(categoryId).executeAsOneOrNull()
-            ?: return null
-        val updated = transform(existing.toModel()).let {
-            it.copy(updatedAt = if (pushToSync) now() else it.updatedAt)
-        }
+        val existing = queries.selectCategoryById(categoryId).executeAsOneOrNull() ?: return null
+        val updated =
+            transform(existing.toModel()).let {
+                it.copy(updatedAt = if (pushToSync) now() else it.updatedAt)
+            }
         queries.updateCategory(
             profile_id = updated.profileId,
             title = updated.title,
@@ -597,15 +623,16 @@ class NotesStore(
     ): ItemModel {
         require(text.isNotBlank()) { "a note needs text" }
         val at = now()
-        val item = ItemModel(
-            id = randomId(),
-            groupId = groupId,
-            text = text,
-            type = type,
-            data = data,
-            at = at,
-            updatedAt = at,
-        )
+        val item =
+            ItemModel(
+                id = randomId(),
+                groupId = groupId,
+                text = text,
+                type = type,
+                data = data,
+                at = at,
+                updatedAt = at,
+            )
         queries.insertItem(
             id = item.id!!,
             group_id = item.groupId,
@@ -626,35 +653,39 @@ class NotesStore(
 
     suspend fun createMediaItem(groupId: String, media: PreparedMedia): ItemModel {
         val at = now()
-        val kind = when (media.type) {
-            ItemType.IMAGE -> "image"
-            ItemType.VIDEO -> "video"
-            ItemType.AUDIO -> "audio"
-            else -> "document"
-        }
-        val data = JsonObject(
-            buildMap<String, JsonElement> {
-                put("path", JsonPrimitive(media.path))
-                put("mime", JsonPrimitive(media.mime))
-                put("name", JsonPrimitive(media.fileName))
-                put("size", JsonPrimitive(media.size))
-                if (media.type == ItemType.DOCUMENT) {
-                    put("title", JsonPrimitive(media.title))
-                }
-                media.aspect?.let { put("aspect", JsonPrimitive(it)) }
-                media.duration?.let { put("duration", JsonPrimitive(it)) }
-            },
-        ).toString()
-        val item = ItemModel(
-            id = randomId(),
-            groupId = groupId,
-            text = "DND|#$kind|${media.fileName}",
-            type = media.type,
-            thumbnail = media.thumbnail,
-            data = data,
-            at = at,
-            updatedAt = at,
-        )
+        val kind =
+            when (media.type) {
+                ItemType.IMAGE -> "image"
+                ItemType.VIDEO -> "video"
+                ItemType.AUDIO -> "audio"
+                else -> "document"
+            }
+        val data =
+            JsonObject(
+                    buildMap<String, JsonElement> {
+                        put("path", JsonPrimitive(media.path))
+                        put("mime", JsonPrimitive(media.mime))
+                        put("name", JsonPrimitive(media.fileName))
+                        put("size", JsonPrimitive(media.size))
+                        if (media.type == ItemType.DOCUMENT) {
+                            put("title", JsonPrimitive(media.title))
+                        }
+                        media.aspect?.let { put("aspect", JsonPrimitive(it)) }
+                        media.duration?.let { put("duration", JsonPrimitive(it)) }
+                    }
+                )
+                .toString()
+        val item =
+            ItemModel(
+                id = randomId(),
+                groupId = groupId,
+                text = "DND|#$kind|${media.fileName}",
+                type = media.type,
+                thumbnail = media.thumbnail,
+                data = data,
+                at = at,
+                updatedAt = at,
+            )
         database.transaction {
             queries.insertItem(
                 id = item.id!!,
@@ -680,28 +711,29 @@ class NotesStore(
         groupId: String,
         latitude: Double,
         longitude: Double,
-    ): ItemModel = createRichItem(
-        groupId = groupId,
-        text = "DND|#location",
-        type = ItemType.LOCATION,
-        thumbnail = null,
-        data = JsonObject(
-            mapOf(
-                "lat" to JsonPrimitive(latitude),
-                "lng" to JsonPrimitive(longitude),
-            ),
-        ).toString(),
-    )
+    ): ItemModel =
+        createRichItem(
+            groupId = groupId,
+            text = "DND|#location",
+            type = ItemType.LOCATION,
+            thumbnail = null,
+            data =
+                JsonObject(
+                        mapOf("lat" to JsonPrimitive(latitude), "lng" to JsonPrimitive(longitude))
+                    )
+                    .toString(),
+        )
 
     suspend fun createContactItem(groupId: String, contact: ContactEntry): ItemModel {
-        val info = ContactInfo(
-            name = contact.displayName.orEmpty(),
-            firstName = contact.firstName.orEmpty(),
-            lastName = contact.lastName.orEmpty(),
-            phones = contact.phones,
-            emails = contact.emails,
-            addresses = contact.addresses,
-        )
+        val info =
+            ContactInfo(
+                name = contact.displayName.orEmpty(),
+                firstName = contact.firstName.orEmpty(),
+                lastName = contact.lastName.orEmpty(),
+                phones = contact.phones,
+                emails = contact.emails,
+                addresses = contact.addresses,
+            )
         return createRichItem(
             groupId = groupId,
             text = ContactData.encodeText(info),
@@ -719,16 +751,17 @@ class NotesStore(
         data: String,
     ): ItemModel {
         val at = now()
-        val item = ItemModel(
-            id = randomId(),
-            groupId = groupId,
-            text = text,
-            type = type,
-            thumbnail = thumbnail,
-            data = data,
-            at = at,
-            updatedAt = at,
-        )
+        val item =
+            ItemModel(
+                id = randomId(),
+                groupId = groupId,
+                text = text,
+                type = type,
+                thumbnail = thumbnail,
+                data = data,
+                at = at,
+                updatedAt = at,
+            )
         queries.insertItem(
             id = item.id!!,
             group_id = item.groupId,
@@ -747,20 +780,13 @@ class NotesStore(
         return item
     }
 
-    suspend fun updateItem(
-        itemId: String,
-        text: String,
-        pushToSync: Boolean = true,
-    ): ItemModel? {
+    suspend fun updateItem(itemId: String, text: String, pushToSync: Boolean = true): ItemModel? {
         require(text.isNotBlank()) { "a note needs text" }
         return editItem(itemId, pushToSync) { it.copy(text = text) }
     }
 
-    suspend fun moveItem(
-        itemId: String,
-        groupId: String,
-        pushToSync: Boolean = true,
-    ): ItemModel? = editItem(itemId, pushToSync) { it.copy(groupId = groupId) }
+    suspend fun moveItem(itemId: String, groupId: String, pushToSync: Boolean = true): ItemModel? =
+        editItem(itemId, pushToSync) { it.copy(groupId = groupId) }
 
     suspend fun updateItemData(
         itemId: String,
@@ -773,9 +799,7 @@ class NotesStore(
         data: String,
         text: String,
         pushToSync: Boolean = true,
-    ): ItemModel? = editItem(itemId, pushToSync) {
-        it.copy(data = data, text = text)
-    }
+    ): ItemModel? = editItem(itemId, pushToSync) { it.copy(data = data, text = text) }
 
     suspend fun setItemType(
         itemId: String,
@@ -787,37 +811,30 @@ class NotesStore(
         itemId: String,
         completed: Boolean,
         pushToSync: Boolean = true,
-    ): ItemModel? = setItemType(
-        itemId = itemId,
-        type = if (completed) ItemType.COMPLETED_TASK else ItemType.TASK,
-        pushToSync = pushToSync,
-    )
+    ): ItemModel? =
+        setItemType(
+            itemId = itemId,
+            type = if (completed) ItemType.COMPLETED_TASK else ItemType.TASK,
+            pushToSync = pushToSync,
+        )
 
     suspend fun setItemStarred(
         itemId: String,
         starred: Boolean,
         pushToSync: Boolean = true,
-    ): ItemModel? = editItem(itemId, pushToSync) {
-        it.copy(starred = if (starred) 1 else 0)
-    }
+    ): ItemModel? = editItem(itemId, pushToSync) { it.copy(starred = if (starred) 1 else 0) }
 
     suspend fun setItemPinned(
         itemId: String,
         pinned: Boolean,
         pushToSync: Boolean = true,
-    ): ItemModel? = editItem(itemId, pushToSync) {
-        it.copy(pinned = if (pinned) 1 else 0)
-    }
+    ): ItemModel? = editItem(itemId, pushToSync) { it.copy(pinned = if (pinned) 1 else 0) }
 
-    suspend fun archiveItem(
-        itemId: String,
-        pushToSync: Boolean = true,
-    ): ItemModel? = editItem(itemId, pushToSync) { it.copy(archivedAt = now()) }
+    suspend fun archiveItem(itemId: String, pushToSync: Boolean = true): ItemModel? =
+        editItem(itemId, pushToSync) { it.copy(archivedAt = now()) }
 
-    suspend fun restoreItem(
-        itemId: String,
-        pushToSync: Boolean = true,
-    ): ItemModel? = editItem(itemId, pushToSync) { it.copy(archivedAt = 0) }
+    suspend fun restoreItem(itemId: String, pushToSync: Boolean = true): ItemModel? =
+        editItem(itemId, pushToSync) { it.copy(archivedAt = 0) }
 
     private suspend fun editItem(
         itemId: String,
@@ -825,9 +842,10 @@ class NotesStore(
         transform: (ItemModel) -> ItemModel,
     ): ItemModel? {
         val existing = queries.selectItemById(itemId).executeAsOneOrNull() ?: return null
-        val updated = transform(existing.toModel()).let {
-            it.copy(updatedAt = if (pushToSync) now() else it.updatedAt)
-        }
+        val updated =
+            transform(existing.toModel()).let {
+                it.copy(updatedAt = if (pushToSync) now() else it.updatedAt)
+            }
         queries.updateItem(
             group_id = updated.groupId,
             text = updated.text,
@@ -871,25 +889,26 @@ class NotesStore(
         return DELETE_TASK
     }
 
-    suspend fun pushLocalContent(): Boolean = withContext(queryDispatcher) {
-        if (preferences.get(SyncPreferenceKeys.PUSHED_LOCAL_CONTENT_FOR_SYNC) == "yes") {
-            return@withContext false
+    suspend fun pushLocalContent(): Boolean =
+        withContext(queryDispatcher) {
+            if (preferences.get(SyncPreferenceKeys.PUSHED_LOCAL_CONTENT_FOR_SYNC) == "yes") {
+                return@withContext false
+            }
+            if (session() == null) return@withContext false
+            preferences.put(SyncPreferenceKeys.HAS_ENCRYPTION_KEYS, "yes")
+            queries.selectAllCategories().executeAsList().forEach {
+                queueChange(TABLE_CATEGORY, it.toModel().toMap())
+            }
+            queries.selectAllGroups().executeAsList().forEach {
+                queueChange(TABLE_GROUP, it.toModel().toMap())
+            }
+            queries.selectAllItems().executeAsList().forEach {
+                queueChange(TABLE_ITEM, it.toModel().toMap())
+            }
+            preferences.put(SyncPreferenceKeys.PUSHED_LOCAL_CONTENT_FOR_SYNC, "yes")
+            onChanged()
+            true
         }
-        if (session() == null) return@withContext false
-        preferences.put(SyncPreferenceKeys.HAS_ENCRYPTION_KEYS, "yes")
-        queries.selectAllCategories().executeAsList().forEach {
-            queueChange(TABLE_CATEGORY, it.toModel().toMap())
-        }
-        queries.selectAllGroups().executeAsList().forEach {
-            queueChange(TABLE_GROUP, it.toModel().toMap())
-        }
-        queries.selectAllItems().executeAsList().forEach {
-            queueChange(TABLE_ITEM, it.toModel().toMap())
-        }
-        preferences.put(SyncPreferenceKeys.PUSHED_LOCAL_CONTENT_FOR_SYNC, "yes")
-        onChanged()
-        true
-    }
 
     private suspend fun enqueue(
         table: String,
@@ -908,30 +927,32 @@ class NotesStore(
         mediaChanges: Boolean = false,
     ) {
         val active = session() ?: return
-        val enqueued = enqueuer.build(
-            row = JsonObject(map.mapValues { (_, value) -> value.toJsonElement() }),
-            table = table,
-            masterKey = active.masterKey,
-            userId = active.userId,
-            deviceId = active.deviceId,
-            deleteTask = deleteTask,
-            mediaChanges = mediaChanges,
-        )
+        val enqueued =
+            enqueuer.build(
+                row = JsonObject(map.mapValues { (_, value) -> value.toJsonElement() }),
+                table = table,
+                masterKey = active.masterKey,
+                userId = active.userId,
+                deviceId = active.deviceId,
+                deleteTask = deleteTask,
+                mediaChanges = mediaChanges,
+            )
         changes.upcert(enqueued.change)
         onChanged()
     }
 
-    private fun Any?.toJsonElement(): JsonElement = when (this) {
-        null -> JsonNull
-        is JsonElement -> this
-        is String -> JsonPrimitive(this)
-        is Number -> JsonPrimitive(this)
-        is Boolean -> JsonPrimitive(this)
-        else -> JsonPrimitive(toString())
-    }
+    private fun Any?.toJsonElement(): JsonElement =
+        when (this) {
+            null -> JsonNull
+            is JsonElement -> this
+            is String -> JsonPrimitive(this)
+            is Number -> JsonPrimitive(this)
+            is Boolean -> JsonPrimitive(this)
+            else -> JsonPrimitive(toString())
+        }
 
-    private fun randomId(): String = kotlin.random.Random.Default.nextBytes(16)
-        .joinToString("") { "%02x".format(it) }
+    private fun randomId(): String =
+        kotlin.random.Random.Default.nextBytes(16).joinToString("") { "%02x".format(it) }
 
     companion object {
         const val DND = "DND"
@@ -950,11 +971,21 @@ class NotesStore(
 
         private val WHITESPACE = Regex("\\s+")
 
-        val COLORS = listOf(
-            "#06b6d4", "#0ea5e9", "#3b82f6", "#6366f1",
-            "#8b5cf6", "#ec4899", "#14b8a6", "#22c55e",
-            "#84cc16", "#eab308", "#f97316", "#ef4444",
-        )
+        val COLORS =
+            listOf(
+                "#06b6d4",
+                "#0ea5e9",
+                "#3b82f6",
+                "#6366f1",
+                "#8b5cf6",
+                "#ec4899",
+                "#14b8a6",
+                "#22c55e",
+                "#84cc16",
+                "#eab308",
+                "#f97316",
+                "#ef4444",
+            )
 
         fun colorFor(index: Int): String = COLORS[index % COLORS.size]
 

@@ -4,15 +4,14 @@ import com.sudiplun.notes.core.ItemType
 import com.sudiplun.notes.core.MediaProbe
 import com.sudiplun.notes.core.VideoInfo
 import com.sudiplun.notes.crypto.Sha256
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
 
 class MediaFileIntakeTest {
-
     private class FakeFiles : LocalFileSystem {
         val data = mutableMapOf<String, ByteArray>()
         var writes = 0
@@ -31,21 +30,20 @@ class MediaFileIntakeTest {
         }
     }
 
-    private class FakeProbe(
-        val video: VideoInfo? = null,
-        val audioSeconds: Long? = null,
-    ) : MediaProbe {
+    private class FakeProbe(val video: VideoInfo? = null, val audioSeconds: Long? = null) :
+        MediaProbe {
         override suspend fun video(path: String): VideoInfo? = video
 
         override suspend fun audioDurationSeconds(path: String): Long? = audioSeconds
     }
 
-    private val mediaPaths = object : LocalMediaPaths {
-        override suspend fun filePath(mimeDirectory: String, fileName: String): String =
-            "/docs/$mimeDirectory/$fileName"
+    private val mediaPaths =
+        object : LocalMediaPaths {
+            override suspend fun filePath(mimeDirectory: String, fileName: String): String =
+                "/docs/$mimeDirectory/$fileName"
 
-        override suspend fun exists(path: String): Boolean = false
-    }
+            override suspend fun exists(path: String): Boolean = false
+        }
 
     @Test
     fun imageIsCopiedUnderItsHashWithAThumbnail() = runTest {
@@ -107,11 +105,7 @@ class MediaFileIntakeTest {
     fun anAudioFileKeepsItsDurationWithoutAThumbnail() = runTest {
         val files = FakeFiles()
         files.data["/tmp/song.mp3"] = byteArrayOf(4, 2)
-        val intake = MediaFileIntake(
-            mediaPaths,
-            files,
-            probe = FakeProbe(audioSeconds = 65),
-        )
+        val intake = MediaFileIntake(mediaPaths, files, probe = FakeProbe(audioSeconds = 65))
 
         val media = assertNotNull(intake.prepare("/tmp/song.mp3"))
 
@@ -126,11 +120,7 @@ class MediaFileIntakeTest {
     fun aNonImageBecomesADocumentWithoutAThumbnail() = runTest {
         val files = FakeFiles()
         files.data["/tmp/report.pdf"] = byteArrayOf(1, 2)
-        val intake = MediaFileIntake(
-            mediaPaths,
-            files,
-            thumbnails = { error("no thumbnail") },
-        )
+        val intake = MediaFileIntake(mediaPaths, files, thumbnails = { error("no thumbnail") })
 
         val media = assertNotNull(intake.prepare("/tmp/report.pdf"))
 

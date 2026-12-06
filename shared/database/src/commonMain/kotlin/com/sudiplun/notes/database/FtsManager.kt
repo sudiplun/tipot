@@ -5,7 +5,6 @@ import app.cash.sqldelight.db.SqlDriver
 import com.sudiplun.notes.core.FtsBackend
 
 class FtsManager(private val driver: SqlDriver) {
-
     fun ensureBackend(): FtsBackend {
         if (supports("fts5")) {
             createFts5()
@@ -19,18 +18,26 @@ class FtsManager(private val driver: SqlDriver) {
         return FtsBackend.PLAIN
     }
 
-    fun search(backend: FtsBackend, matchExpression: String, limit: Long, offset: Long): List<String> {
-        val table = when (backend) {
-            FtsBackend.FTS5 -> "item_fts5"
-            FtsBackend.FTS4 -> "item_fts"
-            FtsBackend.PLAIN -> return emptyList()
-        }
-        val sql = """
+    fun search(
+        backend: FtsBackend,
+        matchExpression: String,
+        limit: Long,
+        offset: Long,
+    ): List<String> {
+        val table =
+            when (backend) {
+                FtsBackend.FTS5 -> "item_fts5"
+                FtsBackend.FTS4 -> "item_fts"
+                FtsBackend.PLAIN -> return emptyList()
+            }
+        val sql =
+            """
             SELECT item.id FROM item
             JOIN $table ON item.id = $table.id
             WHERE $table MATCH ?
             ORDER BY item.at DESC LIMIT ? OFFSET ?
-        """.trimIndent()
+            """
+                .trimIndent()
         val out = mutableListOf<String>()
         driver.executeQuery(
             identifier = null,
@@ -48,11 +55,12 @@ class FtsManager(private val driver: SqlDriver) {
         return out
     }
 
-    fun matchExpression(backend: FtsBackend, tokens: List<String>): String = when (backend) {
-        FtsBackend.FTS5 -> tokens.joinToString(" ")
-        FtsBackend.FTS4 -> tokens.joinToString(" ") { "$it*" }
-        FtsBackend.PLAIN -> "%${tokens.joinToString(" ")}%"
-    }
+    fun matchExpression(backend: FtsBackend, tokens: List<String>): String =
+        when (backend) {
+            FtsBackend.FTS5 -> tokens.joinToString(" ")
+            FtsBackend.FTS4 -> tokens.joinToString(" ") { "$it*" }
+            FtsBackend.PLAIN -> "%${tokens.joinToString(" ")}%"
+        }
 
     private fun supports(module: String): Boolean {
         val probe = "temp.__${module}_probe"
@@ -70,8 +78,7 @@ class FtsManager(private val driver: SqlDriver) {
         for (t in listOf("item_fts5", "item_fts", "item_fts_plain")) {
             try {
                 driver.execute(null, "DROP TABLE IF EXISTS $t", 0)
-            } catch (_: Throwable) {
-            }
+            } catch (_: Throwable) {}
         }
     }
 
@@ -91,28 +98,52 @@ class FtsManager(private val driver: SqlDriver) {
                )""",
             0,
         )
-        driver.execute(null, "INSERT INTO item_fts5(rowid, id, text) SELECT rowid, id, text FROM item WHERE text IS NOT NULL", 0)
+        driver.execute(
+            null,
+            "INSERT INTO item_fts5(rowid, id, text) SELECT rowid, id, text FROM item WHERE text IS NOT NULL",
+            0,
+        )
         driver.execute(null, "INSERT INTO item_fts5(item_fts5) VALUES('optimize')", 0)
-        driver.execute(null, """
+        driver.execute(
+            null,
+            """
             CREATE TRIGGER item_ai AFTER INSERT ON item BEGIN
               INSERT INTO item_fts5(rowid, id, text) VALUES (new.rowid, new.id, new.text);
             END
-        """.trimIndent(), 0)
-        driver.execute(null, """
+            """
+                .trimIndent(),
+            0,
+        )
+        driver.execute(
+            null,
+            """
             CREATE TRIGGER item_bd BEFORE DELETE ON item BEGIN
               INSERT INTO item_fts5(item_fts5, rowid, id, text) VALUES ('delete', old.rowid, old.id, old.text);
             END
-        """.trimIndent(), 0)
-        driver.execute(null, """
+            """
+                .trimIndent(),
+            0,
+        )
+        driver.execute(
+            null,
+            """
             CREATE TRIGGER item_bu BEFORE UPDATE ON item WHEN old.text IS NOT new.text BEGIN
               INSERT INTO item_fts5(item_fts5, rowid, id, text) VALUES ('delete', old.rowid, old.id, old.text);
             END
-        """.trimIndent(), 0)
-        driver.execute(null, """
+            """
+                .trimIndent(),
+            0,
+        )
+        driver.execute(
+            null,
+            """
             CREATE TRIGGER item_au AFTER UPDATE ON item WHEN old.text IS NOT new.text BEGIN
               INSERT INTO item_fts5(rowid, id, text) VALUES (new.rowid, new.id, new.text);
             END
-        """.trimIndent(), 0)
+            """
+                .trimIndent(),
+            0,
+        )
     }
 
     private fun createFts4() {
@@ -125,28 +156,52 @@ class FtsManager(private val driver: SqlDriver) {
                )""",
             0,
         )
-        driver.execute(null, "INSERT INTO item_fts(docid, id, text) SELECT rowid, id, text FROM item WHERE text IS NOT NULL", 0)
+        driver.execute(
+            null,
+            "INSERT INTO item_fts(docid, id, text) SELECT rowid, id, text FROM item WHERE text IS NOT NULL",
+            0,
+        )
         driver.execute(null, "INSERT INTO item_fts(item_fts) VALUES('optimize')", 0)
-        driver.execute(null, """
+        driver.execute(
+            null,
+            """
             CREATE TRIGGER item_ai AFTER INSERT ON item BEGIN
               INSERT INTO item_fts(docid, id, text) VALUES (new.rowid, new.id, new.text);
             END
-        """.trimIndent(), 0)
-        driver.execute(null, """
+            """
+                .trimIndent(),
+            0,
+        )
+        driver.execute(
+            null,
+            """
             CREATE TRIGGER item_bd BEFORE DELETE ON item BEGIN
               DELETE FROM item_fts WHERE docid = old.rowid;
             END
-        """.trimIndent(), 0)
-        driver.execute(null, """
+            """
+                .trimIndent(),
+            0,
+        )
+        driver.execute(
+            null,
+            """
             CREATE TRIGGER item_bu BEFORE UPDATE ON item WHEN old.text IS NOT new.text BEGIN
               DELETE FROM item_fts WHERE docid = old.rowid;
             END
-        """.trimIndent(), 0)
-        driver.execute(null, """
+            """
+                .trimIndent(),
+            0,
+        )
+        driver.execute(
+            null,
+            """
             CREATE TRIGGER item_au AFTER UPDATE ON item WHEN old.text IS NOT new.text BEGIN
               INSERT INTO item_fts(docid, id, text) VALUES (new.rowid, new.id, new.text);
             END
-        """.trimIndent(), 0)
+            """
+                .trimIndent(),
+            0,
+        )
     }
 
     private fun tableExists(name: String): Boolean {
@@ -154,9 +209,14 @@ class FtsManager(private val driver: SqlDriver) {
         driver.executeQuery(
             null,
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
-            { cursor -> found = cursor.next().value; QueryResult.Value(found) },
+            { cursor ->
+                found = cursor.next().value
+                QueryResult.Value(found)
+            },
             1,
-        ) { bindString(0, name) }
+        ) {
+            bindString(0, name)
+        }
         return found
     }
 
@@ -165,7 +225,10 @@ class FtsManager(private val driver: SqlDriver) {
         driver.executeQuery(
             null,
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name IN ('item_ai','item_bd','item_bu','item_au')",
-            { cursor -> if (cursor.next().value) count = cursor.getLong(0) ?: 0; QueryResult.Value(count) },
+            { cursor ->
+                if (cursor.next().value) count = cursor.getLong(0) ?: 0
+                QueryResult.Value(count)
+            },
             0,
         )
         return count == 4L

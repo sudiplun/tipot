@@ -13,22 +13,17 @@ import androidx.media3.ui.PlayerView
 import java.io.File
 
 @Composable
-actual fun PlatformMediaPlayer(
-    path: String,
-    video: Boolean,
-    modifier: Modifier,
-) {
+actual fun PlatformMediaPlayer(path: String, video: Boolean, modifier: Modifier) {
     val context = LocalContext.current
-    val player = remember(path) {
-        ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(Uri.fromFile(File(path))))
-            prepare()
-            playWhenReady = true
+    val player =
+        remember(path) {
+            ExoPlayer.Builder(context).build().apply {
+                setMediaItem(MediaItem.fromUri(Uri.fromFile(File(path))))
+                prepare()
+                playWhenReady = true
+            }
         }
-    }
-    DisposableEffect(player) {
-        onDispose { player.release() }
-    }
+    DisposableEffect(player) { onDispose { player.release() } }
     AndroidView(
         factory = { viewContext ->
             PlayerView(viewContext).apply {

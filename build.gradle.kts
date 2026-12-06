@@ -7,6 +7,7 @@ plugins {
     alias(libs.plugins.composeMultiplatform) apply false
     alias(libs.plugins.composeCompiler) apply false
     alias(libs.plugins.sqldelight) apply false
+    alias(libs.plugins.spotless)
 }
 
 subprojects {
@@ -29,4 +30,17 @@ tasks.register("testAll") {
         ":shared:sync:jvmTest",
         ":shared:auth:jvmTest",
     )
+}
+
+spotless {
+    kotlin {
+        target("**/*.kt")
+        targetExclude("**/build/**/*.kt")
+        ktfmt().kotlinlangStyle()
+    }
+    kotlinGradle {
+        target("**/*.gradle.kts")
+        targetExclude("**/build/**/*.gradle.kts")
+        ktfmt().kotlinlangStyle()
+    }
 }

@@ -15,12 +15,15 @@ object SyncPreferenceKeys {
 
 interface SyncPreferences {
     suspend fun get(key: String): String?
+
     suspend fun put(key: String, value: String)
+
     suspend fun delete(key: String)
 }
 
 interface LocalMediaPaths {
     suspend fun filePath(mimeDirectory: String, fileName: String): String
+
     suspend fun exists(path: String): Boolean
 
     companion object {
@@ -29,7 +32,12 @@ interface LocalMediaPaths {
 }
 
 interface LocalRowStore {
-    suspend fun upsertFromServer(table: String, rowId: String, row: JsonObject, hasThumbnail: Boolean)
+    suspend fun upsertFromServer(
+        table: String,
+        rowId: String,
+        row: JsonObject,
+        hasThumbnail: Boolean,
+    )
 
     suspend fun deleteFromServer(table: String, rowId: String)
 

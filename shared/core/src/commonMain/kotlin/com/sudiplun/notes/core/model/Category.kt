@@ -16,18 +16,19 @@ data class Category(
     val updatedAt: Long = MapCodec.nowUtc(),
     val at: Long = MapCodec.nowUtc(),
 ) {
-    fun toMap(): Map<String, Any?> = mapOf(
-        "id" to id,
-        "profile_id" to profileId,
-        "title" to if (title.isEmpty()) "Category" else title,
-        "thumbnail" to MapCodec.bytesToBase64(thumbnail),
-        "color" to color,
-        "state" to state,
-        "position" to position,
-        "archived_at" to archivedAt,
-        "updated_at" to updatedAt,
-        "at" to at,
-    )
+    fun toMap(): Map<String, Any?> =
+        mapOf(
+            "id" to id,
+            "profile_id" to profileId,
+            "title" to if (title.isEmpty()) "Category" else title,
+            "thumbnail" to MapCodec.bytesToBase64(thumbnail),
+            "color" to color,
+            "state" to state,
+            "position" to position,
+            "archived_at" to archivedAt,
+            "updated_at" to updatedAt,
+            "at" to at,
+        )
 
     companion object {
         fun fromMap(
@@ -41,8 +42,12 @@ data class Category(
                 profileId = m["profile_id"] as? String,
                 title = MapCodec.getString(m, "title"),
                 thumbnail = MapCodec.base64ToBytes(m["thumbnail"]),
-                color = if (hasColor && m["color"] != null) m["color"] as String
-                        else colorForPosition(positionCount),
+                color =
+                    if (hasColor && m["color"] != null) {
+                        m["color"] as String
+                    } else {
+                        colorForPosition(positionCount)
+                    },
                 state = MapCodec.getInt(m, "state"),
                 position = MapCodec.getInt(m, "position", positionCount * 1000),
                 archivedAt = MapCodec.getLong(m, "archived_at", 0L),
@@ -51,7 +56,7 @@ data class Category(
             )
         }
 
-        fun randomId(): String = kotlin.random.Random.Default.nextBytes(16)
-            .joinToString("") { "%02x".format(it) }
+        fun randomId(): String =
+            kotlin.random.Random.Default.nextBytes(16).joinToString("") { "%02x".format(it) }
     }
 }

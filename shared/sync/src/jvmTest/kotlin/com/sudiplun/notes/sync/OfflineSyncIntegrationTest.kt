@@ -5,19 +5,18 @@ import com.sudiplun.notes.core.SyncChangeTask
 import com.sudiplun.notes.crypto.CryptoService
 import com.sudiplun.notes.database.ChangeQueue
 import com.sudiplun.notes.database.NoteSafeDatabase
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 class OfflineSyncIntegrationTest {
     private val crypto = CryptoService()
@@ -140,41 +139,47 @@ class OfflineSyncIntegrationTest {
 
         fun enqueue(row: JsonObject, table: String, deleteTask: Int = 0) {
             queue.upcert(
-                enqueuer.build(
-                    row = row,
-                    table = table,
-                    masterKey = masterKey,
-                    userId = userId,
-                    deviceId = deviceId,
-                    deleteTask = deleteTask,
-                ).change,
+                enqueuer
+                    .build(
+                        row = row,
+                        table = table,
+                        masterKey = masterKey,
+                        userId = userId,
+                        deviceId = deviceId,
+                        deleteTask = deleteTask,
+                    )
+                    .change
             )
         }
 
-        fun CoroutineScope.engine() = DefaultSyncEngine(
-            steps = MapSyncService(
-                crypto = crypto,
+        fun CoroutineScope.engine() =
+            DefaultSyncEngine(
+                steps =
+                    MapSyncService(
+                        crypto = crypto,
+                        changes = queue,
+                        remote = server,
+                        preferences = prefs,
+                        store = store,
+                        userId = userId,
+                        deviceId = deviceId,
+                        masterKey = { masterKey },
+                        nowIso = { server.rows.size.toString() },
+                    ),
                 changes = queue,
-                remote = server,
                 preferences = prefs,
-                store = store,
-                userId = userId,
-                deviceId = deviceId,
-                masterKey = { masterKey },
-                nowIso = { server.rows.size.toString() },
-            ),
-            changes = queue,
-            preferences = prefs,
-            hasMasterKey = { true },
-            scope = this,
-        )
+                hasMasterKey = { true },
+                scope = this,
+            )
 
         fun close() = driver.close()
     }
 
     private class FakePreferences : SyncPreferences {
         val values = mutableMapOf<String, String>()
+
         override suspend fun get(key: String): String? = values[key]
+
         override suspend fun put(key: String, value: String) {
             values[key] = value
         }
@@ -200,29 +205,27 @@ class OfflineSyncIntegrationTest {
             lastAt: String,
         ): Map<String, List<JsonObject>> {
             val cursor = lastAt.toLongOrNull() ?: 0
-            return rows.withIndex()
+            return rows
+                .withIndex()
                 .filter { it.index >= cursor && it.value.deviceId != deviceId }
                 .groupBy { it.value.table }
                 .mapValues { (_, stored) -> stored.map { it.value.row } }
         }
     }
 
-    private fun categoryRow(
-        id: String = "cat1",
-        updatedAt: Long = 1,
-        title: String = "Work",
-    ) = buildJsonObject {
-        put("id", id)
-        put("profile_id", JsonNull)
-        put("title", title)
-        put("color", "#112233")
-        put("position", 0)
-        put("archived_at", 0)
-        put("at", 1)
-        put("state", 0)
-        put("updated_at", updatedAt)
-        put("thumbnail", JsonNull)
-    }
+    private fun categoryRow(id: String = "cat1", updatedAt: Long = 1, title: String = "Work") =
+        buildJsonObject {
+            put("id", id)
+            put("profile_id", JsonNull)
+            put("title", title)
+            put("color", "#112233")
+            put("position", 0)
+            put("archived_at", 0)
+            put("at", 1)
+            put("state", 0)
+            put("updated_at", updatedAt)
+            put("thumbnail", JsonNull)
+        }
 
     private fun groupRow() = buildJsonObject {
         put("id", "g1")

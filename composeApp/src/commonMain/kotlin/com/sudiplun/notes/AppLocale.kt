@@ -11,19 +11,19 @@ expect object LocalAppLocale {
     val current: String
         @Composable get
 
-    @Composable
-    infix fun provides(value: String?): ProvidedValue<*>
+    @Composable infix fun provides(value: String?): ProvidedValue<*>
 }
 
 @Composable
 fun AppLocale(language: String?, content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalAppLocale provides language,
-        LocalLayoutDirection provides when {
-            language == null -> LocalLayoutDirection.current
-            language in RTL_LANGUAGES -> LayoutDirection.Rtl
-            else -> LayoutDirection.Ltr
-        },
+        LocalLayoutDirection provides
+            when {
+                language == null -> LocalLayoutDirection.current
+                language in RTL_LANGUAGES -> LayoutDirection.Rtl
+                else -> LayoutDirection.Ltr
+            },
     ) {
         key(language) { content() }
     }

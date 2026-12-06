@@ -1,33 +1,22 @@
 package com.sudiplun.notes.core
 
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.concurrent.TimeUnit
 
 class JvmSecretToolSecureStorage(
     private val service: String = "ntsapp",
     private val label: String = "Tipot",
 ) : SecureStorage {
-
-    override suspend fun read(key: String): String? = withContext(Dispatchers.IO) {
-        val result = run(listOf(TOOL, "lookup", "service", service, "account", key), null)
-        if (result.exitCode != 0) null else result.output
-    }
+    override suspend fun read(key: String): String? =
+        withContext(Dispatchers.IO) {
+            val result = run(listOf(TOOL, "lookup", "service", service, "account", key), null)
+            if (result.exitCode != 0) null else result.output
+        }
 
     override suspend fun write(key: String, value: String) {
         withContext(Dispatchers.IO) {
-            run(
-                listOf(
-                    TOOL,
-                    "store",
-                    "--label=$label",
-                    "service",
-                    service,
-                    "account",
-                    key,
-                ),
-                value,
-            )
+            run(listOf(TOOL, "store", "--label=$label", "service", service, "account", key), value)
         }
     }
 

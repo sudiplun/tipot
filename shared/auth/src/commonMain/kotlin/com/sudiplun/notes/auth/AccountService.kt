@@ -82,7 +82,6 @@ class AccountService(
     private val store: LocalAccountStore,
     private val statusApi: AccountStatusApi? = null,
 ) {
-
     suspend fun step(): OnboardingStep {
         auth.ready()
         val userId = auth.userId() ?: return OnboardingStep.SignedOut
@@ -107,8 +106,7 @@ class AccountService(
         return outcome
     }
 
-    suspend fun registerDevice(deviceTitle: String): RegisterOutcome =
-        devices.register(deviceTitle)
+    suspend fun registerDevice(deviceTitle: String): RegisterOutcome = devices.register(deviceTitle)
 
     suspend fun createAccessKey(): AccessKeySetup? {
         auth.ready()
@@ -140,8 +138,7 @@ class AccountService(
         return outcome
     }
 
-    suspend fun resendSignUpOtp(email: String): AuthOutcome =
-        auth.resendSignUpOtp(email.trim())
+    suspend fun resendSignUpOtp(email: String): AuthOutcome = auth.resendSignUpOtp(email.trim())
 
     suspend fun sendPasswordResetOtp(email: String): AuthOutcome =
         auth.sendPasswordResetOtp(email.trim())
@@ -192,8 +189,7 @@ class AccountService(
         try {
             if (deviceId != null) devices.remove(deviceId)
             auth.signOut()
-        } catch (t: Throwable) {
-        }
+        } catch (t: Throwable) {}
         if (userId != null) keys.clear(userId)
         preferences.delete(SyncPreferenceKeys.HAS_VALID_PLAN)
         preferences.delete(SyncPreferenceKeys.DEVICE_REGISTERED)

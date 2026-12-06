@@ -13,12 +13,13 @@ import com.sudiplun.notes.resources.inter_semibold
 import org.jetbrains.compose.resources.Font
 
 @Composable
-fun interFontFamily(): FontFamily = FontFamily(
-    Font(Res.font.inter_regular, FontWeight.Normal),
-    Font(Res.font.inter_medium, FontWeight.Medium),
-    Font(Res.font.inter_semibold, FontWeight.SemiBold),
-    Font(Res.font.inter_bold, FontWeight.Bold),
-)
+fun interFontFamily(): FontFamily =
+    FontFamily(
+        Font(Res.font.inter_regular, FontWeight.Normal),
+        Font(Res.font.inter_medium, FontWeight.Medium),
+        Font(Res.font.inter_semibold, FontWeight.SemiBold),
+        Font(Res.font.inter_bold, FontWeight.Bold),
+    )
 
 @Composable
 fun noteSafeTypography(): Typography {
@@ -49,14 +50,11 @@ fun NoteSafeTheme(
     amoledDark: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = when {
-        !darkTheme -> AppColors.LightColorScheme
-        amoledDark -> AppColors.AmoledColorScheme
-        else -> AppColors.DarkColorScheme
-    }
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = noteSafeTypography(),
-        content = content,
-    )
+    val colorScheme =
+        when {
+            !darkTheme -> AppColors.LightColorScheme
+            amoledDark -> AppColors.AmoledColorScheme
+            else -> AppColors.DarkColorScheme
+        }
+    MaterialTheme(colorScheme = colorScheme, typography = noteSafeTypography(), content = content)
 }

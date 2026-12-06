@@ -19,26 +19,27 @@ class PeriodicBackgroundSync(
     private val intervalMillis: Long,
     private val trigger: suspend () -> Unit,
 ) : BackgroundSync {
-
     private val mutex = Mutex()
     private var job: Job? = null
 
     override suspend fun enable() {
         mutex.withLock {
             if (job?.isActive == true) return
-            job = scope.launch {
-                while (isActive) {
-                    delay(intervalMillis)
-                    runCatching { trigger() }
+            job =
+                scope.launch {
+                    while (isActive) {
+                        delay(intervalMillis)
+                        runCatching { trigger() }
+                    }
                 }
-            }
         }
     }
 
-    override suspend fun disable() = mutex.withLock {
-        job?.cancel()
-        job = null
-    }
+    override suspend fun disable() =
+        mutex.withLock {
+            job?.cancel()
+            job = null
+        }
 
     companion object {
         const val DEFAULT_INTERVAL_MILLIS = 15 * 60 * 1_000L

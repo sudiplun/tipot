@@ -23,8 +23,7 @@ class SettingStoreTest {
         settings = SettingStore(database)
     }
 
-    @AfterTest
-    fun tearDown() = driver.close()
+    @AfterTest fun tearDown() = driver.close()
 
     @Test
     fun putInsertsThenUpdatesTheValue() {

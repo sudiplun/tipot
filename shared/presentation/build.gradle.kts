@@ -7,15 +7,9 @@ kotlin {
     jvm()
     android {
         namespace = "com.sudiplun.notes.presentation"
-        compileSdk {
-            version = release(37) {
-                minorApiLevel = 1
-            }
-        }
+        compileSdk { version = release(37) { minorApiLevel = 1 } }
         minSdk = 31
-        compilerOptions {
-            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-        }
+        compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
     }
 
     sourceSets {

@@ -8,13 +8,10 @@ import javax.imageio.ImageIO
 
 actual object ImageThumbnails {
     actual fun create(bytes: ByteArray, maxSize: Int): ByteArray? {
-        val source = runCatching {
-            ImageIO.read(ByteArrayInputStream(bytes))
-        }.getOrNull() ?: return null
+        val source =
+            runCatching { ImageIO.read(ByteArrayInputStream(bytes)) }.getOrNull() ?: return null
         val width = maxSize.coerceAtMost(source.width).coerceAtLeast(1)
-        val height = (source.height.toDouble() * width / source.width)
-            .toInt()
-            .coerceAtLeast(1)
+        val height = (source.height.toDouble() * width / source.width).toInt().coerceAtLeast(1)
         val scaled = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
         val graphics = scaled.createGraphics()
         try {

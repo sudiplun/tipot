@@ -12,23 +12,25 @@ data class Change(
     val thumbnail: String? = null,
     val map: String? = null,
 ) {
-    fun toMap(): Map<String, Any?> = mapOf(
-        "id" to id,
-        "name" to name,
-        "data" to data,
-        "type" to type,
-        "thumbnail" to thumbnail,
-        "map" to map,
-    )
+    fun toMap(): Map<String, Any?> =
+        mapOf(
+            "id" to id,
+            "name" to name,
+            "data" to data,
+            "type" to type,
+            "thumbnail" to thumbnail,
+            "map" to map,
+        )
 
     companion object {
-        fun fromMap(m: Map<String, Any?>) = Change(
-            id = m["id"] as? String ?: "",
-            name = m["name"] as? String ?: "",
-            data = m["data"] as? String ?: "",
-            type = MapCodec.getInt(m, "type"),
-            thumbnail = m["thumbnail"] as? String,
-            map = m["map"] as? String,
-        )
+        fun fromMap(m: Map<String, Any?>) =
+            Change(
+                id = m["id"] as? String ?: "",
+                name = m["name"] as? String ?: "",
+                data = m["data"] as? String ?: "",
+                type = MapCodec.getInt(m, "type"),
+                thumbnail = m["thumbnail"] as? String,
+                map = m["map"] as? String,
+            )
     }
 }

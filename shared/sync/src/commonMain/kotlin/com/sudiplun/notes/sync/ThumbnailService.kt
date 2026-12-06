@@ -18,11 +18,11 @@ data class ThumbnailKeys(
     @SerialName("key_nonce") val keyNonce: String,
 )
 
-class ThumbnailNotFoundException(path: String) :
-    Exception("Thumbnail not found: $path")
+class ThumbnailNotFoundException(path: String) : Exception("Thumbnail not found: $path")
 
 interface LocalThumbnailStore {
     suspend fun getThumbnail(table: String, rowId: String): ByteArray?
+
     suspend fun saveThumbnail(table: String, rowId: String, thumbnail: ByteArray)
 
     suspend fun rowExists(table: String, rowId: String): Boolean
@@ -30,18 +30,23 @@ interface LocalThumbnailStore {
 
 interface RemoteThumbnailApi {
     suspend fun upload(userId: String, rowId: String, cipher: ByteArray)
+
     suspend fun upsertKeys(changeId: String, keys: ThumbnailKeys)
+
     suspend fun fetchKeys(changeId: String): ThumbnailKeys?
 
     suspend fun download(userId: String, rowId: String): ByteArray
 
     suspend fun delete(userId: String, rowId: String)
+
     suspend fun deleteKeys(changeId: String)
 }
 
 interface ThumbnailSteps {
     suspend fun delete(): Int
+
     suspend fun push(): Int
+
     suspend fun fetch(): Int
 }
 
@@ -54,7 +59,6 @@ class ThumbnailService(
     private val masterKey: suspend () -> ByteArray?,
     private val onError: (String, Throwable) -> Unit = { _, _ -> },
 ) : ThumbnailSteps {
-
     override suspend fun delete(): Int {
         val queued = changes.byType(SyncChangeTask.DELETE_THUMBNAIL)
         var deleted = 0
@@ -95,10 +99,12 @@ class ThumbnailService(
     }
 
     private suspend fun deleteOne(change: Change): Boolean {
-        val (userId, rowId) = splitChangeId(change.id) ?: run {
-            advance(change)
-            return false
-        }
+        val (userId, rowId) =
+            splitChangeId(change.id)
+                ?: run {
+                    advance(change)
+                    return false
+                }
         remote.delete(userId, rowId)
         remote.deleteKeys(change.id)
         advance(change)
@@ -141,25 +147,28 @@ class ThumbnailService(
             return false
         }
 
-        val cipher = try {
-            remote.download(userId, rowId)
-        } catch (e: ThumbnailNotFoundException) {
-            advance(change)
-            return false
-        }
+        val cipher =
+            try {
+                remote.download(userId, rowId)
+            } catch (e: ThumbnailNotFoundException) {
+                advance(change)
+                return false
+            }
         val key = masterKey() ?: return false
 
-        val plain = runCatching {
-            crypto.decryptChange(
-                ChangeCipher(
-                    cipherText = Base64.Default.encode(cipher),
-                    cipherNonce = keys.cipherNonce,
-                    keyCipher = keys.keyCipher,
-                    keyNonce = keys.keyNonce,
-                ),
-                key,
-            )
-        }.getOrNull() ?: return false
+        val plain =
+            runCatching {
+                    crypto.decryptChange(
+                        ChangeCipher(
+                            cipherText = Base64.Default.encode(cipher),
+                            cipherNonce = keys.cipherNonce,
+                            keyCipher = keys.keyCipher,
+                            keyNonce = keys.keyNonce,
+                        ),
+                        key,
+                    )
+                }
+                .getOrNull() ?: return false
 
         local.saveThumbnail(change.name, rowId, plain)
         advance(change)
@@ -186,13 +195,9 @@ class ThumbnailService(
     }
 
     companion object {
-        private val THUMBNAIL_PUSH_TASKS = listOf(
-            SyncChangeTask.PUSH_THUMBNAIL,
-            SyncChangeTask.PUSH_THUMBNAIL_FILE,
-        )
-        private val THUMBNAIL_FETCH_TASKS = listOf(
-            SyncChangeTask.FETCH_THUMBNAIL,
-            SyncChangeTask.FETCH_THUMBNAIL_FILE,
-        )
+        private val THUMBNAIL_PUSH_TASKS =
+            listOf(SyncChangeTask.PUSH_THUMBNAIL, SyncChangeTask.PUSH_THUMBNAIL_FILE)
+        private val THUMBNAIL_FETCH_TASKS =
+            listOf(SyncChangeTask.FETCH_THUMBNAIL, SyncChangeTask.FETCH_THUMBNAIL_FILE)
     }
 }

@@ -32,15 +32,9 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.ZERO
 
 @Composable
-fun AudioNotePlayer(
-    path: String,
-    samples: FloatArray,
-    modifier: Modifier = Modifier,
-) {
+fun AudioNotePlayer(path: String, samples: FloatArray, modifier: Modifier = Modifier) {
     val player = remember(path) { SoundscapePlayer.create() }
-    DisposableEffect(player) {
-        onDispose { runCatching { player.close() } }
-    }
+    DisposableEffect(player) { onDispose { runCatching { player.close() } } }
     LaunchedEffect(path) {
         player.setQueue(listOf(MediaItem(id = path, source = AudioSource.File(path))))
     }
@@ -50,11 +44,12 @@ fun AudioNotePlayer(
     val duration by player.duration.collectAsState()
 
     val totalMs = duration?.inWholeMilliseconds ?: 0L
-    val progress = if (totalMs > 0L) {
-        (position.inWholeMilliseconds.toFloat() / totalMs).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
+    val progress =
+        if (totalMs > 0L) {
+            (position.inWholeMilliseconds.toFloat() / totalMs).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
     val playing = state is PlaybackState.Playing
     val failed = state is PlaybackState.Error
 
@@ -69,11 +64,7 @@ fun AudioNotePlayer(
             height = 120.dp,
             modifier = Modifier.fillMaxWidth(),
         )
-        Scrubber(
-            position = position,
-            duration = duration,
-            onSeek = { player.seekTo(it) },
-        )
+        Scrubber(position = position, duration = duration, onSeek = { player.seekTo(it) })
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,
@@ -111,12 +102,13 @@ private fun PlayPauseButton(playing: Boolean, onClick: () -> Unit) {
                     size = Size(bar, size.height * 0.6f),
                 )
             } else {
-                val triangle = Path().apply {
-                    moveTo(size.width * 0.32f, size.height * 0.18f)
-                    lineTo(size.width * 0.78f, size.height * 0.5f)
-                    lineTo(size.width * 0.32f, size.height * 0.82f)
-                    close()
-                }
+                val triangle =
+                    Path().apply {
+                        moveTo(size.width * 0.32f, size.height * 0.18f)
+                        lineTo(size.width * 0.78f, size.height * 0.5f)
+                        lineTo(size.width * 0.32f, size.height * 0.82f)
+                        close()
+                    }
                 drawPath(triangle, color)
             }
         }

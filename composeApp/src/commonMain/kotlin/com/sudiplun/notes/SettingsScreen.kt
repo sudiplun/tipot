@@ -1,7 +1,6 @@
 package com.sudiplun.notes
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -59,8 +58,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.sudiplun.notes.core.ShareContent
+import com.sudiplun.notes.core.model.Group as GroupModel
 import com.sudiplun.notes.resources.Res
 import com.sudiplun.notes.resources.amoledDarkLabel
 import com.sudiplun.notes.resources.autoOpenGroupLabel
@@ -103,7 +102,6 @@ import com.sudiplun.notes.resources.selectLanguageTitle
 import com.sudiplun.notes.resources.settingsTitle
 import com.sudiplun.notes.resources.themeLabel
 import com.sudiplun.notes.resources.timeFormatLabel
-import com.sudiplun.notes.core.model.Group as GroupModel
 import com.sudiplun.notes.sync.BackupResult
 import com.sudiplun.notes.theme.AppColors
 import com.sudiplun.notes.theme.AppDimens
@@ -128,29 +126,30 @@ fun SettingsScreen(
     var languagePicker by remember { mutableStateOf(false) }
     var groups by remember { mutableStateOf(emptyList<GroupModel>()) }
 
-    val languages = listOf(
-        "ar" to stringResource(Res.string.languageArabic),
-        "de" to stringResource(Res.string.languageGerman),
-        "el" to stringResource(Res.string.languageGreek),
-        "en" to stringResource(Res.string.languageEnglish),
-        "es" to stringResource(Res.string.languageSpanish),
-        "fa" to stringResource(Res.string.languagePersian),
-        "fr" to stringResource(Res.string.languageFrench),
-        "he" to stringResource(Res.string.languageHebrew),
-        "hi" to stringResource(Res.string.languageHindi),
-        "id" to stringResource(Res.string.languageIndonesian),
-        "it" to stringResource(Res.string.languageItalian),
-        "ja" to stringResource(Res.string.languageJapanese),
-        "ko" to stringResource(Res.string.languageKorean),
-        "nl" to stringResource(Res.string.languageDutch),
-        "pt" to stringResource(Res.string.languagePortuguese),
-        "ru" to stringResource(Res.string.languageRussian),
-        "th" to stringResource(Res.string.languageThai),
-        "tr" to stringResource(Res.string.languageTurkish),
-        "uk" to stringResource(Res.string.languageUkrainian),
-        "vi" to stringResource(Res.string.languageVietnamese),
-        "zh" to stringResource(Res.string.languageChineseSimplified),
-    )
+    val languages =
+        listOf(
+            "ar" to stringResource(Res.string.languageArabic),
+            "de" to stringResource(Res.string.languageGerman),
+            "el" to stringResource(Res.string.languageGreek),
+            "en" to stringResource(Res.string.languageEnglish),
+            "es" to stringResource(Res.string.languageSpanish),
+            "fa" to stringResource(Res.string.languagePersian),
+            "fr" to stringResource(Res.string.languageFrench),
+            "he" to stringResource(Res.string.languageHebrew),
+            "hi" to stringResource(Res.string.languageHindi),
+            "id" to stringResource(Res.string.languageIndonesian),
+            "it" to stringResource(Res.string.languageItalian),
+            "ja" to stringResource(Res.string.languageJapanese),
+            "ko" to stringResource(Res.string.languageKorean),
+            "nl" to stringResource(Res.string.languageDutch),
+            "pt" to stringResource(Res.string.languagePortuguese),
+            "ru" to stringResource(Res.string.languageRussian),
+            "th" to stringResource(Res.string.languageThai),
+            "tr" to stringResource(Res.string.languageTurkish),
+            "uk" to stringResource(Res.string.languageUkrainian),
+            "vi" to stringResource(Res.string.languageVietnamese),
+            "zh" to stringResource(Res.string.languageChineseSimplified),
+        )
 
     val authReason = stringResource(Res.string.pleaseAuthenticate)
     val couldNotCreateLabel = stringResource(Res.string.couldNotCreate)
@@ -159,17 +158,18 @@ fun SettingsScreen(
     val shareText = stringResource(Res.string.hereIsTheBackupFile)
 
     LaunchedEffect(notes) {
-        groups = notes?.let { runCatching { it.activeGroups() }.getOrDefault(emptyList()) }
-            ?: emptyList()
+        groups =
+            notes?.let { runCatching { it.activeGroups() }.getOrDefault(emptyList()) }
+                ?: emptyList()
     }
 
     fun createBackup() {
         if (backup == null || busy) return
         scope.launch {
             busy = true
-            val result = runCatching { backup.createBackup() }.getOrElse {
-                BackupResult(error = it.message ?: it.toString())
-            }
+            val result =
+                runCatching { backup.createBackup() }
+                    .getOrElse { BackupResult(error = it.message ?: it.toString()) }
             val path = result.path
             if (path == null) {
                 busy = false
@@ -177,17 +177,19 @@ fun SettingsScreen(
                 return@launch
             }
             val name = path.substringAfterLast('/')
-            val shared = runCatching {
-                services.integrations.share.share(
-                    ShareContent(text = shareText, files = listOf(path)),
-                )
-            }.getOrDefault(false)
+            val shared =
+                runCatching {
+                        services.integrations.share.share(
+                            ShareContent(text = shareText, files = listOf(path))
+                        )
+                    }
+                    .getOrDefault(false)
             if (!shared) {
                 val bytes = runCatching { backup.readBackup(path) }.getOrNull()
-                val saved = bytes != null &&
-                    runCatching {
-                        services.integrations.filePicker.saveFile(name, bytes)
-                    }.getOrDefault(false)
+                val saved =
+                    bytes != null &&
+                        runCatching { services.integrations.filePicker.saveFile(name, bytes) }
+                            .getOrDefault(false)
                 if (!saved) alert = couldNotShareLabel to name
             }
             busy = false
@@ -197,20 +199,21 @@ fun SettingsScreen(
     fun restoreBackup() {
         if (backup == null || busy) return
         scope.launch {
-            val picked = runCatching {
-                services.integrations.filePicker.pickFiles(listOf("zip"))
-            }.getOrDefault(emptyList())
+            val picked =
+                runCatching { services.integrations.filePicker.pickFiles(listOf("zip")) }
+                    .getOrDefault(emptyList())
             val path = picked.firstOrNull()?.path ?: return@launch
             busy = true
-            val error = runCatching { backup.restoreBackup(path) }
-                .getOrElse { it.message ?: it.toString() }
+            val error =
+                runCatching { backup.restoreBackup(path) }.getOrElse { it.message ?: it.toString() }
             busy = false
             if (error != null) {
                 alert = errorTitleLabel to error
             } else {
                 settings.load(services.settings)
-                groups = notes?.let { runCatching { it.activeGroups() }.getOrDefault(emptyList()) }
-                    ?: emptyList()
+                groups =
+                    notes?.let { runCatching { it.activeGroups() }.getOrDefault(emptyList()) }
+                        ?: emptyList()
             }
         }
     }
@@ -227,7 +230,7 @@ fun SettingsScreen(
                     },
                     title = { Text(stringResource(Res.string.settingsTitle)) },
                 )
-            },
+            }
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
                 if (busy) {
@@ -238,9 +241,13 @@ fun SettingsScreen(
                         icon = Icons.Filled.Brightness6,
                         label = stringResource(Res.string.themeLabel),
                         trailing = {
-                            IconButton(onClick = { scope.launch { settings.toggleTheme(darkMode) } }) {
+                            IconButton(
+                                onClick = { scope.launch { settings.toggleTheme(darkMode) } }
+                            ) {
                                 Icon(
-                                    imageVector = if (darkMode) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                                    imageVector =
+                                        if (darkMode) Icons.Filled.LightMode
+                                        else Icons.Filled.DarkMode,
                                     contentDescription = null,
                                     tint = if (darkMode) Color(0xFFFF9800) else Color.Black,
                                 )
@@ -297,7 +304,7 @@ fun SettingsScreen(
                                             stringResource(Res.string.h24Label)
                                         } else {
                                             stringResource(Res.string.h12Label)
-                                        },
+                                        }
                                     )
                                     Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
                                 }
@@ -329,16 +336,12 @@ fun SettingsScreen(
                         trailing = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
-                                    onClick = {
-                                        scope.launch { settings.decreaseFontScale() }
-                                    },
+                                    onClick = { scope.launch { settings.decreaseFontScale() } }
                                 ) {
                                     Icon(Icons.Filled.Remove, contentDescription = null)
                                 }
                                 IconButton(
-                                    onClick = {
-                                        scope.launch { settings.increaseFontScale() }
-                                    },
+                                    onClick = { scope.launch { settings.increaseFontScale() } }
                                 ) {
                                     Icon(Icons.Filled.Add, contentDescription = null)
                                 }
@@ -348,46 +351,47 @@ fun SettingsScreen(
                     SettingsRow(
                         icon = Icons.Filled.Translate,
                         label = stringResource(Res.string.languageLabel),
-                        subtitle = settings.locale?.let { code ->
-                            languages.firstOrNull { it.first == code }?.second
-                        },
-                        trailing = if (settings.locale == null) {
-                            null
-                        } else {
-                            {
-                                IconButton(
-                                    onClick = {
-                                        scope.launch { settings.setLocale(null) }
-                                    },
-                                ) {
-                                    Icon(Icons.Filled.Refresh, contentDescription = null)
+                        subtitle =
+                            settings.locale?.let { code ->
+                                languages.firstOrNull { it.first == code }?.second
+                            },
+                        trailing =
+                            if (settings.locale == null) {
+                                null
+                            } else {
+                                {
+                                    IconButton(
+                                        onClick = { scope.launch { settings.setLocale(null) } }
+                                    ) {
+                                        Icon(Icons.Filled.Refresh, contentDescription = null)
+                                    }
                                 }
-                            }
-                        },
+                            },
                         onClick = { languagePicker = true },
                     )
                     SettingsRow(
                         icon = Icons.Filled.FolderOpen,
                         label = stringResource(Res.string.autoOpenGroupLabel),
-                        subtitle = groups
-                            .firstOrNull { it.id == settings.autoOpenGroupId }
-                            ?.title,
-                        trailing = if (settings.autoOpenGroupId.isEmpty()) {
-                            null
-                        } else {
-                            {
-                                IconButton(
-                                    onClick = {
-                                        scope.launch { settings.setAutoOpenGroup(null) }
-                                    },
-                                ) {
-                                    Icon(Icons.Filled.Close, contentDescription = null)
+                        subtitle = groups.firstOrNull { it.id == settings.autoOpenGroupId }?.title,
+                        trailing =
+                            if (settings.autoOpenGroupId.isEmpty()) {
+                                null
+                            } else {
+                                {
+                                    IconButton(
+                                        onClick = {
+                                            scope.launch { settings.setAutoOpenGroup(null) }
+                                        }
+                                    ) {
+                                        Icon(Icons.Filled.Close, contentDescription = null)
+                                    }
                                 }
-                            }
-                        },
-                        onClick = if (groups.isEmpty()) null else {
-                            { groupPicker = true }
-                        },
+                            },
+                        onClick =
+                            if (groups.isEmpty()) null
+                            else {
+                                { groupPicker = true }
+                            },
                     )
                     SettingsRow(
                         icon = Icons.Filled.Backup,
@@ -437,8 +441,9 @@ fun SettingsScreen(
                 groupPicker = false
                 scope.launch {
                     settings.setAutoOpenGroup(group.id)
-                    groups = notes?.let { runCatching { it.activeGroups() }.getOrDefault(groups) }
-                        ?: groups
+                    groups =
+                        notes?.let { runCatching { it.activeGroups() }.getOrDefault(groups) }
+                            ?: groups
                 }
             },
         )
@@ -463,10 +468,10 @@ private fun GroupPickerDialog(
                     items(groups, key = { it.id ?: it.title }) { group ->
                         Text(
                             group.title,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onPick(group) }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            modifier =
+                                Modifier.fillMaxWidth()
+                                    .clickable { onPick(group) }
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
                         )
                     }
                 }
@@ -493,10 +498,10 @@ private fun LanguagePickerDialog(
                 LazyColumn(Modifier.fillMaxWidth()) {
                     items(languages, key = { it.first }) { (code, name) ->
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onPick(code) }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            modifier =
+                                Modifier.fillMaxWidth()
+                                    .clickable { onPick(code) }
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(name, modifier = Modifier.weight(1f))
@@ -518,23 +523,19 @@ private fun SettingsRow(
     onClick: (() -> Unit)? = null,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(
-                start = AppDimens.ListTileContentStartPadding,
-                end = AppDimens.ListTileContentEndPadding,
-                top = AppDimens.ListTileMinVerticalPadding,
-                bottom = AppDimens.ListTileMinVerticalPadding,
-            ),
+        modifier =
+            Modifier.fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                .padding(
+                    start = AppDimens.ListTileContentStartPadding,
+                    end = AppDimens.ListTileContentEndPadding,
+                    top = AppDimens.ListTileMinVerticalPadding,
+                    bottom = AppDimens.ListTileMinVerticalPadding,
+                ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = AppColors.SubtitleGrey,
-        )
+        Icon(imageVector = icon, contentDescription = null, tint = AppColors.SubtitleGrey)
         Spacer(Modifier.width(24.dp))
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(label, style = MaterialTheme.typography.bodyLarge)

@@ -1,10 +1,26 @@
 package com.sudiplun.notes.core
 
 enum class PageType {
-    SETTINGS, CATEGORIES, ADD_EDIT_CATEGORY, ADD_EDIT_GROUP, ITEMS, EDIT_NOTE,
-    ARCHIVE, STARRED, SEARCH, MEDIA_VIEWER, USER_TASK, PLAN_STATUS, SIGN_IN,
-    SELECT_KEY_TYPE, ACCESS_KEY, ACCESS_KEY_INPUT, ACCESS_KEY_CREATE,
-    PASSWORD_INPUT, PASSWORD_CREATE, DEVICES,
+    SETTINGS,
+    CATEGORIES,
+    ADD_EDIT_CATEGORY,
+    ADD_EDIT_GROUP,
+    ITEMS,
+    EDIT_NOTE,
+    ARCHIVE,
+    STARRED,
+    SEARCH,
+    MEDIA_VIEWER,
+    USER_TASK,
+    PLAN_STATUS,
+    SIGN_IN,
+    SELECT_KEY_TYPE,
+    ACCESS_KEY,
+    ACCESS_KEY_INPUT,
+    ACCESS_KEY_CREATE,
+    PASSWORD_INPUT,
+    PASSWORD_CREATE,
+    DEVICES,
 }
 
 enum class ItemType(val value: Int) {
@@ -24,7 +40,10 @@ enum class ItemType(val value: Int) {
     }
 }
 
-enum class ExecutionStatus { FAILURE, SUCCESS }
+enum class ExecutionStatus {
+    FAILURE,
+    SUCCESS,
+}
 
 enum class ExecutionMode(val string: String) {
     APP_FOREGROUND("AppForground"),
@@ -33,8 +52,11 @@ enum class ExecutionMode(val string: String) {
 }
 
 enum class AppTask {
-    REGISTER_DEVICE, CHECK_ENCRYPTION_KEYS, PUSH_LOCAL_CONTENT,
-    CHECK_CLOUD_SYNC, SIGN_OUT,
+    REGISTER_DEVICE,
+    CHECK_ENCRYPTION_KEYS,
+    PUSH_LOCAL_CONTENT,
+    CHECK_CLOUD_SYNC,
+    SIGN_OUT,
 }
 
 enum class AppString(val string: String) {
@@ -114,6 +136,19 @@ enum class SyncState(val value: Int) {
     }
 }
 
-enum class FtsTokenizer { UNICODE61, TRIGRAM }
-enum class FtsModule { FTS4, FTS5, NONE }
-enum class FtsBackend { FTS5, FTS4, PLAIN }
+enum class FtsTokenizer {
+    UNICODE61,
+    TRIGRAM,
+}
+
+enum class FtsModule {
+    FTS4,
+    FTS5,
+    NONE,
+}
+
+enum class FtsBackend {
+    FTS5,
+    FTS4,
+    PLAIN,
+}

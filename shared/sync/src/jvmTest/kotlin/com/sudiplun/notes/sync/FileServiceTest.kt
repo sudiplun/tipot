@@ -9,7 +9,6 @@ import com.sudiplun.notes.database.ChangeQueue
 import com.sudiplun.notes.database.NoteSafeDatabase
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
-import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -18,6 +17,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
 
 @OptIn(ExperimentalEncodingApi::class)
 class FileServiceTest {
@@ -44,17 +44,17 @@ class FileServiceTest {
         files.data[sourcePath] = plain
     }
 
-    @AfterTest
-    fun tearDown() = driver.close()
+    @AfterTest fun tearDown() = driver.close()
 
-    private fun service() = FileService(
-        crypto = crypto,
-        changes = queue,
-        local = store,
-        remote = remote,
-        files = files,
-        masterKey = { masterKey },
-    )
+    private fun service() =
+        FileService(
+            crypto = crypto,
+            changes = queue,
+            local = store,
+            remote = remote,
+            files = files,
+            masterKey = { masterKey },
+        )
 
     private fun enqueue(
         type: SyncChangeTask,
@@ -100,20 +100,26 @@ class FileServiceTest {
         assertEquals("hash.png", remote.uploaded?.second)
 
         val expectedSize = crypto.encryptFile(plain).cipher.size.toLong()
-        assertEquals(expectedSize, database.notesQueries.selectFileById("user-1|hash.png")
-            .executeAsOne().size)
+        assertEquals(
+            expectedSize,
+            database.notesQueries.selectFileById("user-1|hash.png").executeAsOne().size,
+        )
 
         val row = assertNotNull(store.get("user-1|hash.png"))
         assertTrue(row.uploadedAt > 0)
         assertEquals(1, row.partsUploaded)
         assertEquals(0L, queue.count())
 
-        val fileKey = crypto.decryptBytes(
-            Base64.Default.decode(row.keyCipher),
-            Base64.Default.decode(row.keyNonce),
-            masterKey,
+        val fileKey =
+            crypto.decryptBytes(
+                Base64.Default.decode(row.keyCipher),
+                Base64.Default.decode(row.keyNonce),
+                masterKey,
+            )
+        assertContentEquals(
+            plain,
+            crypto.decryptFile(assertNotNull(remote.uploaded).third, fileKey),
         )
-        assertContentEquals(plain, crypto.decryptFile(assertNotNull(remote.uploaded).third, fileKey))
     }
 
     @Test
@@ -155,7 +161,7 @@ class FileServiceTest {
                 parts = 1,
                 partsUploaded = 0,
                 uploadedAt = 0,
-            ),
+            )
         )
         remote.rows["user-1|hash.png"] = store.get("user-1|hash.png")!!
         enqueue(SyncChangeTask.PUSH_FILE, map = fileData())
@@ -181,7 +187,7 @@ class FileServiceTest {
                 parts = 1,
                 partsUploaded = 1,
                 uploadedAt = 1_234,
-            ),
+            )
         )
         enqueue(SyncChangeTask.PUSH_FILE)
 
@@ -198,17 +204,18 @@ class FileServiceTest {
         val fileKey = ByteArray(32) { 5 }
         val cipher = crypto.encryptFile(plain, fileKey).cipher
         val wrapped = crypto.encryptBytes(fileKey, masterKey)
-        remote.rows["user-1|hash.png"] = FileRow(
-            id = "user-1|hash.png",
-            changeId = "user-1|item-1",
-            path = "",
-            size = cipher.size.toLong(),
-            keyCipher = Base64.Default.encode(wrapped.cipher),
-            keyNonce = Base64.Default.encode(wrapped.nonce),
-            parts = 1,
-            partsUploaded = 1,
-            uploadedAt = 99,
-        )
+        remote.rows["user-1|hash.png"] =
+            FileRow(
+                id = "user-1|hash.png",
+                changeId = "user-1|item-1",
+                path = "",
+                size = cipher.size.toLong(),
+                keyCipher = Base64.Default.encode(wrapped.cipher),
+                keyNonce = Base64.Default.encode(wrapped.nonce),
+                parts = 1,
+                partsUploaded = 1,
+                uploadedAt = 99,
+            )
         remote.downloadedCipher = cipher
         files.data.clear()
         enqueue(SyncChangeTask.FETCH_FILE, map = fileData())
@@ -228,22 +235,20 @@ class FileServiceTest {
         insertItem()
         val fileKey = ByteArray(32) { 4 }
         val wrapped = crypto.encryptBytes(fileKey, masterKey)
-        remote.rows["user-1|hash.png"] = FileRow(
-            id = "user-1|hash.png",
-            changeId = "user-1|item-1",
-            path = "",
-            size = 21L * 1024 * 1024,
-            keyCipher = Base64.Default.encode(wrapped.cipher),
-            keyNonce = Base64.Default.encode(wrapped.nonce),
-            parts = 1,
-            partsUploaded = 1,
-            uploadedAt = 99,
-        )
+        remote.rows["user-1|hash.png"] =
+            FileRow(
+                id = "user-1|hash.png",
+                changeId = "user-1|item-1",
+                path = "",
+                size = 21L * 1024 * 1024,
+                keyCipher = Base64.Default.encode(wrapped.cipher),
+                keyNonce = Base64.Default.encode(wrapped.nonce),
+                parts = 1,
+                partsUploaded = 1,
+                uploadedAt = 99,
+            )
         files.data.clear()
-        enqueue(
-            SyncChangeTask.FETCH_FILE,
-            map = fileData(size = 21L * 1024 * 1024),
-        )
+        enqueue(SyncChangeTask.FETCH_FILE, map = fileData(size = 21L * 1024 * 1024))
 
         assertEquals(0, service().fetch())
 
@@ -259,17 +264,18 @@ class FileServiceTest {
     @Test
     fun fetchWaitsForAnUploadThatHasNotFinished() = runTest {
         insertItem()
-        remote.rows["user-1|hash.png"] = FileRow(
-            id = "user-1|hash.png",
-            changeId = "user-1|item-1",
-            path = "",
-            size = plain.size.toLong(),
-            keyCipher = "unused",
-            keyNonce = "unused",
-            parts = 1,
-            partsUploaded = 0,
-            uploadedAt = 0,
-        )
+        remote.rows["user-1|hash.png"] =
+            FileRow(
+                id = "user-1|hash.png",
+                changeId = "user-1|item-1",
+                path = "",
+                size = plain.size.toLong(),
+                keyCipher = "unused",
+                keyNonce = "unused",
+                parts = 1,
+                partsUploaded = 0,
+                uploadedAt = 0,
+            )
         files.data.clear()
         enqueue(SyncChangeTask.FETCH_FILE, map = fileData())
 
@@ -290,10 +296,7 @@ class FileServiceTest {
 
     @Test
     fun deleteRemovesObjectAndRowThenAdvances() = runTest {
-        enqueue(
-            SyncChangeTask.DELETE_THUMBNAIL_FILE,
-            map = """{"name":"hash.png"}""",
-        )
+        enqueue(SyncChangeTask.DELETE_THUMBNAIL_FILE, map = """{"name":"hash.png"}""")
 
         assertEquals(1, service().delete())
 
@@ -307,17 +310,18 @@ class FileServiceTest {
         insertItem()
         val fileKey = ByteArray(32) { 5 }
         val wrapped = crypto.encryptBytes(fileKey, masterKey)
-        remote.rows["user-1|hash.png"] = FileRow(
-            id = "user-1|hash.png",
-            changeId = "",
-            path = "",
-            size = plain.size.toLong(),
-            keyCipher = Base64.Default.encode(wrapped.cipher),
-            keyNonce = Base64.Default.encode(wrapped.nonce),
-            parts = 1,
-            partsUploaded = 1,
-            uploadedAt = 100,
-        )
+        remote.rows["user-1|hash.png"] =
+            FileRow(
+                id = "user-1|hash.png",
+                changeId = "",
+                path = "",
+                size = plain.size.toLong(),
+                keyCipher = Base64.Default.encode(wrapped.cipher),
+                keyNonce = Base64.Default.encode(wrapped.nonce),
+                parts = 1,
+                partsUploaded = 1,
+                uploadedAt = 100,
+            )
         remote.downloadedCipher = crypto.encryptFile(plain, fileKey).cipher
         val target = "/data/ntsmedia/image/downloaded.png"
 
@@ -354,17 +358,18 @@ class FileServiceTest {
             size: Long,
         ) {
             inserted = Triple(id, keyCipher, size)
-            rows[id] = FileRow(
-                id = id,
-                changeId = "",
-                path = "",
-                size = size,
-                keyCipher = keyCipher,
-                keyNonce = keyNonce,
-                parts = parts,
-                partsUploaded = 0,
-                uploadedAt = 0,
-            )
+            rows[id] =
+                FileRow(
+                    id = id,
+                    changeId = "",
+                    path = "",
+                    size = size,
+                    keyCipher = keyCipher,
+                    keyNonce = keyNonce,
+                    parts = parts,
+                    partsUploaded = 0,
+                    uploadedAt = 0,
+                )
         }
 
         override suspend fun markUploaded(id: String, uploadedAt: Long, partsUploaded: Int) {
@@ -399,8 +404,7 @@ class FileServiceTest {
             data[path] = bytes
         }
 
-        override suspend fun exists(path: String): Boolean =
-            path in data || path in unreadable
+        override suspend fun exists(path: String): Boolean = path in data || path in unreadable
 
         override suspend fun delete(path: String) {
             data.remove(path)

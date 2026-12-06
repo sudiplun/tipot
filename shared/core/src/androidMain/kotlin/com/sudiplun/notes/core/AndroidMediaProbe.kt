@@ -11,33 +11,33 @@ actual object PlatformMediaProbe : MediaProbe {
             val retriever = MediaMetadataRetriever()
             try {
                 retriever.setDataSource(path)
-                val durationMillis = retriever
-                    .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                    ?.toLongOrNull()
-                    ?: return@withContext null
+                val durationMillis =
+                    retriever
+                        .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                        ?.toLongOrNull() ?: return@withContext null
                 val durationSeconds = durationMillis / 1000
-                val width = retriever
-                    .extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
-                    ?.toIntOrNull()
-                val height = retriever
-                    .extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
-                    ?.toIntOrNull()
-                val aspect = if (width != null && height != null && height > 0) {
-                    width.toDouble() / height
-                } else {
-                    null
-                }
-                val frame = retriever.getFrameAtTime(
-                    durationSeconds * 500_000,
-                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                )
+                val width =
+                    retriever
+                        .extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+                        ?.toIntOrNull()
+                val height =
+                    retriever
+                        .extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                        ?.toIntOrNull()
+                val aspect =
+                    if (width != null && height != null && height > 0) {
+                        width.toDouble() / height
+                    } else {
+                        null
+                    }
+                val frame =
+                    retriever.getFrameAtTime(
+                        durationSeconds * 500_000,
+                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                    )
                 val thumbnail = frame?.toPngThumbnail(200)
                 frame?.recycle()
-                VideoInfo(
-                    durationSeconds = durationSeconds,
-                    aspect = aspect,
-                    thumbnail = thumbnail,
-                )
+                VideoInfo(durationSeconds = durationSeconds, aspect = aspect, thumbnail = thumbnail)
             } catch (error: RuntimeException) {
                 null
             } finally {

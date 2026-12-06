@@ -37,7 +37,9 @@ interface LocalFileStore {
     suspend fun completedUploads(): List<FileRow>
 
     suspend fun insert(row: FileRow)
+
     suspend fun update(row: FileRow)
+
     suspend fun delete(id: String)
 
     suspend fun itemExists(itemId: String): Boolean
@@ -66,6 +68,7 @@ interface RemoteFileApi {
     suspend fun syncUploaded(id: String, uploadedAt: Long, partsUploaded: Int)
 
     suspend fun deleteStorageObject(userId: String, fileName: String)
+
     suspend fun deleteRow(id: String)
 
     suspend fun download(userId: String, fileName: String): ByteArray
@@ -77,12 +80,15 @@ interface LocalFileSystem {
     suspend fun write(path: String, bytes: ByteArray)
 
     suspend fun exists(path: String): Boolean
+
     suspend fun delete(path: String)
 }
 
 interface FileSteps {
     suspend fun delete(): Int
+
     suspend fun push(): Boolean
+
     suspend fun fetch(): Int
 }
 
@@ -97,7 +103,6 @@ class FileService(
     private val nowMillis: () -> Long = { com.sudiplun.notes.core.MapCodec.nowUtc() },
     private val onError: (String, Throwable) -> Unit = { _, _ -> },
 ) : FileSteps {
-
     override suspend fun delete(): Int {
         val queued = changes.byType(SyncChangeTask.DELETE_THUMBNAIL_FILE)
         var deleted = 0
@@ -157,18 +162,20 @@ class FileService(
         filePath: String,
     ): Boolean {
         local.setRowState(NotesStore.TABLE_ITEM, itemId, SyncState.DOWNLOADING)
-        val downloaded = runCatching {
-            val server = remote.fetchRow("$userId|$fileName") ?: return@runCatching false
-            if (server.uploadedAt == 0L) return@runCatching false
-            val key = decryptFileKey(server.keyCipher, server.keyNonce)
-                ?: return@runCatching false
-            val cipher = remote.download(userId, fileName)
-            val plain = crypto.decryptFile(cipher, key)
-            files.write(filePath, plain)
-            true
-        }.onFailure {
-            onError("downloadOnDemand|$fileName", it)
-        }.getOrDefault(false)
+        val downloaded =
+            runCatching {
+                    val server = remote.fetchRow("$userId|$fileName") ?: return@runCatching false
+                    if (server.uploadedAt == 0L) return@runCatching false
+                    val key =
+                        decryptFileKey(server.keyCipher, server.keyNonce)
+                            ?: return@runCatching false
+                    val cipher = remote.download(userId, fileName)
+                    val plain = crypto.decryptFile(cipher, key)
+                    files.write(filePath, plain)
+                    true
+                }
+                .onFailure { onError("downloadOnDemand|$fileName", it) }
+                .getOrDefault(false)
         local.setRowState(
             NotesStore.TABLE_ITEM,
             itemId,
@@ -178,10 +185,12 @@ class FileService(
     }
 
     private suspend fun deleteOne(change: Change): Boolean {
-        val (userId, _) = splitChangeId(change.id) ?: run {
-            advance(change)
-            return false
-        }
+        val (userId, _) =
+            splitChangeId(change.id)
+                ?: run {
+                    advance(change)
+                    return false
+                }
         val name = change.map?.let { parseMap(it) }?.get("name").text()
         if (name.isNullOrEmpty()) {
             advance(change)
@@ -207,7 +216,8 @@ class FileService(
         }
         val (userId, _) = splitChangeId(change.id) ?: return
         val nameFromData = data["name"].text()
-        val fileName = if (nameFromData.isNullOrEmpty()) fileIn.substringAfterLast('/') else nameFromData
+        val fileName =
+            if (nameFromData.isNullOrEmpty()) fileIn.substringAfterLast('/') else nameFromData
         if (fileName.isEmpty()) return
         val fileId = "$userId|$fileName"
 
@@ -235,13 +245,21 @@ class FileService(
         }
         val plain = files.read(fileIn)
         if (plain == null) {
-            onError("checkPushFile|read failed|${change.id}", IllegalStateException("unreadable file"))
+            onError(
+                "checkPushFile|read failed|${change.id}",
+                IllegalStateException("unreadable file"),
+            )
             return
         }
-        val master = masterKey() ?: run {
-            onError("checkPushFile|Master key missing|${change.id}", IllegalStateException("no key"))
-            return
-        }
+        val master =
+            masterKey()
+                ?: run {
+                    onError(
+                        "checkPushFile|Master key missing|${change.id}",
+                        IllegalStateException("no key"),
+                    )
+                    return
+                }
         val encrypted = crypto.encryptFile(plain)
         val size = encrypted.cipher.size.toLong()
         if (size > MAX_UPLOAD_BYTES) {
@@ -263,17 +281,18 @@ class FileService(
             parts = PARTS,
             size = size,
         )
-        val row = FileRow(
-            id = fileId,
-            changeId = change.id,
-            path = fileIn,
-            size = size,
-            keyCipher = keyCipher,
-            keyNonce = keyNonce,
-            parts = PARTS,
-            partsUploaded = 0,
-            uploadedAt = 0,
-        )
+        val row =
+            FileRow(
+                id = fileId,
+                changeId = change.id,
+                path = fileIn,
+                size = size,
+                keyCipher = keyCipher,
+                keyNonce = keyNonce,
+                parts = PARTS,
+                partsUploaded = 0,
+                uploadedAt = 0,
+            )
         local.insert(row)
         pushFile(row)
     }
@@ -283,7 +302,10 @@ class FileService(
         try {
             val server = remote.fetchRow(file.id)
             if (server == null) {
-                onError("pushFile|no server entry for $fileName", IllegalStateException("missing row"))
+                onError(
+                    "pushFile|no server entry for $fileName",
+                    IllegalStateException("missing row"),
+                )
                 return
             }
             if (server.uploadedAt > 0) {
@@ -293,12 +315,18 @@ class FileService(
 
             val plain = files.read(file.path)
             if (plain == null) {
-                onError("pushFile|missing local file $fileName", IllegalStateException("missing file"))
+                onError(
+                    "pushFile|missing local file $fileName",
+                    IllegalStateException("missing file"),
+                )
                 return
             }
             val key = decryptFileKey(file.keyCipher, file.keyNonce)
             if (key == null) {
-                onError("pushFile|key decryption failed $fileName", IllegalStateException("bad key"))
+                onError(
+                    "pushFile|key decryption failed $fileName",
+                    IllegalStateException("bad key"),
+                )
                 return
             }
             val encrypted = crypto.encryptFile(plain, key)
@@ -314,10 +342,12 @@ class FileService(
     }
 
     private suspend fun fetchOne(change: Change): Boolean {
-        val (userId, itemRowId) = splitChangeId(change.id) ?: run {
-            advance(change)
-            return false
-        }
+        val (userId, itemRowId) =
+            splitChangeId(change.id)
+                ?: run {
+                    advance(change)
+                    return false
+                }
         if (!local.itemExists(itemRowId)) {
             advance(change)
             return false
@@ -331,7 +361,10 @@ class FileService(
         val fileName = data["name"].text()
         val filePath = data["path"].text()
         if (fileName.isNullOrEmpty() || filePath.isNullOrEmpty()) {
-            onError("fetchFiles|no file in the change data|${change.id}", IllegalStateException("no file"))
+            onError(
+                "fetchFiles|no file in the change data|${change.id}",
+                IllegalStateException("no file"),
+            )
             advance(change)
             return false
         }
@@ -386,12 +419,13 @@ class FileService(
     private suspend fun decryptFileKey(keyCipher: String, keyNonce: String): ByteArray? {
         val master = masterKey() ?: return null
         return runCatching {
-            crypto.decryptBytes(
-                Base64.Default.decode(keyCipher),
-                Base64.Default.decode(keyNonce),
-                master,
-            )
-        }.getOrNull()
+                crypto.decryptBytes(
+                    Base64.Default.decode(keyCipher),
+                    Base64.Default.decode(keyNonce),
+                    master,
+                )
+            }
+            .getOrNull()
     }
 
     private fun splitChangeId(changeId: String): Pair<String, String>? {

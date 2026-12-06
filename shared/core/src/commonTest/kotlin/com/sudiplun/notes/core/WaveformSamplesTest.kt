@@ -7,7 +7,6 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class WaveformSamplesTest {
-
     @Test
     fun aLoudSecondHalfPeaksWhenNormalised() {
         val pcm = ShortArray(200) { if (it < 100) 0 else 20_000 }
@@ -51,15 +50,17 @@ class WaveformSamplesTest {
     private fun wav(samples: ShortArray, audioFormat: Int = 1): ByteArray {
         val dataBytes = samples.size * 2
         val out = ByteArray(44 + dataBytes)
-        fun ascii(at: Int, value: String) = value.forEachIndexed { i, c ->
-            out[at + i] = c.code.toByte()
-        }
+
+        fun ascii(at: Int, value: String) =
+            value.forEachIndexed { i, c -> out[at + i] = c.code.toByte() }
+
         fun int(at: Int, value: Int) {
             out[at] = value.toByte()
             out[at + 1] = (value shr 8).toByte()
             out[at + 2] = (value shr 16).toByte()
             out[at + 3] = (value shr 24).toByte()
         }
+
         fun short(at: Int, value: Int) {
             out[at] = value.toByte()
             out[at + 1] = (value shr 8).toByte()
@@ -77,9 +78,7 @@ class WaveformSamplesTest {
         short(34, 16)
         ascii(36, "data")
         int(40, dataBytes)
-        samples.forEachIndexed { i, sample ->
-            short(44 + i * 2, sample.toInt() and 0xFFFF)
-        }
+        samples.forEachIndexed { i, sample -> short(44 + i * 2, sample.toInt() and 0xFFFF) }
         return out
     }
 }

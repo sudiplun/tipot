@@ -1,17 +1,14 @@
 package com.sudiplun.notes.core
 
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
 
 class SystemIntegrationsTest {
-
-    private class FakeUrlLauncher(
-        private val launchable: Set<String> = emptySet(),
-    ) : UrlLauncher {
+    private class FakeUrlLauncher(private val launchable: Set<String> = emptySet()) : UrlLauncher {
         val launched = mutableListOf<String>()
 
         override suspend fun canLaunch(url: String): Boolean = url in launchable
@@ -32,7 +29,9 @@ class SystemIntegrationsTest {
         var requests = 0
 
         override suspend fun isServiceEnabled(): Boolean = serviceEnabled
+
         override suspend fun checkPermission(): LocationPermission = permission
+
         override suspend fun requestPermission(): LocationPermission {
             requests++
             permission = requestResult
@@ -40,7 +39,9 @@ class SystemIntegrationsTest {
         }
 
         override suspend fun lastKnown(): GeoPosition? = lastKnownPosition
+
         override suspend fun current(): GeoPosition? = currentPosition
+
         override suspend fun openAppSettings() = Unit
     }
 
@@ -50,10 +51,7 @@ class SystemIntegrationsTest {
             "https://www.google.com/maps/search/?api=1&query=20.5937,78.9629",
             MapLinks.google(20.5937, 78.9629),
         )
-        assertEquals(
-            "https://maps.apple.com/?q=20.5937,78.9629",
-            MapLinks.apple(20.5937, 78.9629),
-        )
+        assertEquals("https://maps.apple.com/?q=20.5937,78.9629", MapLinks.apple(20.5937, 78.9629))
         assertEquals(
             listOf(MapLinks.google(1.0, 2.0), MapLinks.apple(1.0, 2.0)),
             MapLinks.forSharing(1.0, 2.0),
@@ -128,10 +126,11 @@ class SystemIntegrationsTest {
 
     @Test
     fun currentRequestsPermissionOnceThenReturnsTheFix() = runTest {
-        val service = FakeLocation(
-            permission = LocationPermission.Denied,
-            requestResult = LocationPermission.Granted,
-        )
+        val service =
+            FakeLocation(
+                permission = LocationPermission.Denied,
+                requestResult = LocationPermission.Granted,
+            )
         val access = LocationAccess(service)
 
         assertEquals(LocationResult.Position(GeoPosition(3.0, 4.0)), access.current())
@@ -149,16 +148,14 @@ class SystemIntegrationsTest {
 
     @Test
     fun currentReportsPermanentDenial() = runTest {
-        val service = FakeLocation(
-            permission = LocationPermission.Denied,
-            requestResult = LocationPermission.DeniedForever,
-        )
+        val service =
+            FakeLocation(
+                permission = LocationPermission.Denied,
+                requestResult = LocationPermission.DeniedForever,
+            )
         val access = LocationAccess(service)
 
-        assertEquals(
-            LocationResult.PermissionDenied(permanently = true),
-            access.current(),
-        )
+        assertEquals(LocationResult.PermissionDenied(permanently = true), access.current())
     }
 
     @Test

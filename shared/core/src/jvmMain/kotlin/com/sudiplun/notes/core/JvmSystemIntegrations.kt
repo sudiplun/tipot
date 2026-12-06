@@ -1,14 +1,12 @@
 package com.sudiplun.notes.core
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-class JvmSystemIntegrations(
-    private val runner: ExternalCommandRunner = ExternalCommandRunner(),
-) : UrlLauncher, AppFileOpener, FilePicker, MicrophoneService {
-
+class JvmSystemIntegrations(private val runner: ExternalCommandRunner = ExternalCommandRunner()) :
+    UrlLauncher, AppFileOpener, FilePicker, MicrophoneService {
     override suspend fun requestAccess(): Boolean = true
 
     override suspend fun canLaunch(url: String): Boolean =
@@ -22,62 +20,71 @@ class JvmSystemIntegrations(
 
     override suspend fun pickFiles(allowedExtensions: List<String>): List<PickedFile> =
         withContext(Dispatchers.IO) {
-            val filter = allowedExtensions
-                .takeIf { it.isNotEmpty() }
-                ?.joinToString(" ") { "*.$it" }
-            val path = when {
-                commandAvailable("zenity") -> runner.run(
-                    "zenity", "--file-selection",
-                    *if (filter != null) arrayOf("--file-filter=$filter") else emptyArray<String>(),
-                )
-                commandAvailable("kdialog") -> runner.run(
-                    "kdialog", "--getopenfilename", ".",
-                    *if (filter != null) arrayOf(filter) else emptyArray<String>(),
-                )
-                else -> null
-            }
+            val filter = allowedExtensions.takeIf { it.isNotEmpty() }?.joinToString(" ") { "*.$it" }
+            val path =
+                when {
+                    commandAvailable("zenity") ->
+                        runner.run(
+                            "zenity",
+                            "--file-selection",
+                            *if (filter != null) arrayOf("--file-filter=$filter")
+                            else emptyArray<String>(),
+                        )
+                    commandAvailable("kdialog") ->
+                        runner.run(
+                            "kdialog",
+                            "--getopenfilename",
+                            ".",
+                            *if (filter != null) arrayOf(filter) else emptyArray<String>(),
+                        )
+                    else -> null
+                }
             path?.let { listOf(PickedFile(path = it, name = File(it).name)) } ?: emptyList()
         }
 
     override suspend fun saveFile(fileName: String, bytes: ByteArray): Boolean =
         withContext(Dispatchers.IO) {
-            val target = when {
-                commandAvailable("zenity") -> runner.run(
-                    "zenity", "--file-selection", "--save", "--confirm-overwrite",
-                    "--filename=$fileName",
-                )
-                commandAvailable("kdialog") -> runner.run(
-                    "kdialog", "--getsavefilename", fileName,
-                )
-                else -> null
-            } ?: return@withContext false
+            val target =
+                when {
+                    commandAvailable("zenity") ->
+                        runner.run(
+                            "zenity",
+                            "--file-selection",
+                            "--save",
+                            "--confirm-overwrite",
+                            "--filename=$fileName",
+                        )
+                    commandAvailable("kdialog") ->
+                        runner.run("kdialog", "--getsavefilename", fileName)
+                    else -> null
+                } ?: return@withContext false
             runCatching {
-                File(target).apply { parentFile?.mkdirs() }.writeBytes(bytes)
-                true
-            }.getOrDefault(false)
+                    File(target).apply { parentFile?.mkdirs() }.writeBytes(bytes)
+                    true
+                }
+                .getOrDefault(false)
         }
 
-    private fun spawn(vararg command: String): Boolean = runCatching {
-        ProcessBuilder(*command).start()
-        true
-    }.getOrDefault(false)
+    private fun spawn(vararg command: String): Boolean =
+        runCatching {
+                ProcessBuilder(*command).start()
+                true
+            }
+            .getOrDefault(false)
 
-    private fun commandAvailable(name: String): Boolean =
-        runner.run("which", name) != null
+    private fun commandAvailable(name: String): Boolean = runner.run("which", name) != null
 }
 
-class ExternalCommandRunner(
-    private val timeoutSeconds: Long = 300,
-) {
-    fun run(vararg command: String): String? = runCatching {
-        val process = ProcessBuilder(*command)
-            .redirectErrorStream(true)
-            .start()
-        val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
-        if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
-            process.destroyForcibly()
-            return null
-        }
-        if (process.exitValue() != 0 || output.isEmpty()) null else output
-    }.getOrNull()
+class ExternalCommandRunner(private val timeoutSeconds: Long = 300) {
+    fun run(vararg command: String): String? =
+        runCatching {
+                val process = ProcessBuilder(*command).redirectErrorStream(true).start()
+                val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
+                if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
+                    process.destroyForcibly()
+                    return null
+                }
+                if (process.exitValue() != 0 || output.isEmpty()) null else output
+            }
+            .getOrNull()
 }

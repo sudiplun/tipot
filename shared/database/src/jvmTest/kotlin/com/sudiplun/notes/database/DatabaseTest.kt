@@ -14,7 +14,8 @@ import kotlin.test.assertTrue
 class DatabaseTest {
     private lateinit var driver: SqlDriver
     private lateinit var db: NoteSafeDatabase
-    private val q get() = db.notesQueries
+    private val q
+        get() = db.notesQueries
 
     @BeforeTest
     fun setUp() {
@@ -23,28 +24,52 @@ class DatabaseTest {
         db = NoteSafeDatabase(driver)
     }
 
-    @AfterTest
-    fun tearDown() = driver.close()
+    @AfterTest fun tearDown() = driver.close()
 
     private fun category(id: String, title: String = "Work", position: Long = 0) =
         q.insertCategory(
-            id = id, profile_id = null, title = title, color = "#112233",
-            position = position, archived_at = 0, at = 1, state = 0,
-            updated_at = 1, thumbnail = null,
+            id = id,
+            profile_id = null,
+            title = title,
+            color = "#112233",
+            position = position,
+            archived_at = 0,
+            at = 1,
+            state = 0,
+            updated_at = 1,
+            thumbnail = null,
         )
 
     private fun group(id: String, categoryId: String, title: String = "G") =
         q.insertGroup(
-            id = id, category_id = categoryId, title = title, pinned = 0,
-            position = 0, archived_at = 0, color = "#445566", at = 1,
-            updated_at = 1, thumbnail = null, data_ = null, state = 0,
+            id = id,
+            category_id = categoryId,
+            title = title,
+            pinned = 0,
+            position = 0,
+            archived_at = 0,
+            color = "#445566",
+            at = 1,
+            updated_at = 1,
+            thumbnail = null,
+            data_ = null,
+            state = 0,
         )
 
     private fun item(id: String, groupId: String, text: String, type: Long = 100_000) =
         q.insertItem(
-            id = id, group_id = groupId, text = text, starred = 0, pinned = 0,
-            archived_at = 0, type = type, data_ = null, at = 1, updated_at = 1,
-            thumbnail = null, state = 0,
+            id = id,
+            group_id = groupId,
+            text = text,
+            starred = 0,
+            pinned = 0,
+            archived_at = 0,
+            type = type,
+            data_ = null,
+            at = 1,
+            updated_at = 1,
+            thumbnail = null,
+            state = 0,
         )
 
     @Test
@@ -53,11 +78,26 @@ class DatabaseTest {
         driver.executeQuery(
             null,
             "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'android_%' ORDER BY name",
-            { c -> while (c.next().value) tables += c.getString(0) ?: ""; QueryResult.Value(tables) },
+            { c ->
+                while (c.next().value) tables += c.getString(0) ?: ""
+                QueryResult.Value(tables)
+            },
             0,
         )
         assertEquals(
-            listOf("category", "change", "files", "item", "itemfile", "itemgroup", "logs", "parts", "preferences", "profile", "setting"),
+            listOf(
+                "category",
+                "change",
+                "files",
+                "item",
+                "itemfile",
+                "itemgroup",
+                "logs",
+                "parts",
+                "preferences",
+                "profile",
+                "setting",
+            ),
             tables,
         )
     }
@@ -74,7 +114,8 @@ class DatabaseTest {
 
     @Test
     fun latestItemQueryExcludesDateItems() {
-        category("c1"); group("g1", "c1")
+        category("c1")
+        group("g1", "c1")
         item("i1", "g1", "older")
         item("i2", "g1", "date", type = 170_000)
         assertEquals("i1", q.selectLatestItemInGroup("g1").executeAsOne().id)
@@ -92,7 +133,8 @@ class DatabaseTest {
 
     @Test
     fun ftsBackendIndexesAndSearches() {
-        category("c1"); group("g1", "c1")
+        category("c1")
+        group("g1", "c1")
         item("i1", "g1", "buy milk and bread")
         val fts = FtsManager(driver)
         val backend = fts.ensureBackend()
@@ -126,7 +168,10 @@ class DatabaseTest {
         driver.executeQuery(
             null,
             "PRAGMA $name",
-            { c -> if (c.next().value) value = c.getString(0); QueryResult.Value(Unit) },
+            { c ->
+                if (c.next().value) value = c.getString(0)
+                QueryResult.Value(Unit)
+            },
             0,
         )
         return value

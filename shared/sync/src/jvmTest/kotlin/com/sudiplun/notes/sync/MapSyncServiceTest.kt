@@ -5,13 +5,6 @@ import com.sudiplun.notes.core.SyncChangeTask
 import com.sudiplun.notes.crypto.CryptoService
 import com.sudiplun.notes.database.ChangeQueue
 import com.sudiplun.notes.database.NoteSafeDatabase
-import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -20,6 +13,13 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
 class MapSyncServiceTest {
     private lateinit var driver: JdbcSqliteDriver
@@ -47,20 +47,20 @@ class MapSyncServiceTest {
         store = FakeStore()
     }
 
-    @AfterTest
-    fun tearDown() = driver.close()
+    @AfterTest fun tearDown() = driver.close()
 
-    private fun service() = MapSyncService(
-        crypto = crypto,
-        changes = queue,
-        remote = remote,
-        preferences = prefs,
-        store = store,
-        userId = userId,
-        deviceId = deviceId,
-        masterKey = { masterKey },
-        nowIso = { cursor },
-    )
+    private fun service() =
+        MapSyncService(
+            crypto = crypto,
+            changes = queue,
+            remote = remote,
+            preferences = prefs,
+            store = store,
+            userId = userId,
+            deviceId = deviceId,
+            masterKey = { masterKey },
+            nowIso = { cursor },
+        )
 
     private fun categoryRow(id: String = "cat1", thumbnail: String? = null) = buildJsonObject {
         put("id", id)
@@ -94,14 +94,16 @@ class MapSyncServiceTest {
 
     private fun enqueue(row: JsonObject, table: String, deleteTask: Int = 0) {
         queue.upcert(
-            enqueuer.build(
-                row = row,
-                table = table,
-                masterKey = masterKey,
-                userId = userId,
-                deviceId = deviceId,
-                deleteTask = deleteTask,
-            ).change,
+            enqueuer
+                .build(
+                    row = row,
+                    table = table,
+                    masterKey = masterKey,
+                    userId = userId,
+                    deviceId = deviceId,
+                    deleteTask = deleteTask,
+                )
+                .change
         )
     }
 
@@ -137,10 +139,7 @@ class MapSyncServiceTest {
         assertEquals("Work", plain["title"]!!.jsonPrimitive.content)
 
         assertEquals(1L, queue.count())
-        assertEquals(
-            SyncChangeTask.PUSH_THUMBNAIL_FILE.value,
-            queue.all().single().type,
-        )
+        assertEquals(SyncChangeTask.PUSH_THUMBNAIL_FILE.value, queue.all().single().type)
     }
 
     @Test
@@ -156,10 +155,18 @@ class MapSyncServiceTest {
 
     @Test
     fun pushWithNoKeyOrQueueIsNoop() = runTest {
-        val noKey = MapSyncService(
-            crypto, queue, remote, prefs, store, userId, deviceId,
-            masterKey = { null }, nowIso = { cursor },
-        )
+        val noKey =
+            MapSyncService(
+                crypto,
+                queue,
+                remote,
+                prefs,
+                store,
+                userId,
+                deviceId,
+                masterKey = { null },
+                nowIso = { cursor },
+            )
         assertEquals(PushResult(0, false), noKey.push())
         assertTrue(remote.pushed.isEmpty())
 
@@ -171,7 +178,8 @@ class MapSyncServiceTest {
     @Test
     fun fetchAppliesItemAndQueuesThumbnailFileDownload() = runTest {
         val encrypted = enqueuer.build(itemRow(), "item", masterKey, userId, deviceId).change
-        remote.response = mapOf("item" to listOf(Json.parseToJsonElement(encrypted.data) as JsonObject))
+        remote.response =
+            mapOf("item" to listOf(Json.parseToJsonElement(encrypted.data) as JsonObject))
 
         val result = service().fetch()
 
@@ -196,14 +204,12 @@ class MapSyncServiceTest {
 
     @Test
     fun fetchCategoryThumbnailAndCursorReuse() = runTest {
-        val encrypted = enqueuer.build(
-            categoryRow(thumbnail = "dGh1bWI="),
-            "category",
-            masterKey,
-            userId,
-            deviceId,
-        ).change
-        remote.response = mapOf("category" to listOf(Json.parseToJsonElement(encrypted.data) as JsonObject))
+        val encrypted =
+            enqueuer
+                .build(categoryRow(thumbnail = "dGh1bWI="), "category", masterKey, userId, deviceId)
+                .change
+        remote.response =
+            mapOf("category" to listOf(Json.parseToJsonElement(encrypted.data) as JsonObject))
 
         assertEquals(1, service().fetch().applied)
         assertEquals(SyncChangeTask.FETCH_THUMBNAIL.value, queue.all().single().type)
@@ -214,15 +220,19 @@ class MapSyncServiceTest {
 
     @Test
     fun deletedRowRemovesLocallyWithoutQueueingMedia() = runTest {
-        val encrypted = enqueuer.build(
-            categoryRow(thumbnail = "dGh1bWI="),
-            "category",
-            masterKey,
-            userId,
-            deviceId,
-            deleteTask = 1,
-        ).change
-        remote.response = mapOf("category" to listOf(Json.parseToJsonElement(encrypted.data) as JsonObject))
+        val encrypted =
+            enqueuer
+                .build(
+                    categoryRow(thumbnail = "dGh1bWI="),
+                    "category",
+                    masterKey,
+                    userId,
+                    deviceId,
+                    deleteTask = 1,
+                )
+                .change
+        remote.response =
+            mapOf("category" to listOf(Json.parseToJsonElement(encrypted.data) as JsonObject))
 
         assertEquals(1, service().fetch().applied)
         assertEquals(listOf("category" to "cat1"), store.deletes)
@@ -232,8 +242,10 @@ class MapSyncServiceTest {
 
     @Test
     fun failingRowIsRetriedOnce() = runTest {
-        val encrypted = enqueuer.build(categoryRow(), "category", masterKey, userId, deviceId).change
-        remote.response = mapOf("category" to listOf(Json.parseToJsonElement(encrypted.data) as JsonObject))
+        val encrypted =
+            enqueuer.build(categoryRow(), "category", masterKey, userId, deviceId).change
+        remote.response =
+            mapOf("category" to listOf(Json.parseToJsonElement(encrypted.data) as JsonObject))
         store.failFirstUpsert = true
 
         val result = service().fetch()
@@ -259,7 +271,12 @@ class MapSyncServiceTest {
 
     @Test
     fun mediaTaskSelectionMatchesDart() {
-        val item = { type: Int -> buildJsonObject { put("id", "x"); put("type", type) } }
+        val item = { type: Int ->
+            buildJsonObject {
+                put("id", "x")
+                put("type", type)
+            }
+        }
         assertEquals(
             SyncChangeTask.FETCH_FILE,
             MapSyncService.mediaTaskFor("item", item(130_000), hasThumbnail = false),
@@ -314,6 +331,7 @@ class MapSyncServiceTest {
         val values = mutableMapOf<String, String>()
 
         override suspend fun get(key: String): String? = values[key]
+
         override suspend fun put(key: String, value: String) {
             values[key] = value
         }
@@ -324,7 +342,12 @@ class MapSyncServiceTest {
     }
 
     private class FakeStore : LocalRowStore {
-        data class Upsert(val table: String, val rowId: String, val row: JsonObject, val hasThumbnail: Boolean)
+        data class Upsert(
+            val table: String,
+            val rowId: String,
+            val row: JsonObject,
+            val hasThumbnail: Boolean,
+        )
 
         val upserts = mutableListOf<Upsert>()
         val deletes = mutableListOf<Pair<String, String>>()

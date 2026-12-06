@@ -82,25 +82,31 @@ fun GroupAddEditDialog(
     initialColor: String,
     notes: NotesStore,
     onDismiss: () -> Unit,
-    onSave: (title: String, color: String, categoryId: String, showDateTime: Boolean, noteBorder: Boolean) -> Unit,
+    onSave:
+        (
+            title: String,
+            color: String,
+            categoryId: String,
+            showDateTime: Boolean,
+            noteBorder: Boolean,
+        ) -> Unit,
     onDelete: (() -> Unit)? = null,
 ) {
     val isAdd = group == null
-    var title by remember(group?.id) {
-        mutableStateOf(group?.title ?: formatGroupDateTitle())
-    }
-    var color by remember(group?.id) {
-        mutableStateOf(group?.color ?: initialColor)
-    }
-    var categoryId by remember(group?.id, initialCategoryId) {
-        mutableStateOf(group?.categoryId ?: initialCategoryId)
-    }
-    var showDateTime by remember(group?.id) {
-        mutableStateOf(if (group != null) GroupData.showDateTime(group.data) else true)
-    }
-    var noteBorder by remember(group?.id) {
-        mutableStateOf(if (group != null) GroupData.noteBorder(group.data) else true)
-    }
+    var title by remember(group?.id) { mutableStateOf(group?.title ?: formatGroupDateTitle()) }
+    var color by remember(group?.id) { mutableStateOf(group?.color ?: initialColor) }
+    var categoryId by
+        remember(group?.id, initialCategoryId) {
+            mutableStateOf(group?.categoryId ?: initialCategoryId)
+        }
+    var showDateTime by
+        remember(group?.id) {
+            mutableStateOf(if (group != null) GroupData.showDateTime(group.data) else true)
+        }
+    var noteBorder by
+        remember(group?.id) {
+            mutableStateOf(if (group != null) GroupData.noteBorder(group.data) else true)
+        }
     var colorPicker by remember { mutableStateOf(false) }
     var categoryMenu by remember { mutableStateOf(false) }
     var saving by remember(group?.id) { mutableStateOf(false) }
@@ -113,7 +119,8 @@ fun GroupAddEditDialog(
     }
 
     val selectedCategory = categories.firstOrNull { it.id == categoryId }
-    val isDnd = categoryId == dndCategoryId || selectedCategory == null || selectedCategory.title == "DND"
+    val isDnd =
+        categoryId == dndCategoryId || selectedCategory == null || selectedCategory.title == "DND"
 
     fun submit() {
         if (saving) return
@@ -132,9 +139,11 @@ fun GroupAddEditDialog(
                 TopAppBar(
                     title = {
                         Text(
-                            text = stringResource(
-                                if (isAdd) Res.string.addGroupTitle else Res.string.editGroupTitle,
-                            ),
+                            text =
+                                stringResource(
+                                    if (isAdd) Res.string.addGroupTitle
+                                    else Res.string.editGroupTitle
+                                ),
                             fontSize = AppDimens.AppBarTitleFontSize,
                         )
                     },
@@ -149,22 +158,19 @@ fun GroupAddEditDialog(
                 )
             },
             floatingActionButton = {
-                FloatingActionButton(
-                    onClick = ::submit,
-                    shape = CircleShape,
-                ) {
+                FloatingActionButton(onClick = ::submit, shape = CircleShape) {
                     Icon(
-                        imageVector = if (isAdd) Icons.AutoMirrored.Filled.ArrowForward else Icons.Filled.Check,
+                        imageVector =
+                            if (isAdd) Icons.AutoMirrored.Filled.ArrowForward
+                            else Icons.Filled.Check,
                         contentDescription = null,
                     )
                 }
             },
         ) { padding ->
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(AppDimens.GroupFormPadding),
+                modifier =
+                    Modifier.fillMaxSize().padding(padding).padding(AppDimens.GroupFormPadding),
                 horizontalAlignment = Alignment.Start,
             ) {
                 Text(
@@ -183,14 +189,16 @@ fun GroupAddEditDialog(
                         value = title,
                         onValueChange = { title = it },
                         singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(
-                            color = MaterialTheme.colorScheme.onSurface,
-                        ),
+                        textStyle =
+                            MaterialTheme.typography.bodyLarge.copy(
+                                color = MaterialTheme.colorScheme.onSurface
+                            ),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Sentences,
-                            imeAction = ImeAction.Done,
-                        ),
+                        keyboardOptions =
+                            KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Sentences,
+                                imeAction = ImeAction.Done,
+                            ),
                         keyboardActions = KeyboardActions(onDone = { submit() }),
                         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                     )
@@ -201,21 +209,16 @@ fun GroupAddEditDialog(
                 )
 
                 Spacer(modifier = Modifier.height(AppDimens.GroupFormSectionGap))
-                Text(
-                    text = stringResource(Res.string.colorLabel),
-                    color = AppColors.SubtitleGrey,
-                )
+                Text(text = stringResource(Res.string.colorLabel), color = AppColors.SubtitleGrey)
                 Spacer(modifier = Modifier.height(AppDimens.GroupFormLabelGap))
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { colorPicker = true },
+                    modifier = Modifier.fillMaxWidth().clickable { colorPicker = true },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
-                        modifier = Modifier
-                            .size(AppDimens.GroupFormColorDotSize)
-                            .background(colorOf(color), CircleShape),
+                        modifier =
+                            Modifier.size(AppDimens.GroupFormColorDotSize)
+                                .background(colorOf(color), CircleShape)
                     )
                     Spacer(modifier = Modifier.width(AppDimens.GroupFormLabelGap))
                     Text(stringResource(Res.string.changeColorLabel))
@@ -233,15 +236,14 @@ fun GroupAddEditDialog(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = if (isDnd) {
-                                stringResource(Res.string.selectCategoryPlaceholder)
-                            } else {
-                                selectedCategory!!.title
-                            },
+                            text =
+                                if (isDnd) {
+                                    stringResource(Res.string.selectCategoryPlaceholder)
+                                } else {
+                                    selectedCategory!!.title
+                                },
                             color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { categoryMenu = true },
+                            modifier = Modifier.weight(1f).clickable { categoryMenu = true },
                         )
                         Spacer(modifier = Modifier.width(AppDimens.GroupFormCategoryGap))
                         if (!isDnd) {
@@ -250,12 +252,9 @@ fun GroupAddEditDialog(
                                     if (dndCategoryId.isNotEmpty()) {
                                         categoryId = dndCategoryId
                                     }
-                                },
+                                }
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = null,
-                                )
+                                Icon(imageVector = Icons.Filled.Close, contentDescription = null)
                             }
                         }
                     }
@@ -265,7 +264,9 @@ fun GroupAddEditDialog(
                     ) {
                         if (dndCategoryId.isNotEmpty()) {
                             DropdownMenuItem(
-                                text = { Text(stringResource(Res.string.selectCategoryPlaceholder)) },
+                                text = {
+                                    Text(stringResource(Res.string.selectCategoryPlaceholder))
+                                },
                                 onClick = {
                                     categoryId = dndCategoryId
                                     categoryMenu = false
@@ -291,10 +292,7 @@ fun GroupAddEditDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Filled.Schedule,
-                            contentDescription = null,
-                        )
+                        Icon(imageVector = Icons.Filled.Schedule, contentDescription = null)
                         Spacer(modifier = Modifier.width(AppDimens.GroupFormRowIconGap))
                         Text(stringResource(Res.string.dateTimeToggleLabel))
                     }
@@ -311,10 +309,7 @@ fun GroupAddEditDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Filled.CropLandscape,
-                            contentDescription = null,
-                        )
+                        Icon(imageVector = Icons.Filled.CropLandscape, contentDescription = null)
                         Spacer(modifier = Modifier.width(AppDimens.GroupFormRowIconGap))
                         Text(stringResource(Res.string.noteBorderToggleLabel))
                     }

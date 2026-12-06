@@ -7,9 +7,7 @@ data class ItemFile(val id: String, val fileHash: String) {
     fun toMap(): Map<String, Any?> = mapOf("id" to id, "hash" to fileHash)
 
     companion object {
-        fun fromMap(m: Map<String, Any?>) = ItemFile(
-            id = m["id"] as? String ?: "",
-            fileHash = m["hash"] as? String ?: "",
-        )
+        fun fromMap(m: Map<String, Any?>) =
+            ItemFile(id = m["id"] as? String ?: "", fileHash = m["hash"] as? String ?: "")
     }
 }

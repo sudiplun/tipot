@@ -19,15 +19,18 @@ fun openNoteSafeDatabase(driver: SqlDriver): OpenedDatabase {
     return OpenedDatabase(driver, NoteSafeDatabase(driver))
 }
 
-fun schemaVersion(driver: SqlDriver): Long = driver.executeQuery(
-    identifier = null,
-    sql = "PRAGMA user_version",
-    mapper = { cursor ->
-        val present = cursor.next().value
-        QueryResult.Value(if (present) cursor.getLong(0) ?: 0L else 0L)
-    },
-    parameters = 0,
-).value
+fun schemaVersion(driver: SqlDriver): Long =
+    driver
+        .executeQuery(
+            identifier = null,
+            sql = "PRAGMA user_version",
+            mapper = { cursor ->
+                val present = cursor.next().value
+                QueryResult.Value(if (present) cursor.getLong(0) ?: 0L else 0L)
+            },
+            parameters = 0,
+        )
+        .value
 
 internal fun writeSchemaVersion(driver: SqlDriver, version: Long) {
     driver.execute(null, "PRAGMA user_version = $version", 0)

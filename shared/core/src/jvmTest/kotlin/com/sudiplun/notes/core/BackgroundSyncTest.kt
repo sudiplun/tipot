@@ -1,10 +1,10 @@
 package com.sudiplun.notes.core
 
+import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class BackgroundSyncTest {
@@ -59,10 +59,11 @@ class BackgroundSyncTest {
     @Test
     fun aFailingRunDoesNotKillTheLoop() = runTest {
         var attempts = 0
-        val sync = PeriodicBackgroundSync(backgroundScope, interval) {
-            attempts++
-            if (attempts == 1) error("offline")
-        }
+        val sync =
+            PeriodicBackgroundSync(backgroundScope, interval) {
+                attempts++
+                if (attempts == 1) error("offline")
+            }
         sync.enable()
 
         advanceTimeBy(interval)

@@ -18,19 +18,15 @@ import androidx.compose.ui.unit.dp
 import com.sudiplun.notes.resources.Res
 import com.sudiplun.notes.resources.fileNotAvailableYet
 import com.sudiplun.notes.resources.playPauseTooltip
+import java.awt.Desktop
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
-import java.awt.Desktop
-import java.io.File
 
 @Composable
-actual fun PlatformMediaPlayer(
-    path: String,
-    video: Boolean,
-    modifier: Modifier,
-) {
+actual fun PlatformMediaPlayer(path: String, video: Boolean, modifier: Modifier) {
     val scope = rememberCoroutineScope()
     var failed by remember(path) { mutableStateOf(false) }
     Box(modifier, contentAlignment = Alignment.Center) {
@@ -38,13 +34,12 @@ actual fun PlatformMediaPlayer(
             Button(
                 onClick = {
                     scope.launch {
-                        failed = !withContext(Dispatchers.IO) {
-                            runCatching {
-                                Desktop.getDesktop().open(File(path))
-                            }.isSuccess
-                        }
+                        failed =
+                            !withContext(Dispatchers.IO) {
+                                runCatching { Desktop.getDesktop().open(File(path)) }.isSuccess
+                            }
                     }
-                },
+                }
             ) {
                 Text(stringResource(Res.string.playPauseTooltip))
             }

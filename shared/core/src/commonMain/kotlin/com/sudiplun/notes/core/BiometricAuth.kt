@@ -7,7 +7,6 @@ interface BiometricAuth {
 }
 
 class BiometricAuthGuard(private val auth: BiometricAuth) {
-
     suspend fun isSupported(): Boolean =
         runCatching { auth.isDeviceSupported() }.getOrDefault(false)
 

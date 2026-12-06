@@ -1,7 +1,8 @@
 package com.sudiplun.notes.crypto
 
 object Bip39 {
-    private val index: Map<String, Int> = BIP39_ENGLISH.withIndex().associate { it.value to it.index }
+    private val index: Map<String, Int> =
+        BIP39_ENGLISH.withIndex().associate { it.value to it.index }
 
     fun entropyToMnemonic(entropy: ByteArray): String {
         require(entropy.size in setOf(16, 20, 24, 28, 32)) {

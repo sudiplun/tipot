@@ -3,7 +3,6 @@ package com.sudiplun.notes.sync
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.sudiplun.notes.core.SecureStorage
 import com.sudiplun.notes.database.NoteSafeDatabase
-import kotlinx.coroutines.test.runTest
 import java.io.File
 import java.util.zip.ZipFile
 import kotlin.io.path.createTempDirectory
@@ -13,6 +12,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
 
 class BackupServiceTest {
     private lateinit var root: File
@@ -27,14 +27,15 @@ class BackupServiceTest {
         NoteSafeDatabase.Schema.create(driver)
         driver.execute(null, "PRAGMA foreign_keys = ON", 0)
         database = NoteSafeDatabase(driver)
-        service = BackupService(
-            database = database,
-            secureStorage = BackupSecureStorage(),
-            files = JvmFileSystem(),
-            archives = JvmBackupArchives(),
-            documentsDir = root.absolutePath,
-            today = { "20241203" },
-        )
+        service =
+            BackupService(
+                database = database,
+                secureStorage = BackupSecureStorage(),
+                files = JvmFileSystem(),
+                archives = JvmBackupArchives(),
+                documentsDir = root.absolutePath,
+                today = { "20241203" },
+            )
         seed()
     }
 

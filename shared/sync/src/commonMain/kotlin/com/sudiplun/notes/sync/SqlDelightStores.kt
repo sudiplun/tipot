@@ -2,11 +2,11 @@ package com.sudiplun.notes.sync
 
 import com.sudiplun.notes.core.MapCodec
 import com.sudiplun.notes.core.SyncState
-import com.sudiplun.notes.database.Files
-import com.sudiplun.notes.database.NoteSafeDatabase
 import com.sudiplun.notes.core.model.Category as CategoryModel
 import com.sudiplun.notes.core.model.Group as GroupModel
 import com.sudiplun.notes.core.model.Item as ItemModel
+import com.sudiplun.notes.database.Files
+import com.sudiplun.notes.database.NoteSafeDatabase
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -19,7 +19,8 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 
 class SqlDelightSyncPreferences(private val database: NoteSafeDatabase) : SyncPreferences {
-    private val queries get() = database.notesQueries
+    private val queries
+        get() = database.notesQueries
 
     override suspend fun get(key: String): String? =
         queries.selectPreferenceById(key).executeAsOneOrNull()?.value_
@@ -37,7 +38,8 @@ class SqlDelightLocalRowStore(
     private val database: NoteSafeDatabase,
     private val mediaPaths: LocalMediaPaths? = null,
 ) : LocalRowStore {
-    private val queries get() = database.notesQueries
+    private val queries
+        get() = database.notesQueries
 
     override suspend fun upsertFromServer(
         table: String,
@@ -72,11 +74,12 @@ class SqlDelightLocalRowStore(
     }
 
     override suspend fun localData(table: String, rowId: String): JsonObject? {
-        val data = when (table) {
-            "item" -> queries.selectItemById(rowId).executeAsOneOrNull()?.data_
-            "itemgroup" -> queries.selectGroupById(rowId).executeAsOneOrNull()?.data_
-            else -> null
-        }
+        val data =
+            when (table) {
+                "item" -> queries.selectItemById(rowId).executeAsOneOrNull()?.data_
+                "itemgroup" -> queries.selectGroupById(rowId).executeAsOneOrNull()?.data_
+                else -> null
+            }
         return parseJsonObject(data)
     }
 
@@ -115,16 +118,18 @@ class SqlDelightLocalRowStore(
         }
     }
 
-    private fun deleteCategoryCascade(id: String) = database.transaction {
-        queries.selectGroupsInCategoryAll(id).executeAsList().forEach { deleteGroupCascade(it) }
-        queries.deleteCategory(id)
-    }
+    private fun deleteCategoryCascade(id: String) =
+        database.transaction {
+            queries.selectGroupsInCategoryAll(id).executeAsList().forEach { deleteGroupCascade(it) }
+            queries.deleteCategory(id)
+        }
 
     private fun upsertGroup(row: Map<String, Any?>) {
         val map = row.toMutableMap()
         val requested = map["category_id"] as? String
-        if (requested.isNullOrEmpty() ||
-            queries.selectCategoryById(requested).executeAsOneOrNull() == null
+        if (
+            requested.isNullOrEmpty() ||
+                queries.selectCategoryById(requested).executeAsOneOrNull() == null
         ) {
             map["category_id"] = dndCategoryId()
         }
@@ -166,10 +171,11 @@ class SqlDelightLocalRowStore(
         }
     }
 
-    private fun deleteGroupCascade(id: String) = database.transaction {
-        queries.selectItemsInGroupAll(id).executeAsList().forEach { deleteItemCascade(it) }
-        queries.deleteGroup(id)
-    }
+    private fun deleteGroupCascade(id: String) =
+        database.transaction {
+            queries.selectItemsInGroupAll(id).executeAsList().forEach { deleteItemCascade(it) }
+            queries.deleteGroup(id)
+        }
 
     private suspend fun upsertItem(row: Map<String, Any?>) {
         ensureGroupExists(row["group_id"] as? String)
@@ -240,18 +246,18 @@ class SqlDelightLocalRowStore(
         }
     }
 
-    private fun parseJsonObject(value: Any?): JsonObject? = when (value) {
-        is JsonObject -> value
-        is String -> runCatching {
-            Json.parseToJsonElement(value) as? JsonObject
-        }.getOrNull()
-        else -> null
-    }
+    private fun parseJsonObject(value: Any?): JsonObject? =
+        when (value) {
+            is JsonObject -> value
+            is String -> runCatching { Json.parseToJsonElement(value) as? JsonObject }.getOrNull()
+            else -> null
+        }
 
-    private fun deleteItemCascade(id: String) = database.transaction {
-        queries.deleteItemFile(id)
-        queries.deleteItem(id)
-    }
+    private fun deleteItemCascade(id: String) =
+        database.transaction {
+            queries.deleteItemFile(id)
+            queries.deleteItem(id)
+        }
 
     private fun ensureGroupExists(groupId: String?) {
         if (groupId.isNullOrEmpty()) return
@@ -274,7 +280,9 @@ class SqlDelightLocalRowStore(
     }
 
     private fun dndCategoryId(): String {
-        queries.selectCategoryByTitle("DND").executeAsOneOrNull()?.let { return it.id }
+        queries.selectCategoryByTitle("DND").executeAsOneOrNull()?.let {
+            return it.id
+        }
         val id = CategoryModel.randomId()
         val now = MapCodec.nowUtc()
         queries.insertCategory(
@@ -294,15 +302,17 @@ class SqlDelightLocalRowStore(
 }
 
 class SqlDelightThumbnailStore(private val database: NoteSafeDatabase) : LocalThumbnailStore {
-    private val queries get() = database.notesQueries
+    private val queries
+        get() = database.notesQueries
 
     override suspend fun getThumbnail(table: String, rowId: String): ByteArray? {
-        val encoded = when (table) {
-            "category" -> queries.selectCategoryById(rowId).executeAsOneOrNull()?.thumbnail
-            "itemgroup" -> queries.selectGroupById(rowId).executeAsOneOrNull()?.thumbnail
-            "item" -> queries.selectItemById(rowId).executeAsOneOrNull()?.thumbnail
-            else -> null
-        }
+        val encoded =
+            when (table) {
+                "category" -> queries.selectCategoryById(rowId).executeAsOneOrNull()?.thumbnail
+                "itemgroup" -> queries.selectGroupById(rowId).executeAsOneOrNull()?.thumbnail
+                "item" -> queries.selectItemById(rowId).executeAsOneOrNull()?.thumbnail
+                else -> null
+            }
         return MapCodec.base64ToBytes(encoded)
     }
 
@@ -315,16 +325,18 @@ class SqlDelightThumbnailStore(private val database: NoteSafeDatabase) : LocalTh
         }
     }
 
-    override suspend fun rowExists(table: String, rowId: String): Boolean = when (table) {
-        "category" -> queries.selectCategoryById(rowId).executeAsOneOrNull() != null
-        "itemgroup" -> queries.selectGroupById(rowId).executeAsOneOrNull() != null
-        "item" -> queries.selectItemById(rowId).executeAsOneOrNull() != null
-        else -> false
-    }
+    override suspend fun rowExists(table: String, rowId: String): Boolean =
+        when (table) {
+            "category" -> queries.selectCategoryById(rowId).executeAsOneOrNull() != null
+            "itemgroup" -> queries.selectGroupById(rowId).executeAsOneOrNull() != null
+            "item" -> queries.selectItemById(rowId).executeAsOneOrNull() != null
+            else -> false
+        }
 }
 
 class SqlDelightFileStore(private val database: NoteSafeDatabase) : LocalFileStore {
-    private val queries get() = database.notesQueries
+    private val queries
+        get() = database.notesQueries
 
     override suspend fun get(id: String): FileRow? =
         queries.selectFileById(id).executeAsOneOrNull()?.toFileRow()
@@ -373,8 +385,7 @@ class SqlDelightFileStore(private val database: NoteSafeDatabase) : LocalFileSto
         queries.selectItemById(itemId).executeAsOneOrNull() != null
 
     override suspend fun deleteItemWithChange(changeId: String) {
-        queries.selectFilesForChange(changeId).executeAsList()
-            .forEach { queries.deleteFile(it.id) }
+        queries.selectFilesForChange(changeId).executeAsList().forEach { queries.deleteFile(it.id) }
         val rowId = changeId.substringAfter('|', "")
         if (rowId.isNotEmpty()) {
             queries.deleteItemFile(rowId)
@@ -393,32 +404,36 @@ class SqlDelightFileStore(private val database: NoteSafeDatabase) : LocalFileSto
     }
 }
 
-private fun Files.toFileRow() = FileRow(
-    id = id,
-    changeId = change_id,
-    path = path,
-    size = size,
-    keyCipher = key_cipher,
-    keyNonce = key_nonce,
-    parts = parts.toInt(),
-    partsUploaded = parts_uploaded.toInt(),
-    uploadedAt = uploaded_at,
-    b2Id = b2_id,
-)
+private fun Files.toFileRow() =
+    FileRow(
+        id = id,
+        changeId = change_id,
+        path = path,
+        size = size,
+        keyCipher = key_cipher,
+        keyNonce = key_nonce,
+        parts = parts.toInt(),
+        partsUploaded = parts_uploaded.toInt(),
+        uploadedAt = uploaded_at,
+        b2Id = b2_id,
+    )
 
 private data class MediaFile(val fileName: String, val path: String)
 
 private fun JsonObject.toDartMap(): Map<String, Any?> =
     entries.associate { (key, value) -> key to value.toDartValue() }
 
-private fun JsonElement.toDartValue(): Any? = when (this) {
-    is JsonNull -> null
-    is JsonObject, is JsonArray -> toString()
-    is JsonPrimitive -> when {
-        isString -> content
-        booleanOrNull != null -> booleanOrNull
-        longOrNull != null -> longOrNull
-        doubleOrNull != null -> doubleOrNull
-        else -> content
+private fun JsonElement.toDartValue(): Any? =
+    when (this) {
+        is JsonNull -> null
+        is JsonObject,
+        is JsonArray -> toString()
+        is JsonPrimitive ->
+            when {
+                isString -> content
+                booleanOrNull != null -> booleanOrNull
+                longOrNull != null -> longOrNull
+                doubleOrNull != null -> doubleOrNull
+                else -> content
+            }
     }
-}

@@ -15,8 +15,7 @@ data class ServerKeys(
 data class RegisteredDevice(
     val id: String,
     val title: String,
-    @SerialName("last_at")
-    val lastAt: Long,
+    @SerialName("last_at") val lastAt: Long,
     val status: Int,
 )
 
@@ -36,29 +35,34 @@ enum class OtpPurpose {
 
 enum class KeyType(val wireValue: String) {
     PASSWORD("password"),
-    ACCESS_KEY("key"),
-    ;
+    ACCESS_KEY("key");
 
     companion object {
-        fun fromWire(value: String?): KeyType? =
-            entries.firstOrNull { it.wireValue == value }
+        fun fromWire(value: String?): KeyType? = entries.firstOrNull { it.wireValue == value }
     }
 }
 
 sealed interface AuthOutcome {
     data object Success : AuthOutcome
+
     data object EmailInUse : AuthOutcome
+
     data object WeakPassword : AuthOutcome
+
     data object InvalidCredentials : AuthOutcome
+
     data object TooManyAttempts : AuthOutcome
 
     data object ConfirmationRequired : AuthOutcome
+
     data class Failed(val reason: String) : AuthOutcome
 }
 
 sealed interface RegisterOutcome {
     data object Success : RegisterOutcome
+
     data object DeviceLimitExceeded : RegisterOutcome
+
     data class Failed(val reason: String) : RegisterOutcome
 }
 

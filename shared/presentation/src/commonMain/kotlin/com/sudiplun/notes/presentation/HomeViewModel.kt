@@ -17,10 +17,7 @@ interface CategorySource {
     suspend fun loadCategories(): List<Category>
 }
 
-class HomeViewModel(
-    private val categories: CategorySource,
-    private val sync: SyncEngine,
-) {
+class HomeViewModel(private val categories: CategorySource, private val sync: SyncEngine) {
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 

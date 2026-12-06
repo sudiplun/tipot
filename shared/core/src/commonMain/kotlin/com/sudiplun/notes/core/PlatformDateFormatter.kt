@@ -8,5 +8,4 @@ expect fun formatTime(epochMillis: Long, timeFormat: String): String
 
 expect fun formatGroupDateTitle(): String
 
-internal fun is24HourFormat(timeFormat: String): Boolean =
-    timeFormat == "H24" || timeFormat == "24"
+internal fun is24HourFormat(timeFormat: String): Boolean = timeFormat == "H24" || timeFormat == "24"

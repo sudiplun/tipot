@@ -15,14 +15,13 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import kotlin.uuid.ExperimentalUuidApi
-import kotlin.uuid.Uuid
 
 class DeviceLimitExceededException(message: String) : Exception(message)
 
@@ -37,14 +36,14 @@ interface DeviceApi {
 }
 
 class SupabaseDeviceApi(private val supabase: SupabaseClient) : DeviceApi {
-
     override suspend fun register(deviceId: String, title: String) {
-        val response = supabase.functions.invoke(REGISTER) {
-            method = HttpMethod.Post
-            contentType(ContentType.Application.Json)
-            setBody(body(deviceId, title))
-            expectSuccess = false
-        }
+        val response =
+            supabase.functions.invoke(REGISTER) {
+                method = HttpMethod.Post
+                contentType(ContentType.Application.Json)
+                setBody(body(deviceId, title))
+                expectSuccess = false
+            }
         ensureAccepted(response.status.value, response.bodyAsText())
     }
 
@@ -59,23 +58,24 @@ class SupabaseDeviceApi(private val supabase: SupabaseClient) : DeviceApi {
     }
 
     override suspend fun disable(deviceId: String) {
-        val response = supabase.functions.invoke(REMOVE) {
-            method = HttpMethod.Post
-            contentType(ContentType.Application.Json)
-            setBody(
-                buildJsonObject {
-                    put("deviceId", deviceId)
-                }.toString(),
-            )
-            expectSuccess = false
-        }
+        val response =
+            supabase.functions.invoke(REMOVE) {
+                method = HttpMethod.Post
+                contentType(ContentType.Application.Json)
+                setBody(buildJsonObject { put("deviceId", deviceId) }.toString())
+                expectSuccess = false
+            }
         if (response.status.value !in 200..299) {
-            throw Exception(remoteError(response.bodyAsText()) ?: "remove_device failed (${response.status.value})")
+            throw Exception(
+                remoteError(response.bodyAsText())
+                    ?: "remove_device failed (${response.status.value})"
+            )
         }
     }
 
     override suspend fun listDevices(): List<RegisteredDevice> =
-        supabase.from(DEVICES_TABLE)
+        supabase
+            .from(DEVICES_TABLE)
             .select {
                 order("status", Order.DESCENDING)
                 order("last_at", Order.DESCENDING)
@@ -84,9 +84,10 @@ class SupabaseDeviceApi(private val supabase: SupabaseClient) : DeviceApi {
 
     private fun body(deviceId: String, title: String): String =
         buildJsonObject {
-            put("deviceId", deviceId)
-            put("title", title)
-        }.toString()
+                put("deviceId", deviceId)
+                put("title", title)
+            }
+            .toString()
 
     private fun ensureAccepted(status: Int, body: String) {
         if (status in 200..299) return
@@ -97,11 +98,12 @@ class SupabaseDeviceApi(private val supabase: SupabaseClient) : DeviceApi {
         throw Exception(error)
     }
 
-    private fun remoteError(body: String): String? = runCatching {
-        val decoded = Json.parseToJsonElement(body) as? JsonObject
-        (decoded?.get("error") as? kotlinx.serialization.json.JsonPrimitive)
-            ?.contentOrNull
-    }.getOrNull()
+    private fun remoteError(body: String): String? =
+        runCatching {
+                val decoded = Json.parseToJsonElement(body) as? JsonObject
+                (decoded?.get("error") as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+            }
+            .getOrNull()
 
     private companion object {
         const val REGISTER = "register_device"
@@ -111,8 +113,8 @@ class SupabaseDeviceApi(private val supabase: SupabaseClient) : DeviceApi {
 }
 
 class LocalAccountStore(private val database: NoteSafeDatabase) {
-
-    private val queries get() = database.notesQueries
+    private val queries
+        get() = database.notesQueries
 
     fun upsertProfile(userId: String, email: String?, now: Long = MapCodec.nowUtc()) {
         queries.upsertProfile(
@@ -152,19 +154,20 @@ class DeviceRegistrar(
     private val store: LocalAccountStore,
     private val now: () -> Long = { MapCodec.nowUtc() },
 ) {
-
     suspend fun deviceId(): String {
-        preferences.get(SyncPreferenceKeys.DEVICE_ID)
+        preferences
+            .get(SyncPreferenceKeys.DEVICE_ID)
             ?.takeIf { it.isNotEmpty() }
-            ?.let { return it }
+            ?.let {
+                return it
+            }
         val created = Uuid.random().toString()
         preferences.put(SyncPreferenceKeys.DEVICE_ID, created)
         return created
     }
 
     suspend fun register(deviceTitle: String): RegisterOutcome {
-        val userId = auth.userId()
-            ?: return RegisterOutcome.Failed("not signed in")
+        val userId = auth.userId() ?: return RegisterOutcome.Failed("not signed in")
         val deviceId = deviceId()
         return try {
             api.register(deviceId, deviceTitle)

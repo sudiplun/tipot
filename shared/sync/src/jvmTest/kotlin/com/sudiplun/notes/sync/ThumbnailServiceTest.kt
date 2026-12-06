@@ -9,7 +9,6 @@ import com.sudiplun.notes.database.ChangeQueue
 import com.sudiplun.notes.database.NoteSafeDatabase
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
-import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -17,6 +16,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlinx.coroutines.test.runTest
 
 @OptIn(ExperimentalEncodingApi::class)
 class ThumbnailServiceTest {
@@ -51,18 +51,22 @@ class ThumbnailServiceTest {
         )
     }
 
-    @AfterTest
-    fun tearDown() = driver.close()
+    @AfterTest fun tearDown() = driver.close()
 
-    private fun service() = ThumbnailService(
-        crypto = crypto,
-        changes = queue,
-        local = local,
-        remote = remote,
-        masterKey = { masterKey },
-    )
+    private fun service() =
+        ThumbnailService(
+            crypto = crypto,
+            changes = queue,
+            local = local,
+            remote = remote,
+            masterKey = { masterKey },
+        )
 
-    private fun enqueue(type: SyncChangeTask, id: String = "user-1|cat1", table: String = "category") {
+    private fun enqueue(
+        type: SyncChangeTask,
+        id: String = "user-1|cat1",
+        table: String = "category",
+    ) {
         queue.upcert(Change(id = id, name = table, data = "", type = type.value))
     }
 
@@ -78,15 +82,16 @@ class ThumbnailServiceTest {
         assertEquals(0L, queue.count())
 
         val keys = assertNotNull(remote.storedKeys)
-        val plain = crypto.decryptChange(
-            com.sudiplun.notes.crypto.ChangeCipher(
-                cipherText = Base64.Default.encode(upload.third),
-                cipherNonce = keys.cipherNonce,
-                keyCipher = keys.keyCipher,
-                keyNonce = keys.keyNonce,
-            ),
-            masterKey,
-        )
+        val plain =
+            crypto.decryptChange(
+                com.sudiplun.notes.crypto.ChangeCipher(
+                    cipherText = Base64.Default.encode(upload.third),
+                    cipherNonce = keys.cipherNonce,
+                    keyCipher = keys.keyCipher,
+                    keyNonce = keys.keyNonce,
+                ),
+                masterKey,
+            )
         assertContentEquals(thumbnail, plain)
     }
 

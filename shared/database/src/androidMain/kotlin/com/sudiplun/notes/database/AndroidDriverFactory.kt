@@ -11,19 +11,17 @@ class AndroidDriverFactory(
 ) : DatabaseDriverFactory {
     override fun create(): SqlDriver {
         adoptLegacyVersion()
-        return AndroidSqliteDriver(NoteSafeDatabase.Schema, context, databaseName)
-            .also { it.configureNoteSafeDatabase() }
+        return AndroidSqliteDriver(NoteSafeDatabase.Schema, context, databaseName).also {
+            it.configureNoteSafeDatabase()
+        }
     }
 
     private fun adoptLegacyVersion() {
         val file = context.getDatabasePath(databaseName)
         if (!file.isFile) return
         val version = NoteSafeDatabase.Schema.version.toInt()
-        SQLiteDatabase.openDatabase(
-            file.path,
-            null,
-            SQLiteDatabase.OPEN_READWRITE,
-        ).use { database ->
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { database
+            ->
             if (database.version > version) database.version = version
         }
     }

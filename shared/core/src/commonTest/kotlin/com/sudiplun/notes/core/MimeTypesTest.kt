@@ -2,7 +2,6 @@ package com.sudiplun.notes.core
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class MimeTypesTest {
@@ -24,19 +23,18 @@ class MimeTypesTest {
 
     @Test
     fun parsesStoredMediaData() {
-        val info = MediaData.parse(
-            """{"path":"/docs/image/abc.png","mime":"image/png",""" +
-                """"name":"abc.png","size":42}""",
-        )
+        val info =
+            MediaData.parse(
+                """{"path":"/docs/image/abc.png","mime":"image/png",""" +
+                    """"name":"abc.png","size":42}"""
+            )
         assertEquals("/docs/image/abc.png", info?.path)
         assertEquals("image/png", info?.mime)
         assertEquals("abc.png", info?.name)
         assertEquals(42L, info?.size)
         assertNull(info?.title)
 
-        val document = MediaData.parse(
-            """{"path":"/docs/application/x","title":"report.pdf"}""",
-        )
+        val document = MediaData.parse("""{"path":"/docs/application/x","title":"report.pdf"}""")
         assertEquals("report.pdf", document?.title)
         assertNull(document?.size)
 
@@ -46,16 +44,15 @@ class MimeTypesTest {
 
     @Test
     fun parsesVideoAndAudioData() {
-        val video = MediaData.parse(
-            """{"path":"/docs/video/v.mp4","mime":"video/mp4",""" +
-                """"name":"v.mp4","size":10,"aspect":1.5,"duration":"00:12"}""",
-        )
+        val video =
+            MediaData.parse(
+                """{"path":"/docs/video/v.mp4","mime":"video/mp4",""" +
+                    """"name":"v.mp4","size":10,"aspect":1.5,"duration":"00:12"}"""
+            )
         assertEquals(1.5, video?.aspect)
         assertEquals("00:12", video?.duration)
 
-        val audio = MediaData.parse(
-            """{"path":"/docs/audio/a.mp3","duration":"01:05"}""",
-        )
+        val audio = MediaData.parse("""{"path":"/docs/audio/a.mp3","duration":"01:05"}""")
         assertNull(audio?.aspect)
         assertEquals("01:05", audio?.duration)
     }
@@ -70,10 +67,11 @@ class MimeTypesTest {
 
     @Test
     fun parsesStoredContactData() {
-        val contact = ContactData.parse(
-            """{"name":"Ada","first":"Ada","last":"Lovelace",""" +
-                """"phones":["555-0100"],"emails":["a@b.c"],"addresses":["12 St James's Square"]}""",
-        )
+        val contact =
+            ContactData.parse(
+                """{"name":"Ada","first":"Ada","last":"Lovelace",""" +
+                    """"phones":["555-0100"],"emails":["a@b.c"],"addresses":["12 St James's Square"]}"""
+            )
         assertEquals("Ada", contact?.name)
         assertEquals("Ada", contact?.firstName)
         assertEquals("Lovelace", contact?.lastName)
@@ -87,10 +85,7 @@ class MimeTypesTest {
 
     @Test
     fun parsesStoredLocationData() {
-        assertEquals(
-            GeoPosition(51.5, -0.12),
-            LocationData.parse("{\"lat\":51.5,\"lng\":-0.12}"),
-        )
+        assertEquals(GeoPosition(51.5, -0.12), LocationData.parse("{\"lat\":51.5,\"lng\":-0.12}"))
         assertNull(LocationData.parse("{\"lat\":51.5}"))
         assertNull(LocationData.parse(null))
         assertNull(LocationData.parse("not json"))
@@ -98,24 +93,22 @@ class MimeTypesTest {
 
     @Test
     fun writesPayloadsBackInFluttersShape() {
-        val contact = ContactInfo(
-            name = "Ada Lovelace",
-            firstName = "Ada",
-            lastName = "Lovelace",
-            phones = listOf("555-0100", "555-0101"),
-            emails = listOf("ada@example.com"),
-            addresses = listOf("12 St James's Square"),
-        )
+        val contact =
+            ContactInfo(
+                name = "Ada Lovelace",
+                firstName = "Ada",
+                lastName = "Lovelace",
+                phones = listOf("555-0100", "555-0101"),
+                emails = listOf("ada@example.com"),
+                addresses = listOf("12 St James's Square"),
+            )
         assertEquals(contact, ContactData.parse(ContactData.encode(contact)))
         assertEquals(
             "DND|#contact|Ada Lovelace|Ada|Lovelace|555-0100|555-0101",
             ContactData.encodeText(contact),
         )
 
-        assertEquals(
-            GeoPosition(51.5, -0.12),
-            LocationData.parse(LocationData.encode(51.5, -0.12)),
-        )
+        assertEquals(GeoPosition(51.5, -0.12), LocationData.parse(LocationData.encode(51.5, -0.12)))
     }
 
     @Test

@@ -8,7 +8,6 @@ import com.sudiplun.notes.sync.SyncPreferenceKeys
 import com.sudiplun.notes.sync.SyncPreferences
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
-import io.github.jan.supabase.postgrest.query.filter.FilterOperator
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlinx.coroutines.CoroutineDispatcher
@@ -17,15 +16,13 @@ import kotlinx.coroutines.withContext
 
 interface KeyApi {
     suspend fun fetch(userId: String): ServerKeys?
+
     suspend fun upsert(keys: ServerKeys)
 }
 
 class SupabaseKeyApi(private val supabase: SupabaseClient) : KeyApi {
-
     override suspend fun fetch(userId: String): ServerKeys? =
-        supabase.from(TABLE)
-            .select { filter { eq("id", userId) } }
-            .decodeSingleOrNull<ServerKeys>()
+        supabase.from(TABLE).select { filter { eq("id", userId) } }.decodeSingleOrNull<ServerKeys>()
 
     override suspend fun upsert(keys: ServerKeys) {
         supabase.from(TABLE).upsert(keys)
@@ -44,7 +41,6 @@ class KeyService(
     private val api: KeyApi,
     private val cryptoDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
-
     suspend fun fetch(userId: String): ServerKeys? = api.fetch(userId)
 
     suspend fun createAccessKey(userId: String): AccessKeySetup {
@@ -52,11 +48,7 @@ class KeyService(
         val accessKey = crypto.generateKey()
         val wrapped = crypto.encryptBytes(plain = masterKey, key = accessKey)
         api.upsert(
-            ServerKeys(
-                id = userId,
-                cipher = encode(wrapped.cipher),
-                nonce = encode(wrapped.nonce),
-            ),
+            ServerKeys(id = userId, cipher = encode(wrapped.cipher), nonce = encode(wrapped.nonce))
         )
         store(userId, masterKey, accessKey, KeyType.ACCESS_KEY)
         return AccessKeySetup(Bip39.entropyToMnemonic(accessKey))
@@ -65,9 +57,8 @@ class KeyService(
     suspend fun createPasswordKey(userId: String, password: String) {
         val masterKey = crypto.generateKey()
         val salt = crypto.generateSalt()
-        val passwordKey = withContext(cryptoDispatcher) {
-            crypto.deriveKeyFromPassword(password, salt)
-        }
+        val passwordKey =
+            withContext(cryptoDispatcher) { crypto.deriveKeyFromPassword(password, salt) }
         val wrapped = crypto.encryptBytes(plain = masterKey, key = passwordKey)
         api.upsert(
             ServerKeys(
@@ -75,7 +66,7 @@ class KeyService(
                 cipher = encode(wrapped.cipher),
                 nonce = encode(wrapped.nonce),
                 salt = encode(salt),
-            ),
+            )
         )
         store(userId, masterKey, passwordKey, KeyType.PASSWORD)
     }
@@ -84,9 +75,8 @@ class KeyService(
         val encodedMaster = secureStorage.read(masterKeyKey(userId)) ?: return false
         val masterKey = decode(encodedMaster)
         val salt = crypto.generateSalt()
-        val passwordKey = withContext(cryptoDispatcher) {
-            crypto.deriveKeyFromPassword(password, salt)
-        }
+        val passwordKey =
+            withContext(cryptoDispatcher) { crypto.deriveKeyFromPassword(password, salt) }
         val wrapped = crypto.encryptBytes(plain = masterKey, key = passwordKey)
         api.upsert(
             ServerKeys(
@@ -94,7 +84,7 @@ class KeyService(
                 cipher = encode(wrapped.cipher),
                 nonce = encode(wrapped.nonce),
                 salt = encode(salt),
-            ),
+            )
         )
         store(userId, masterKey, passwordKey, KeyType.PASSWORD)
         return true
@@ -102,9 +92,7 @@ class KeyService(
 
     suspend fun currentAccessKeyWords(userId: String): String? {
         val encodedAccess = secureStorage.read(accessKeyKey(userId)) ?: return null
-        return runCatching {
-            Bip39.entropyToMnemonic(decode(encodedAccess))
-        }.getOrNull()
+        return runCatching { Bip39.entropyToMnemonic(decode(encodedAccess)) }.getOrNull()
     }
 
     suspend fun hasLocalKeys(userId: String): Boolean =
@@ -113,27 +101,17 @@ class KeyService(
     suspend fun storedKeyType(userId: String): KeyType? =
         KeyType.fromWire(secureStorage.read(keyTypeKey(userId)))
 
-    suspend fun unlockWithPassword(
-        userId: String,
-        password: String,
-        keys: ServerKeys,
-    ): Boolean {
+    suspend fun unlockWithPassword(userId: String, password: String, keys: ServerKeys): Boolean {
         val salt = keys.salt?.let { decode(it) } ?: return false
-        val passwordKey = withContext(cryptoDispatcher) {
-            crypto.deriveKeyFromPassword(password, salt)
-        }
+        val passwordKey =
+            withContext(cryptoDispatcher) { crypto.deriveKeyFromPassword(password, salt) }
         val masterKey = decryptMasterKey(keys, passwordKey) ?: return false
         store(userId, masterKey, passwordKey, KeyType.PASSWORD)
         return true
     }
 
-    suspend fun unlockWithAccessKey(
-        userId: String,
-        words: String,
-        keys: ServerKeys,
-    ): Boolean {
-        val accessKey = runCatching { Bip39.mnemonicToEntropy(words) }.getOrNull()
-            ?: return false
+    suspend fun unlockWithAccessKey(userId: String, words: String, keys: ServerKeys): Boolean {
+        val accessKey = runCatching { Bip39.mnemonicToEntropy(words) }.getOrNull() ?: return false
         val masterKey = decryptMasterKey(keys, accessKey) ?: return false
         store(userId, masterKey, accessKey, KeyType.ACCESS_KEY)
         return true
@@ -147,12 +125,13 @@ class KeyService(
 
     private fun decryptMasterKey(keys: ServerKeys, unlockKey: ByteArray): ByteArray? =
         runCatching {
-            crypto.decryptBytes(
-                cipher = decode(keys.cipher),
-                nonce = decode(keys.nonce),
-                key = unlockKey,
-            )
-        }.getOrNull()
+                crypto.decryptBytes(
+                    cipher = decode(keys.cipher),
+                    nonce = decode(keys.nonce),
+                    key = unlockKey,
+                )
+            }
+            .getOrNull()
 
     private suspend fun store(
         userId: String,

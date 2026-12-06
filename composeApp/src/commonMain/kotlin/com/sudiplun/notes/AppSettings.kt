@@ -36,15 +36,16 @@ class AppSettings {
     suspend fun load(store: SettingStore?) {
         this.store = store
         val store = store ?: return
-        darkMode = when (store.get(THEME_KEY)) {
-            "dark" -> true
-            "light" -> false
-            else -> null
-        }
+        darkMode =
+            when (store.get(THEME_KEY)) {
+                "dark" -> true
+                "light" -> false
+                else -> null
+            }
         amoledDark = store.getBoolean(AMOLED_DARK_KEY)
-        fontScale = store.getDouble(FONT_SCALE_KEY)
-            ?.takeIf { it in MIN_FONT_SCALE..MAX_FONT_SCALE }
-            ?: DEFAULT_FONT_SCALE
+        fontScale =
+            store.getDouble(FONT_SCALE_KEY)?.takeIf { it in MIN_FONT_SCALE..MAX_FONT_SCALE }
+                ?: DEFAULT_FONT_SCALE
         localAuth = store.getBoolean(LOCAL_AUTH_KEY)
         timeFormat = store.get(TIME_FORMAT_KEY, H12)
         autoOpenGroupId = store.get(AUTO_OPEN_GROUP_KEY) ?: ""

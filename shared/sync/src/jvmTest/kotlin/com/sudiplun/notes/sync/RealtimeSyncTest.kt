@@ -1,13 +1,13 @@
 package com.sudiplun.notes.sync
 
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class RealtimeSyncTest {
@@ -21,16 +21,17 @@ class RealtimeSyncTest {
         prefs.values[SyncPreferenceKeys.DEVICE_ID] = "device-a"
     }
 
-    private fun CoroutineScope.coordinator() = RealtimeSyncCoordinator(
-        listener = listener,
-        preferences = prefs,
-        scope = this,
-        currentUserId = { userId },
-        onRemoteChange = { changes++ },
-        fallbackMillis = 60_000,
-        initialRetryMillis = 5_000,
-        maxRetryMillis = 60_000,
-    )
+    private fun CoroutineScope.coordinator() =
+        RealtimeSyncCoordinator(
+            listener = listener,
+            preferences = prefs,
+            scope = this,
+            currentUserId = { userId },
+            onRemoteChange = { changes++ },
+            fallbackMillis = 60_000,
+            initialRetryMillis = 5_000,
+            maxRetryMillis = 60_000,
+        )
 
     @Test
     fun subscribesToSyncEventsForTheSignedInUser() = runTest {
@@ -212,7 +213,9 @@ class RealtimeSyncTest {
 
     private class FakePreferences : SyncPreferences {
         val values = mutableMapOf<String, String>()
+
         override suspend fun get(key: String): String? = values[key]
+
         override suspend fun put(key: String, value: String) {
             values[key] = value
         }

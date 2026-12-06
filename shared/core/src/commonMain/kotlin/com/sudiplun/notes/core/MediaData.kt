@@ -26,12 +26,13 @@ data class ContactInfo(
 
 object MediaData {
     fun parse(data: String?): MediaInfo? {
-        val map = when (val stored = data) {
-            is String -> runCatching {
-                Json.parseToJsonElement(stored) as? JsonObject
-            }.getOrNull()
-            else -> null
-        } ?: return null
+        val map =
+            when (val stored = data) {
+                is String ->
+                    runCatching { Json.parseToJsonElement(stored) as? JsonObject }.getOrNull()
+                else -> null
+            } ?: return null
+
         fun text(key: String): String? =
             (map[key] as? JsonPrimitive)?.content?.takeIf { it.isNotEmpty() }
         return MediaInfo(
@@ -46,32 +47,36 @@ object MediaData {
     }
 
     fun withTitle(data: String?, title: String?): String? {
-        val map = when (data) {
-            is String -> runCatching {
-                Json.parseToJsonElement(data) as? JsonObject
-            }.getOrNull()
-            else -> null
-        } ?: return data
-        val rewritten = JsonObject(
-            buildMap {
-                putAll(map)
-                if (title.isNullOrEmpty()) remove("title") else put("title", JsonPrimitive(title))
-            },
-        )
+        val map =
+            when (data) {
+                is String ->
+                    runCatching { Json.parseToJsonElement(data) as? JsonObject }.getOrNull()
+                else -> null
+            } ?: return data
+        val rewritten =
+            JsonObject(
+                buildMap {
+                    putAll(map)
+                    if (title.isNullOrEmpty()) remove("title")
+                    else put("title", JsonPrimitive(title))
+                }
+            )
         return rewritten.toString()
     }
 }
 
 object ContactData {
     fun parse(data: String?): ContactInfo? {
-        val map = when (val stored = data) {
-            is String -> runCatching {
-                Json.parseToJsonElement(stored) as? JsonObject
-            }.getOrNull()
-            else -> null
-        } ?: return null
+        val map =
+            when (val stored = data) {
+                is String ->
+                    runCatching { Json.parseToJsonElement(stored) as? JsonObject }.getOrNull()
+                else -> null
+            } ?: return null
+
         fun text(key: String): String? =
             (map[key] as? JsonPrimitive)?.content?.takeIf { it.isNotEmpty() }
+
         fun strings(key: String): List<String> =
             (map[key] as? JsonArray).orEmpty().mapNotNull { value ->
                 (value as? JsonPrimitive)?.content?.takeIf { it.isNotEmpty() }
@@ -86,16 +91,18 @@ object ContactData {
         )
     }
 
-    fun encode(info: ContactInfo): String = JsonObject(
-        buildMap {
-            put("name", JsonPrimitive(info.name.orEmpty()))
-            put("first", JsonPrimitive(info.firstName.orEmpty()))
-            put("last", JsonPrimitive(info.lastName.orEmpty()))
-            put("phones", JsonArray(info.phones.map { JsonPrimitive(it) }))
-            put("emails", JsonArray(info.emails.map { JsonPrimitive(it) }))
-            put("addresses", JsonArray(info.addresses.map { JsonPrimitive(it) }))
-        },
-    ).toString()
+    fun encode(info: ContactInfo): String =
+        JsonObject(
+                buildMap {
+                    put("name", JsonPrimitive(info.name.orEmpty()))
+                    put("first", JsonPrimitive(info.firstName.orEmpty()))
+                    put("last", JsonPrimitive(info.lastName.orEmpty()))
+                    put("phones", JsonArray(info.phones.map { JsonPrimitive(it) }))
+                    put("emails", JsonArray(info.emails.map { JsonPrimitive(it) }))
+                    put("addresses", JsonArray(info.addresses.map { JsonPrimitive(it) }))
+                }
+            )
+            .toString()
 
     fun encodeText(info: ContactInfo): String {
         val phones = info.phones.joinToString("|")
@@ -106,23 +113,20 @@ object ContactData {
 
 object LocationData {
     fun parse(data: String?): GeoPosition? {
-        val map = when (val stored = data) {
-            is String -> runCatching {
-                Json.parseToJsonElement(stored) as? JsonObject
-            }.getOrNull()
-            else -> null
-        } ?: return null
-        fun number(key: String): Double? =
-            (map[key] as? JsonPrimitive)?.content?.toDoubleOrNull()
+        val map =
+            when (val stored = data) {
+                is String ->
+                    runCatching { Json.parseToJsonElement(stored) as? JsonObject }.getOrNull()
+                else -> null
+            } ?: return null
+
+        fun number(key: String): Double? = (map[key] as? JsonPrimitive)?.content?.toDoubleOrNull()
         val latitude = number("lat") ?: return null
         val longitude = number("lng") ?: return null
         return GeoPosition(latitude, longitude)
     }
 
-    fun encode(latitude: Double, longitude: Double): String = JsonObject(
-        mapOf(
-            "lat" to JsonPrimitive(latitude),
-            "lng" to JsonPrimitive(longitude),
-        ),
-    ).toString()
+    fun encode(latitude: Double, longitude: Double): String =
+        JsonObject(mapOf("lat" to JsonPrimitive(latitude), "lng" to JsonPrimitive(longitude)))
+            .toString()
 }

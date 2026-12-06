@@ -4,11 +4,7 @@ import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.math.min
 
-data class SecretBoxResult(
-    val cipher: ByteArray,
-    val key: ByteArray,
-    val nonce: ByteArray,
-)
+data class SecretBoxResult(val cipher: ByteArray, val key: ByteArray, val nonce: ByteArray)
 
 data class FileEncryptionResult(val key: ByteArray, val cipher: ByteArray)
 
@@ -21,7 +17,6 @@ data class ChangeCipher(
 
 @OptIn(ExperimentalEncodingApi::class)
 class CryptoService(private val sodium: SodiumBackend = createSodiumBackend()) {
-
     fun generateKey(): ByteArray = sodium.secretBoxKeygen()
 
     fun generateSecretStreamKey(): ByteArray = sodium.secretStreamKeygen()
@@ -107,11 +102,12 @@ class CryptoService(private val sodium: SodiumBackend = createSodiumBackend()) {
     }
 
     fun decryptChange(c: ChangeCipher, masterKey: ByteArray): ByteArray {
-        val rowKey = decryptBytes(
-            Base64.Default.decode(c.keyCipher),
-            Base64.Default.decode(c.keyNonce),
-            masterKey,
-        )
+        val rowKey =
+            decryptBytes(
+                Base64.Default.decode(c.keyCipher),
+                Base64.Default.decode(c.keyNonce),
+                masterKey,
+            )
         return decryptBytes(
             Base64.Default.decode(c.cipherText),
             Base64.Default.decode(c.cipherNonce),

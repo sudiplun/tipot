@@ -3,11 +3,6 @@ package com.sudiplun.notes.sync
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.sudiplun.notes.database.ChangeQueue
 import com.sudiplun.notes.database.NoteSafeDatabase
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -15,6 +10,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class DefaultSyncEngineTest {
@@ -33,25 +33,25 @@ class DefaultSyncEngineTest {
         steps = FakeSteps()
     }
 
-    @AfterTest
-    fun tearDown() = driver.close()
+    @AfterTest fun tearDown() = driver.close()
 
     private fun CoroutineScope.engine(
         hasKey: Boolean = true,
         removed: Boolean = false,
         realtime: RealtimeSync? = null,
-    ) = DefaultSyncEngine(
-        steps = steps,
-        changes = queue,
-        preferences = prefs,
-        hasMasterKey = { hasKey },
-        deviceRemoved = { removed },
-        realtime = realtime,
-        scope = this,
-        nowMillis = { now },
-        debounceMillis = 1_000,
-        heartbeatMillis = 60_000,
-    )
+    ) =
+        DefaultSyncEngine(
+            steps = steps,
+            changes = queue,
+            preferences = prefs,
+            hasMasterKey = { hasKey },
+            deviceRemoved = { removed },
+            realtime = realtime,
+            scope = this,
+            nowMillis = { now },
+            debounceMillis = 1_000,
+            heartbeatMillis = 60_000,
+        )
 
     @Test
     fun runsPushThenFetchAndClearsHeartbeat() = runTest {
@@ -177,7 +177,9 @@ class DefaultSyncEngineTest {
 
     private class FakePreferences : SyncPreferences {
         val values = mutableMapOf<String, String>()
+
         override suspend fun get(key: String): String? = values[key]
+
         override suspend fun put(key: String, value: String) {
             values[key] = value
         }

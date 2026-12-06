@@ -13,17 +13,17 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 
 class MainActivity : ComponentActivity() {
-
     private val servicesScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val services = createAndroidAppServices(
-            this,
-            servicesScope,
-            appVersion = BuildConfig.VERSION_NAME,
-            syncConfig = buildSyncConfig(),
-        )
+        val services =
+            createAndroidAppServices(
+                this,
+                servicesScope,
+                appVersion = BuildConfig.VERSION_NAME,
+                syncConfig = buildSyncConfig(),
+            )
         enableEdgeToEdge()
         setContent { App(services) }
     }

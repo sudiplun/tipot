@@ -13,6 +13,14 @@ import com.sudiplun.notes.crypto.CryptoService
 import com.sudiplun.notes.database.ChangeQueue
 import com.sudiplun.notes.database.FtsManager
 import com.sudiplun.notes.database.NoteSafeDatabase
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -27,14 +35,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
-import kotlin.test.AfterTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class NotesStoreTest {
@@ -50,8 +50,7 @@ class NotesStoreTest {
     private var syncs = 0
     private var clock = 1_000L
 
-    @AfterTest
-    fun tearDown() = driver.close()
+    @AfterTest fun tearDown() = driver.close()
 
     private fun store(
         dispatcher: CoroutineDispatcher = Dispatchers.Default,
@@ -92,16 +91,17 @@ class NotesStoreTest {
     private fun plaintext(id: String): JsonObject {
         val row = changeRow(id)
         val json = Json.parseToJsonElement(row.data) as JsonObject
+
         fun field(name: String) = json[name]!!.jsonPrimitive.content
-        val cipher = com.sudiplun.notes.crypto.ChangeCipher(
-            cipherText = field("cipher_text"),
-            cipherNonce = field("cipher_nonce"),
-            keyCipher = field("key_cipher"),
-            keyNonce = field("key_nonce"),
-        )
-        return Json.parseToJsonElement(
-            crypto.decryptChange(cipher, masterKey).decodeToString(),
-        ) as JsonObject
+        val cipher =
+            com.sudiplun.notes.crypto.ChangeCipher(
+                cipherText = field("cipher_text"),
+                cipherNonce = field("cipher_nonce"),
+                keyCipher = field("key_cipher"),
+                keyNonce = field("key_nonce"),
+            )
+        return Json.parseToJsonElement(crypto.decryptChange(cipher, masterKey).decodeToString())
+            as JsonObject
     }
 
     @Test
@@ -111,8 +111,10 @@ class NotesStoreTest {
 
         val category = notes.createCategory("Work")
 
-        assertEquals("Work", database.notesQueries.selectCategoryById(category.id!!)
-            .executeAsOne().title)
+        assertEquals(
+            "Work",
+            database.notesQueries.selectCategoryById(category.id!!).executeAsOne().title,
+        )
         val plain = plaintext(category.id!!)
         assertEquals("category", plain["table"]!!.jsonPrimitive.content)
         assertEquals("Work", plain["title"]!!.jsonPrimitive.content)
@@ -229,10 +231,7 @@ class NotesStoreTest {
         notes.createItem(group.id!!, "newer")
         notes.createItem(group.id!!, "newest")
 
-        assertEquals(
-            listOf("newest", "newer", "older"),
-            notes.items(group.id!!).map { it.text },
-        )
+        assertEquals(listOf("newest", "newer", "older"), notes.items(group.id!!).map { it.text })
     }
 
     @Test
@@ -461,10 +460,7 @@ class NotesStoreTest {
         notes.createItem(group.id!!, "call mom")
         notes.createItem(group.id!!, "milk and eggs")
 
-        assertEquals(
-            listOf("milk and eggs", "buy milk"),
-            notes.search("milk").map { it.text },
-        )
+        assertEquals(listOf("milk and eggs", "buy milk"), notes.search("milk").map { it.text })
         assertEquals(emptyList(), notes.search("  "), "a blank query lists nothing")
         assertEquals(emptyList(), notes.search("nothing"))
     }
@@ -503,10 +499,7 @@ class NotesStoreTest {
         notes.createItem(group.id!!, "second")
         notes.createItem(group.id!!, "third")
 
-        assertEquals(
-            listOf("third", "second", "first"),
-            notes.recentItems().map { it.text },
-        )
+        assertEquals(listOf("third", "second", "first"), notes.recentItems().map { it.text })
 
         notes.updateItem(first.id!!, "first, edited")
 
@@ -548,13 +541,14 @@ class NotesStoreTest {
         val notes = store()
         keysReady()
 
-        val seeded = notes.seedDefaults(
-            notesGroupTitle = "Notes",
-            welcomeText = "Welcome!",
-            tasksCategoryTitle = "Tasks",
-            fitnessGroupTitle = "Fitness",
-            tasks = listOf("Morning workout", "Meditate", "Water", "Steps"),
-        )
+        val seeded =
+            notes.seedDefaults(
+                notesGroupTitle = "Notes",
+                welcomeText = "Welcome!",
+                tasksCategoryTitle = "Tasks",
+                fitnessGroupTitle = "Fitness",
+                tasks = listOf("Morning workout", "Meditate", "Water", "Steps"),
+            )
 
         assertTrue(seeded)
         val dnd = notes.dndCategory()
@@ -582,13 +576,15 @@ class NotesStoreTest {
     @Test
     fun seedDefaultsRunsOnlyOnce() = runTest {
         val notes = store()
-        suspend fun seed() = notes.seedDefaults(
-            notesGroupTitle = "Notes",
-            welcomeText = "Welcome!",
-            tasksCategoryTitle = "Tasks",
-            fitnessGroupTitle = "Fitness",
-            tasks = emptyList(),
-        )
+
+        suspend fun seed() =
+            notes.seedDefaults(
+                notesGroupTitle = "Notes",
+                welcomeText = "Welcome!",
+                tasksCategoryTitle = "Tasks",
+                fitnessGroupTitle = "Fitness",
+                tasks = emptyList(),
+            )
 
         assertTrue(seed())
         assertTrue(!seed(), "the preference marker stops a second seed")
@@ -611,12 +607,13 @@ class NotesStoreTest {
         }
     }
 
-    private val mediaPaths = object : LocalMediaPaths {
-        override suspend fun filePath(mimeDirectory: String, fileName: String): String =
-            "/docs/$mimeDirectory/$fileName"
+    private val mediaPaths =
+        object : LocalMediaPaths {
+            override suspend fun filePath(mimeDirectory: String, fileName: String): String =
+                "/docs/$mimeDirectory/$fileName"
 
-        override suspend fun exists(path: String): Boolean = path.startsWith("/docs/")
-    }
+            override suspend fun exists(path: String): Boolean = path.startsWith("/docs/")
+        }
 
     @Test
     fun imageNoteCopiesItsFileAndQueuesTheMediaChange() = runTest {
@@ -642,8 +639,10 @@ class NotesStoreTest {
         assertEquals(thumbnail.toList(), item.thumbnail?.toList())
         val stored = database.notesQueries.selectItemById(item.id!!).executeAsOne()
         assertEquals(ItemType.IMAGE.value.toLong(), stored.type)
-        assertEquals(1, database.notesQueries.selectItemIdsByHash(media.fileName)
-            .executeAsList().count())
+        assertEquals(
+            1,
+            database.notesQueries.selectItemIdsByHash(media.fileName).executeAsList().count(),
+        )
         val plain = plaintext(item.id!!)
         assertEquals("item", plain["table"]!!.jsonPrimitive.content)
         assertTrue(plain["data"]!!.jsonPrimitive.content.contains(media.fileName))
@@ -678,15 +677,15 @@ class NotesStoreTest {
         val group = notes.createGroup(category.id!!, "Cats")
         val intake = MediaFileIntake(mediaPaths, files)
         val first = notes.createMediaItem(group.id!!, assertNotNull(intake.prepare("/tmp/cat.png")))
-        val second = notes.createMediaItem(group.id!!, assertNotNull(intake.prepare("/tmp/cat.png")))
+        val second =
+            notes.createMediaItem(group.id!!, assertNotNull(intake.prepare("/tmp/cat.png")))
         val name = MediaData.parse(second.data)!!.name!!
 
         notes.deleteItem(first.id!!)
 
         assertTrue(files.data.containsKey("/docs/image/$name"), "the shared file stays")
         assertEquals(1, plaintext(first.id!!)["deleted"]!!.jsonPrimitive.int)
-        assertEquals(1, database.notesQueries.selectItemIdsByHash(name)
-            .executeAsList().count())
+        assertEquals(1, database.notesQueries.selectItemIdsByHash(name).executeAsList().count())
     }
 
     @Test
@@ -704,10 +703,7 @@ class NotesStoreTest {
         keysReady()
         assertTrue(notes.pushLocalContent())
         assertEquals(9L, queue.count())
-        assertEquals(
-            "yes",
-            preferences.get(SyncPreferenceKeys.PUSHED_LOCAL_CONTENT_FOR_SYNC),
-        )
+        assertEquals("yes", preferences.get(SyncPreferenceKeys.PUSHED_LOCAL_CONTENT_FOR_SYNC))
 
         assertTrue(!notes.pushLocalContent(), "the marker stops a second push")
         assertEquals(9L, queue.count(), "no rows are re-encrypted")
@@ -718,13 +714,14 @@ class NotesStoreTest {
         val notes = store()
         notes.createCategory("Work")
 
-        val seeded = notes.seedDefaults(
-            notesGroupTitle = "Notes",
-            welcomeText = "Welcome!",
-            tasksCategoryTitle = "Tasks",
-            fitnessGroupTitle = "Fitness",
-            tasks = emptyList(),
-        )
+        val seeded =
+            notes.seedDefaults(
+                notesGroupTitle = "Notes",
+                welcomeText = "Welcome!",
+                tasksCategoryTitle = "Tasks",
+                fitnessGroupTitle = "Fitness",
+                tasks = emptyList(),
+            )
 
         assertTrue(!seeded)
         assertEquals(listOf("Work"), notes.categories().map { it.title })
@@ -827,9 +824,7 @@ class NotesStoreTest {
         assertNull(item.thumbnail)
         val plain = plaintext(item.id!!)
         assertEquals("item", plain["table"]!!.jsonPrimitive.content)
-        val data = Json.parseToJsonElement(
-            plain["data"]!!.jsonPrimitive.content,
-        ).jsonObject
+        val data = Json.parseToJsonElement(plain["data"]!!.jsonPrimitive.content).jsonObject
         assertEquals(51.5, data["lat"]!!.jsonPrimitive.double)
         assertEquals(-0.12, data["lng"]!!.jsonPrimitive.double)
         assertEquals(0, plain["thumbnail"]!!.jsonPrimitive.int)
@@ -844,30 +839,26 @@ class NotesStoreTest {
         val group = notes.createGroup(category.id!!, "People")
         val photo = byteArrayOf(7, 7)
 
-        val item = notes.createContactItem(
-            group.id!!,
-            ContactEntry(
-                id = "contact-1",
-                displayName = "Ada Lovelace",
-                firstName = "Ada",
-                lastName = "Lovelace",
-                phones = listOf("555-0100", "555-0101"),
-                emails = listOf("ada@example.com"),
-                addresses = listOf("12 St James's Square"),
-                photoThumbnail = photo,
-            ),
-        )
+        val item =
+            notes.createContactItem(
+                group.id!!,
+                ContactEntry(
+                    id = "contact-1",
+                    displayName = "Ada Lovelace",
+                    firstName = "Ada",
+                    lastName = "Lovelace",
+                    phones = listOf("555-0100", "555-0101"),
+                    emails = listOf("ada@example.com"),
+                    addresses = listOf("12 St James's Square"),
+                    photoThumbnail = photo,
+                ),
+            )
 
         assertEquals(ItemType.CONTACT, item.type)
-        assertEquals(
-            "DND|#contact|Ada Lovelace|Ada|Lovelace|555-0100|555-0101",
-            item.text,
-        )
+        assertEquals("DND|#contact|Ada Lovelace|Ada|Lovelace|555-0100|555-0101", item.text)
         assertEquals(photo.toList(), item.thumbnail?.toList())
         val plain = plaintext(item.id!!)
-        val data = Json.parseToJsonElement(
-            plain["data"]!!.jsonPrimitive.content,
-        ).jsonObject
+        val data = Json.parseToJsonElement(plain["data"]!!.jsonPrimitive.content).jsonObject
         assertEquals("Ada Lovelace", data["name"]!!.jsonPrimitive.content)
         assertEquals("Ada", data["first"]!!.jsonPrimitive.content)
         assertEquals("Lovelace", data["last"]!!.jsonPrimitive.content)
@@ -925,14 +916,15 @@ class NotesStoreTest {
         val category = notes.createCategory("Work")
         val group = notes.createGroup(category.id!!, "People")
         val item = notes.createItem(group.id!!, "DND|#contact|Ada")
-        val info = ContactInfo(
-            name = "Grace Hopper",
-            firstName = "Grace",
-            lastName = "Hopper",
-            phones = listOf("555-0111"),
-            emails = listOf("grace@example.com"),
-            addresses = emptyList(),
-        )
+        val info =
+            ContactInfo(
+                name = "Grace Hopper",
+                firstName = "Grace",
+                lastName = "Hopper",
+                phones = listOf("555-0111"),
+                emails = listOf("grace@example.com"),
+                addresses = emptyList(),
+            )
         val data = ContactData.encode(info)
         val text = ContactData.encodeText(info)
         val before = queue.count()
@@ -954,46 +946,48 @@ class NotesStoreTest {
         val category = notes.createCategory("Work")
         val group = notes.createGroup(category.id!!, "Media")
 
-        val video = notes.createMediaItem(
-            group.id!!,
-            PreparedMedia(
-                path = "/docs/video/hash.mp4",
-                fileName = "hash.mp4",
-                title = "movie.mp4",
-                size = 100,
-                mime = "video/mp4",
-                type = ItemType.VIDEO,
-                thumbnail = byteArrayOf(3, 3),
-                aspect = 1.5,
-                durationSeconds = 12,
-            ),
-        )
-        val audio = notes.createMediaItem(
-            group.id!!,
-            PreparedMedia(
-                path = "/docs/audio/hash.mp3",
-                fileName = "hash.mp3",
-                title = "song.mp3",
-                size = 50,
-                mime = "audio/mpeg",
-                type = ItemType.AUDIO,
-                thumbnail = null,
-                durationSeconds = 65,
-            ),
-        )
+        val video =
+            notes.createMediaItem(
+                group.id!!,
+                PreparedMedia(
+                    path = "/docs/video/hash.mp4",
+                    fileName = "hash.mp4",
+                    title = "movie.mp4",
+                    size = 100,
+                    mime = "video/mp4",
+                    type = ItemType.VIDEO,
+                    thumbnail = byteArrayOf(3, 3),
+                    aspect = 1.5,
+                    durationSeconds = 12,
+                ),
+            )
+        val audio =
+            notes.createMediaItem(
+                group.id!!,
+                PreparedMedia(
+                    path = "/docs/audio/hash.mp3",
+                    fileName = "hash.mp3",
+                    title = "song.mp3",
+                    size = 50,
+                    mime = "audio/mpeg",
+                    type = ItemType.AUDIO,
+                    thumbnail = null,
+                    durationSeconds = 65,
+                ),
+            )
 
         assertEquals("DND|#video|hash.mp4", video.text)
         assertEquals("DND|#audio|hash.mp3", audio.text)
-        val videoData = Json.parseToJsonElement(
-            plaintext(video.id!!)["data"]!!.jsonPrimitive.content,
-        ).jsonObject
+        val videoData =
+            Json.parseToJsonElement(plaintext(video.id!!)["data"]!!.jsonPrimitive.content)
+                .jsonObject
         assertEquals(1.5, videoData["aspect"]!!.jsonPrimitive.double)
         assertEquals("00:12", videoData["duration"]!!.jsonPrimitive.content)
         assertEquals("hash.mp4", videoData["name"]!!.jsonPrimitive.content)
         assertNull(videoData["title"])
-        val audioData = Json.parseToJsonElement(
-            plaintext(audio.id!!)["data"]!!.jsonPrimitive.content,
-        ).jsonObject
+        val audioData =
+            Json.parseToJsonElement(plaintext(audio.id!!)["data"]!!.jsonPrimitive.content)
+                .jsonObject
         assertEquals("01:05", audioData["duration"]!!.jsonPrimitive.content)
         assertNull(audioData["aspect"])
         assertEquals(0, plaintext(audio.id!!)["thumbnail"]!!.jsonPrimitive.int)
@@ -1026,10 +1020,7 @@ class NotesStoreTest {
         assertEquals(listOf("Notes"), notes.archivedGroups().map { it.title })
         val plain = plaintext(group.id!!)
         assertEquals("itemgroup", plain["table"]!!.jsonPrimitive.content)
-        assertEquals(
-            trashed.archivedAt,
-            plain["archived_at"]!!.jsonPrimitive.long,
-        )
+        assertEquals(trashed.archivedAt, plain["archived_at"]!!.jsonPrimitive.long)
         assertEquals(0, plain["deleted"]!!.jsonPrimitive.int)
     }
 
@@ -1159,6 +1150,7 @@ class NotesStoreTest {
         val category = notes.createCategory("Work")
         val group = notes.createGroup(category.id!!, "Photos")
         notes.createItem(group.id!!, "a text note")
+
         fun media(id: String, at: Long, archivedAt: Long = 0) =
             database.notesQueries.insertItem(
                 id = id,
@@ -1178,10 +1170,7 @@ class NotesStoreTest {
         media("older", at = 100)
         media("trashed", at = 150, archivedAt = 200)
 
-        assertEquals(
-            listOf("older", "newer"),
-            notes.mediaItems(group.id!!).map { it.text },
-        )
+        assertEquals(listOf("older", "newer"), notes.mediaItems(group.id!!).map { it.text })
     }
 
     @Test
@@ -1197,14 +1186,8 @@ class NotesStoreTest {
         val hits = notes.searchHits("milk")
 
         assertEquals(2, hits.size)
-        assertEquals(
-            "Work > Groceries",
-            hits.first { it.item.text == "buy milk" }.header(" > "),
-        )
-        assertEquals(
-            "Inbox",
-            hits.first { it.item.text == "call the milkman" }.header(" > "),
-        )
+        assertEquals("Work > Groceries", hits.first { it.item.text == "buy milk" }.header(" > "))
+        assertEquals("Inbox", hits.first { it.item.text == "call the milkman" }.header(" > "))
         assertTrue(hits.none { it.isTrashed })
     }
 
@@ -1235,10 +1218,7 @@ class NotesStoreTest {
         assertNull(notes.archiveCategory(dnd.id))
         assertFalse(notes.deleteCategoryCascade(dnd.id))
 
-        assertEquals(
-            "DND",
-            database.notesQueries.selectCategoryById(dnd.id).executeAsOne().title,
-        )
+        assertEquals("DND", database.notesQueries.selectCategoryById(dnd.id).executeAsOne().title)
         assertEquals(0L, queue.count())
     }
 }

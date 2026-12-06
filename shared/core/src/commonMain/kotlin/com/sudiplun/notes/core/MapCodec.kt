@@ -25,14 +25,14 @@ object MapCodec {
     fun nowUtc(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
 
     @OptIn(ExperimentalEncodingApi::class)
-    fun bytesToBase64(bytes: ByteArray?): String? =
-        bytes?.let { Base64.Default.encode(it) }
+    fun bytesToBase64(bytes: ByteArray?): String? = bytes?.let { Base64.Default.encode(it) }
 
     @OptIn(ExperimentalEncodingApi::class)
-    fun base64ToBytes(value: Any?): ByteArray? = when (value) {
-        null -> null
-        is ByteArray -> value
-        is String -> Base64.Default.decode(value)
-        else -> null
-    }
+    fun base64ToBytes(value: Any?): ByteArray? =
+        when (value) {
+            null -> null
+            is ByteArray -> value
+            is String -> Base64.Default.decode(value)
+            else -> null
+        }
 }

@@ -21,9 +21,10 @@ actual class AppLogFile actual constructor(private val dir: String) {
 
     actual fun readLines(): List<String> =
         runCatching {
-            val target = file
-            if (!target.exists()) emptyList() else target.readLines()
-        }.getOrDefault(emptyList())
+                val target = file
+                if (!target.exists()) emptyList() else target.readLines()
+            }
+            .getOrDefault(emptyList())
 
     actual fun clear() {
         runCatching {

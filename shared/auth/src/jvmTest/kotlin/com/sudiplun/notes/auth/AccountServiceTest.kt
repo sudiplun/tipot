@@ -6,7 +6,6 @@ import com.sudiplun.notes.crypto.CryptoService
 import com.sudiplun.notes.database.NoteSafeDatabase
 import com.sudiplun.notes.sync.SyncPreferenceKeys
 import com.sudiplun.notes.sync.SyncPreferences
-import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -15,6 +14,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
 
 class AccountServiceTest {
     private lateinit var driver: JdbcSqliteDriver
@@ -218,12 +218,7 @@ class AccountServiceTest {
         assertTrue(PasswordRules.check("Abc1!Xyz123456").hasSequence)
         assertFalse(PasswordRules.check("Ab1d2!Xzq4a5").hasSequence)
 
-        assertFalse(
-            PasswordRules.isAcceptable(
-                "Str0ng!Passw",
-                examples = listOf("Str0ng!Passw"),
-            ),
-        )
+        assertFalse(PasswordRules.isAcceptable("Str0ng!Passw", examples = listOf("Str0ng!Passw")))
         assertTrue(PasswordRules.isAcceptable("Str0ng!Passw"))
     }
 
@@ -289,23 +284,18 @@ private class FakeAuthGateway : AuthGateway {
 
     override suspend fun email(): String? = email
 
-    override suspend fun signIn(email: String, password: String): AuthOutcome =
-        AuthOutcome.Success
+    override suspend fun signIn(email: String, password: String): AuthOutcome = AuthOutcome.Success
 
-    override suspend fun signUp(email: String, password: String): AuthOutcome =
-        AuthOutcome.Success
+    override suspend fun signUp(email: String, password: String): AuthOutcome = AuthOutcome.Success
 
     override suspend fun verifyOtp(email: String, token: String, purpose: OtpPurpose): AuthOutcome =
         AuthOutcome.Success
 
-    override suspend fun resendSignUpOtp(email: String): AuthOutcome =
-        AuthOutcome.Success
+    override suspend fun resendSignUpOtp(email: String): AuthOutcome = AuthOutcome.Success
 
-    override suspend fun sendPasswordResetOtp(email: String): AuthOutcome =
-        AuthOutcome.Success
+    override suspend fun sendPasswordResetOtp(email: String): AuthOutcome = AuthOutcome.Success
 
-    override suspend fun updatePassword(newPassword: String): AuthOutcome =
-        AuthOutcome.Success
+    override suspend fun updatePassword(newPassword: String): AuthOutcome = AuthOutcome.Success
 
     override suspend fun signOut() {
         signedOut = true

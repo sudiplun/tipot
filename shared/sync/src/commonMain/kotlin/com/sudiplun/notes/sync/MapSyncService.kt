@@ -13,18 +13,13 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 
-data class PushResult(
-    val pushed: Int,
-    val hasMore: Boolean,
-)
+data class PushResult(val pushed: Int, val hasMore: Boolean)
 
-data class FetchResult(
-    val applied: Int,
-    val failed: Int,
-)
+data class FetchResult(val applied: Int, val failed: Int)
 
 interface MapSyncSteps {
     suspend fun push(): PushResult
+
     suspend fun fetch(): FetchResult
 }
 
@@ -105,24 +100,25 @@ class MapSyncService(
 
     override suspend fun fetch(): FetchResult {
         val key = masterKey() ?: return FetchResult(0, 0)
-        val lastAt = preferences.get(SyncPreferenceKeys.LAST_CHANGES_FETCHED_AT)
-            ?: INITIAL_CHANGE_CURSOR
+        val lastAt =
+            preferences.get(SyncPreferenceKeys.LAST_CHANGES_FETCHED_AT) ?: INITIAL_CHANGE_CURSOR
         val cursorBeforeFetch = nowIso()
 
-        val response = try {
-            remote.fetchChanges(deviceId, lastAt)
-        } catch (e: RemoteSyncException) {
-            if (e.planExpired) preferences.put(SyncPreferenceKeys.HAS_VALID_PLAN, "no")
-            throw e
-        }
+        val response =
+            try {
+                remote.fetchChanges(deviceId, lastAt)
+            } catch (e: RemoteSyncException) {
+                if (e.planExpired) preferences.put(SyncPreferenceKeys.HAS_VALID_PLAN, "no")
+                throw e
+            }
         var applied = 0
         val failed = mutableListOf<Pair<String, EncryptedChangeRow>>()
 
         for (table in SYNC_TABLES) {
             val rows = response[table] ?: continue
             for (element in rows) {
-                val row = runCatching { EncryptedChangeRow.fromJson(element) }.getOrNull()
-                    ?: continue
+                val row =
+                    runCatching { EncryptedChangeRow.fromJson(element) }.getOrNull() ?: continue
                 try {
                     if (applyRow(table, row, key)) applied++
                 } catch (t: Throwable) {
@@ -156,8 +152,7 @@ class MapSyncService(
         val row = Json.parseToJsonElement(plain.decodeToString()) as? JsonObject ?: return false
         val rowId = row["id"]?.let { (it as? JsonPrimitive)?.contentOrNull } ?: return false
         val deleted = row["deleted"]?.let { (it as? JsonPrimitive)?.intOrNull } ?: 0
-        val hasThumbnail =
-            (row["thumbnail"]?.let { (it as? JsonPrimitive)?.intOrNull } ?: 0) == 1
+        val hasThumbnail = (row["thumbnail"]?.let { (it as? JsonPrimitive)?.intOrNull } ?: 0) == 1
 
         if (deleted > 0) {
             store.deleteFromServer(table, rowId)
@@ -178,7 +173,7 @@ class MapSyncService(
                     type = task.value,
                     thumbnail = null,
                     map = mediaData?.toString(),
-                ),
+                )
             )
         }
         return true
@@ -190,38 +185,35 @@ class MapSyncService(
     companion object {
         const val ITEM_BATCH_LIMIT = 100
 
-        fun mediaTaskFor(
-            table: String,
-            row: JsonObject,
-            hasThumbnail: Boolean,
-        ): SyncChangeTask? = when (table) {
-            "category", "itemgroup" ->
-                if (hasThumbnail) SyncChangeTask.FETCH_THUMBNAIL else null
+        fun mediaTaskFor(table: String, row: JsonObject, hasThumbnail: Boolean): SyncChangeTask? =
+            when (table) {
+                "category",
+                "itemgroup" -> if (hasThumbnail) SyncChangeTask.FETCH_THUMBNAIL else null
 
-            "item" -> when (ItemType.fromValue((row["type"] as? JsonPrimitive)?.intOrNull)) {
-                ItemType.DOCUMENT,
-                ItemType.AUDIO,
-                -> SyncChangeTask.FETCH_FILE
+                "item" ->
+                    when (ItemType.fromValue((row["type"] as? JsonPrimitive)?.intOrNull)) {
+                        ItemType.DOCUMENT,
+                        ItemType.AUDIO -> SyncChangeTask.FETCH_FILE
 
-                ItemType.IMAGE,
-                ItemType.VIDEO,
-                -> SyncChangeTask.FETCH_THUMBNAIL_FILE
+                        ItemType.IMAGE,
+                        ItemType.VIDEO -> SyncChangeTask.FETCH_THUMBNAIL_FILE
 
-                ItemType.CONTACT ->
-                    if (hasThumbnail) SyncChangeTask.FETCH_THUMBNAIL else null
+                        ItemType.CONTACT ->
+                            if (hasThumbnail) SyncChangeTask.FETCH_THUMBNAIL else null
+
+                        else -> null
+                    }
 
                 else -> null
             }
 
-            else -> null
-        }
-
         private fun decodeDataMap(value: kotlinx.serialization.json.JsonElement?): JsonObject? =
             when (value) {
                 is JsonObject -> value
-                is JsonPrimitive -> value.contentOrNull?.let {
-                    runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull()
-                }
+                is JsonPrimitive ->
+                    value.contentOrNull?.let {
+                        runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull()
+                    }
                 else -> null
             }
     }

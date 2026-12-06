@@ -1,26 +1,29 @@
 package com.sudiplun.notes.core
 
-data class PickedFile(
-    val path: String,
-    val name: String,
-    val mimeType: String? = null,
-)
+data class PickedFile(val path: String, val name: String, val mimeType: String? = null)
 
-data class ShareContent(
-    val text: String? = null,
-    val files: List<String> = emptyList(),
-) {
+data class ShareContent(val text: String? = null, val files: List<String> = emptyList()) {
     val isEmpty: Boolean
         get() = text.isNullOrBlank() && files.isEmpty()
 }
 
-enum class MediaSource { Camera, Gallery }
+enum class MediaSource {
+    Camera,
+    Gallery,
+}
 
-enum class MediaKind { Image, Video }
+enum class MediaKind {
+    Image,
+    Video,
+}
 
 data class GeoPosition(val latitude: Double, val longitude: Double)
 
-enum class LocationPermission { Denied, DeniedForever, Granted }
+enum class LocationPermission {
+    Denied,
+    DeniedForever,
+    Granted,
+}
 
 data class ContactEntry(
     val id: String,
@@ -93,11 +96,7 @@ object MapLinks {
     fun forSharing(latitude: Double, longitude: Double): List<String> =
         listOf(google(latitude, longitude), apple(latitude, longitude))
 
-    suspend fun open(
-        latitude: Double,
-        longitude: Double,
-        launcher: UrlLauncher,
-    ): Boolean {
+    suspend fun open(latitude: Double, longitude: Double, launcher: UrlLauncher): Boolean {
         val google = google(latitude, longitude)
         if (launcher.canLaunch(google)) return launcher.launch(google)
         val apple = apple(latitude, longitude)
@@ -108,13 +107,15 @@ object MapLinks {
 
 sealed interface LocationResult {
     data class Position(val position: GeoPosition) : LocationResult
+
     data object ServiceDisabled : LocationResult
+
     data class PermissionDenied(val permanently: Boolean) : LocationResult
+
     data object Unavailable : LocationResult
 }
 
 class LocationAccess(private val service: LocationService) {
-
     suspend fun lastKnownIfPermitted(): GeoPosition? {
         if (!service.isServiceEnabled()) return null
         if (service.checkPermission() != LocationPermission.Granted) return null
@@ -129,12 +130,10 @@ class LocationAccess(private val service: LocationService) {
         }
         if (permission != LocationPermission.Granted) {
             return LocationResult.PermissionDenied(
-                permanently = permission == LocationPermission.DeniedForever,
+                permanently = permission == LocationPermission.DeniedForever
             )
         }
-        return service.current()
-            ?.let { LocationResult.Position(it) }
-            ?: LocationResult.Unavailable
+        return service.current()?.let { LocationResult.Position(it) } ?: LocationResult.Unavailable
     }
 }
 
@@ -144,11 +143,13 @@ object UnsupportedShareService : ShareService {
 
 object UnsupportedUrlLauncher : UrlLauncher {
     override suspend fun canLaunch(url: String): Boolean = false
+
     override suspend fun launch(url: String): Boolean = false
 }
 
 object UnsupportedFilePicker : FilePicker {
     override suspend fun pickFiles(allowedExtensions: List<String>): List<PickedFile> = emptyList()
+
     override suspend fun saveFile(fileName: String, bytes: ByteArray): Boolean = false
 }
 
@@ -158,16 +159,23 @@ object UnsupportedMediaPicker : MediaPicker {
 
 object UnsupportedContactDirectory : ContactDirectory {
     override suspend fun requestReadWrite(): Boolean = false
+
     override suspend fun all(): List<ContactEntry> = emptyList()
+
     override suspend fun openSettings() = Unit
 }
 
 object UnsupportedLocationService : LocationService {
     override suspend fun isServiceEnabled(): Boolean = false
+
     override suspend fun checkPermission(): LocationPermission = LocationPermission.Denied
+
     override suspend fun requestPermission(): LocationPermission = LocationPermission.Denied
+
     override suspend fun lastKnown(): GeoPosition? = null
+
     override suspend fun current(): GeoPosition? = null
+
     override suspend fun openAppSettings() = Unit
 }
 

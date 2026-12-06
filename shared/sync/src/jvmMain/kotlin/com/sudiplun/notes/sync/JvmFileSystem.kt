@@ -3,7 +3,6 @@ package com.sudiplun.notes.sync
 import java.io.File
 
 class JvmFileSystem : LocalFileSystem {
-
     override suspend fun read(path: String): ByteArray? {
         val file = File(path)
         if (!file.isFile) return null

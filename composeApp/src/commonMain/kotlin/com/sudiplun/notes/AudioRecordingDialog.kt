@@ -57,13 +57,12 @@ fun AudioRecordingDialog(
 
     LaunchedEffect(Unit) {
         runCatching {
-            val seconds = kotlin.time.Clock.System.now().toEpochMilliseconds() / 1000
-            val path = intake.recordingPath("recording_$seconds.wav")
-            outputPath = path
-            recorder.start(RecordingConfig.preset(RecordingConfig.Quality.Voice, path))
-        }.onFailure {
-            failure = it.message ?: notAvailable
-        }
+                val seconds = kotlin.time.Clock.System.now().toEpochMilliseconds() / 1000
+                val path = intake.recordingPath("recording_$seconds.wav")
+                outputPath = path
+                recorder.start(RecordingConfig.preset(RecordingConfig.Quality.Voice, path))
+            }
+            .onFailure { failure = it.message ?: notAvailable }
     }
 
     LaunchedEffect(recorder) {
@@ -82,21 +81,15 @@ fun AudioRecordingDialog(
         }
     }
 
-    DisposableEffect(recorder) {
-        onDispose { runCatching { recorder.close() } }
-    }
+    DisposableEffect(recorder) { onDispose { runCatching { recorder.close() } } }
 
     fun save() {
         if (done) return
         done = true
         scope.launch {
             runCatching { recorder.stop() }
-                .onSuccess { result ->
-                    onSaved(result.outputPath)
-                }
-                .onFailure {
-                    failure = it.message ?: notAvailable
-                }
+                .onSuccess { result -> onSaved(result.outputPath) }
+                .onFailure { failure = it.message ?: notAvailable }
         }
     }
 
@@ -140,24 +133,19 @@ fun AudioRecordingDialog(
                 if (active) {
                     TextButton(
                         onClick = {
-                            scope.launch {
-                                if (recording) recorder.pause() else recorder.resume()
-                            }
-                        },
+                            scope.launch { if (recording) recorder.pause() else recorder.resume() }
+                        }
                     ) {
                         Text(
                             if (recording) {
                                 stringResource(Res.string.pauseRecordingLabel)
                             } else {
                                 stringResource(Res.string.resumeRecordingLabel)
-                            },
+                            }
                         )
                     }
                 }
-                TextButton(
-                    onClick = { save() },
-                    enabled = active,
-                ) {
+                TextButton(onClick = { save() }, enabled = active) {
                     Text(stringResource(Res.string.stopRecordingLabel))
                 }
             }

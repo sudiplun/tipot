@@ -17,10 +17,11 @@ actual object LocalAppLocale {
     actual infix fun provides(value: String?): ProvidedValue<*> {
         val configuration = LocalConfiguration.current
         if (default == null) default = Locale.getDefault()
-        val new = when (value) {
-            null -> default!!
-            else -> Locale.forLanguageTag(value)
-        }
+        val new =
+            when (value) {
+                null -> default!!
+                else -> Locale.forLanguageTag(value)
+            }
         Locale.setDefault(new)
         val updated = Configuration(configuration).apply { setLocale(new) }
         val context = LocalContext.current

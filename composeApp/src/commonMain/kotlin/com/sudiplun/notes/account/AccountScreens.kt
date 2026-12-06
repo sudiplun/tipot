@@ -41,8 +41,8 @@ import androidx.compose.ui.unit.dp
 import com.sudiplun.notes.auth.OtpPurpose
 import com.sudiplun.notes.auth.PasswordRules
 import com.sudiplun.notes.auth.ServerKeys
-import com.sudiplun.notes.resources.Res
 import com.sudiplun.notes.resources.*
+import com.sudiplun.notes.resources.Res
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -53,8 +53,10 @@ fun AccountFlow(controller: AccountController, onClose: (() -> Unit)? = null) {
     val errorDetail by controller.errorDetail.collectAsState()
 
     when (val current = state) {
-        AccountUiState.Loading -> AccountMessage(stringResource(Res.string.processingMessage), onClose)
-        AccountUiState.Offline -> AccountMessage(stringResource(Res.string.pleaseCheckInternetMessage), onClose)
+        AccountUiState.Loading ->
+            AccountMessage(stringResource(Res.string.processingMessage), onClose)
+        AccountUiState.Offline ->
+            AccountMessage(stringResource(Res.string.pleaseCheckInternetMessage), onClose)
         AccountUiState.SignedOut -> SignInScreen(controller, busy, error, onClose)
         AccountUiState.ForgotPassword -> ForgotPasswordScreen(controller, busy, error)
         is AccountUiState.EnterOtp ->
@@ -82,14 +84,10 @@ private fun AccountMessage(text: String, onClose: (() -> Unit)? = null) {
             if (onClose != null) {
                 TopAppBar(
                     title = {},
-                    navigationIcon = {
-                        TextButton(onClick = onClose) {
-                            Text("←")
-                        }
-                    },
+                    navigationIcon = { TextButton(onClick = onClose) { Text("←") } },
                 )
             }
-        },
+        }
     ) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding),
@@ -114,20 +112,18 @@ private fun AccountScaffold(
                 title = { Text(title) },
                 navigationIcon = {
                     if (onClose != null) {
-                        TextButton(onClick = onClose) {
-                            Text("←")
-                        }
+                        TextButton(onClick = onClose) { Text("←") }
                     }
                 },
             )
-        },
+        }
     ) { padding ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(20.dp),
+            modifier =
+                Modifier.fillMaxSize()
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
         )
@@ -150,17 +146,19 @@ private fun Progress(busy: Boolean, text: String) {
 }
 
 @Composable
-private fun PasswordField(label: String, value: String, onValueChange: (String) -> Unit, ime: ImeAction = ImeAction.Next) {
+private fun PasswordField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    ime: ImeAction = ImeAction.Next,
+) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
         singleLine = true,
         visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(
-            keyboardType = KeyboardType.Password,
-            imeAction = ime,
-        ),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ime),
         modifier = Modifier.fillMaxWidth(),
     )
 }
@@ -179,7 +177,7 @@ private fun SignInScreen(
 
     AccountScaffold(
         stringResource(
-            if (createAccount) Res.string.createAccountButtonLabel else Res.string.emailSignInTitle,
+            if (createAccount) Res.string.createAccountButtonLabel else Res.string.emailSignInTitle
         ),
         onClose = onClose,
     ) {
@@ -188,7 +186,8 @@ private fun SignInScreen(
             onValueChange = { email = it },
             label = { Text(stringResource(Res.string.enterEmailLabel)) },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+            keyboardOptions =
+                KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth(),
         )
         PasswordField(
@@ -224,8 +223,9 @@ private fun SignInScreen(
         ) {
             Text(
                 stringResource(
-                    if (createAccount) Res.string.createAccountButtonLabel else Res.string.signInButtonLabel,
-                ),
+                    if (createAccount) Res.string.createAccountButtonLabel
+                    else Res.string.signInButtonLabel
+                )
             )
         }
         Progress(busy, stringResource(Res.string.processingMessage))
@@ -233,12 +233,13 @@ private fun SignInScreen(
             onClick = {
                 controller.dismissError()
                 createAccount = !createAccount
-            },
+            }
         ) {
             Text(
                 stringResource(
-                    if (createAccount) Res.string.alreadyHaveAccountLabel else Res.string.createAccountButtonLabel,
-                ),
+                    if (createAccount) Res.string.alreadyHaveAccountLabel
+                    else Res.string.createAccountButtonLabel
+                )
             )
         }
         if (!createAccount) {
@@ -265,10 +266,8 @@ private fun ForgotPasswordScreen(
             },
             label = { Text(stringResource(Res.string.enterEmailLabel)) },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Email,
-                imeAction = ImeAction.Done,
-            ),
+            keyboardOptions =
+                KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
             modifier = Modifier.fillMaxWidth(),
         )
         ErrorText(error)
@@ -305,10 +304,8 @@ private fun EnterOtpScreen(
             },
             label = { Text(stringResource(Res.string.enterOtpLabel)) },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Number,
-                imeAction = ImeAction.Done,
-            ),
+            keyboardOptions =
+                KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
             modifier = Modifier.fillMaxWidth(),
         )
         ErrorText(error)
@@ -356,10 +353,8 @@ private fun ResetPasswordScreen(
             label = { Text(stringResource(Res.string.enterPasswordLabel)) },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Password,
-                imeAction = ImeAction.Next,
-            ),
+            keyboardOptions =
+                KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
@@ -371,10 +366,8 @@ private fun ResetPasswordScreen(
             label = { Text(stringResource(Res.string.confirmPasswordLabel)) },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Password,
-                imeAction = ImeAction.Done,
-            ),
+            keyboardOptions =
+                KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
             modifier = Modifier.fillMaxWidth(),
         )
         ErrorText(error)
@@ -403,7 +396,7 @@ private fun RegisterDeviceScreen(
                     Res.string.manageDevicesLabel
                 } else {
                     Res.string.registerDeviceTitle
-                },
+                }
             ),
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
@@ -441,8 +434,8 @@ private fun RegisterDeviceScreen(
                         Res.string.manageButtonLabel
                     } else {
                         Res.string.continueLabel
-                    },
-                ),
+                    }
+                )
             )
         }
         if (error == AccountError.DeviceLimitExceeded) {
@@ -474,7 +467,10 @@ private fun KeyTypeScreen(controller: AccountController, error: AccountError?) {
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(stringResource(Res.string.e2eEncryptionDescription), textAlign = TextAlign.Center)
-            Text(stringResource(Res.string.timeToStartEncryptionLabel), textAlign = TextAlign.Center)
+            Text(
+                stringResource(Res.string.timeToStartEncryptionLabel),
+                textAlign = TextAlign.Center,
+            )
             Button(onClick = { welcomed = true }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(Res.string.nextButtonLabel))
             }
@@ -525,27 +521,28 @@ private fun KeyTypeScreen(controller: AccountController, error: AccountError?) {
 }
 
 @Composable
-private fun PasswordCreateScreen(controller: AccountController, busy: Boolean, error: AccountError?) {
+private fun PasswordCreateScreen(
+    controller: AccountController,
+    busy: Boolean,
+    error: AccountError?,
+) {
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var showExamples by remember { mutableStateOf(false) }
-    val examples = listOf(
-        stringResource(Res.string.passwordExample1),
-        stringResource(Res.string.passwordExample2),
-        stringResource(Res.string.passwordExample3),
-        stringResource(Res.string.passwordExample4),
-    )
+    val examples =
+        listOf(
+            stringResource(Res.string.passwordExample1),
+            stringResource(Res.string.passwordExample2),
+            stringResource(Res.string.passwordExample3),
+            stringResource(Res.string.passwordExample4),
+        )
     val check = remember(password) { PasswordRules.check(password) }
 
     if (showExamples) {
         AlertDialog(
             onDismissRequest = { showExamples = false },
             title = { Text(stringResource(Res.string.examplesTitle)) },
-            text = {
-                Column {
-                    examples.forEach { Text(it) }
-                }
-            },
+            text = { Column { examples.forEach { Text(it) } } },
             confirmButton = {
                 TextButton(onClick = { showExamples = false }) {
                     Text(stringResource(Res.string.gotItButtonLabel))
@@ -597,11 +594,12 @@ private fun PasswordCreateScreen(controller: AccountController, busy: Boolean, e
 private fun RuleItem(text: String, satisfied: Boolean) {
     Text(
         text,
-        color = if (satisfied) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.error
-        },
+        color =
+            if (satisfied) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.error
+            },
         style = MaterialTheme.typography.labelSmall,
     )
 }
@@ -639,7 +637,11 @@ private fun PasswordUnlockScreen(
 }
 
 @Composable
-private fun AccessKeyNoticeScreen(controller: AccountController, busy: Boolean, error: AccountError?) {
+private fun AccessKeyNoticeScreen(
+    controller: AccountController,
+    busy: Boolean,
+    error: AccountError?,
+) {
     AccountScaffold(stringResource(Res.string.importantTitle)) {
         Text(stringResource(Res.string.accessKeyNoticeDescription1), textAlign = TextAlign.Center)
         Text(
@@ -670,10 +672,7 @@ private fun AccessKeyShowScreen(controller: AccountController, words: String) {
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.fillMaxWidth(),
         )
-        Button(
-            onClick = controller::finishAccessKeySetup,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+        Button(onClick = controller::finishAccessKeySetup, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(Res.string.nextButtonLabel))
         }
     }
@@ -714,22 +713,23 @@ private fun AccessKeyUnlockScreen(
 }
 
 @Composable
-internal fun accountErrorText(error: AccountError): String = stringResource(
-    when (error) {
-        AccountError.InvalidEmail -> Res.string.pleaseEnterValidData
-        AccountError.PasswordTooShort -> Res.string.passwordTooShortMessage
-        AccountError.PasswordsDoNotMatch -> Res.string.passwordsDoNotMatchMessage
-        AccountError.RulesNotMet -> Res.string.pleaseEnterKey
-        AccountError.SequenceNotAccepted -> Res.string.sequenceNotAcceptedError
-        AccountError.ExamplePassword -> Res.string.examplesNotAcceptedError
-        AccountError.AccountExists -> Res.string.accountExistsMessage
-        AccountError.InvalidCredentials -> Res.string.invalidCredentialsMessage
-        AccountError.InvalidPasswordKey -> Res.string.invalidPasswordKey
-        AccountError.InvalidWords -> Res.string.invalidWordList
-        AccountError.TooManyAttempts -> Res.string.tooManyAttemptsMessage
-        AccountError.DeviceLimitExceeded -> Res.string.manageDevicesLabel
-        AccountError.MustAcceptTerms -> Res.string.pleaseAcknowledgeMessage
-        AccountError.ConfirmationRequired -> Res.string.otpVerificationFailedMessage
-        AccountError.SomethingWentWrong -> Res.string.somethingWentWrongMessage
-    },
-)
+internal fun accountErrorText(error: AccountError): String =
+    stringResource(
+        when (error) {
+            AccountError.InvalidEmail -> Res.string.pleaseEnterValidData
+            AccountError.PasswordTooShort -> Res.string.passwordTooShortMessage
+            AccountError.PasswordsDoNotMatch -> Res.string.passwordsDoNotMatchMessage
+            AccountError.RulesNotMet -> Res.string.pleaseEnterKey
+            AccountError.SequenceNotAccepted -> Res.string.sequenceNotAcceptedError
+            AccountError.ExamplePassword -> Res.string.examplesNotAcceptedError
+            AccountError.AccountExists -> Res.string.accountExistsMessage
+            AccountError.InvalidCredentials -> Res.string.invalidCredentialsMessage
+            AccountError.InvalidPasswordKey -> Res.string.invalidPasswordKey
+            AccountError.InvalidWords -> Res.string.invalidWordList
+            AccountError.TooManyAttempts -> Res.string.tooManyAttemptsMessage
+            AccountError.DeviceLimitExceeded -> Res.string.manageDevicesLabel
+            AccountError.MustAcceptTerms -> Res.string.pleaseAcknowledgeMessage
+            AccountError.ConfirmationRequired -> Res.string.otpVerificationFailedMessage
+            AccountError.SomethingWentWrong -> Res.string.somethingWentWrongMessage
+        }
+    )

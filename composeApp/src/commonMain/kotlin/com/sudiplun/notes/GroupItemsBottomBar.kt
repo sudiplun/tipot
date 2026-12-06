@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -79,35 +78,37 @@ fun GroupItemsBottomBar(
 ) {
     val isTyping = text.trim().isNotEmpty()
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(AppDimens.BottomInputBarPadding)
-            .heightIn(min = AppDimens.BottomInputMinHeight),
+        modifier =
+            Modifier.fillMaxWidth()
+                .padding(AppDimens.BottomInputBarPadding)
+                .heightIn(min = AppDimens.BottomInputMinHeight),
         verticalAlignment = Alignment.Bottom,
     ) {
         Row(
-            modifier = Modifier
-                .weight(1f)
-                .border(
-                    width = AppDimens.BottomInputBorderWidth,
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    shape = RoundedCornerShape(AppDimens.BottomInputRadius),
-                )
-                .clip(RoundedCornerShape(AppDimens.BottomInputRadius))
-                .padding(
-                    start = AppDimens.BottomInputPaddingHorizontal,
-                    end = AppDimens.BottomActionOuterPadding,
-                    top = AppDimens.BottomInputPaddingVertical,
-                    bottom = AppDimens.BottomInputPaddingVertical,
-                ),
+            modifier =
+                Modifier.weight(1f)
+                    .border(
+                        width = AppDimens.BottomInputBorderWidth,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        shape = RoundedCornerShape(AppDimens.BottomInputRadius),
+                    )
+                    .clip(RoundedCornerShape(AppDimens.BottomInputRadius))
+                    .padding(
+                        start = AppDimens.BottomInputPaddingHorizontal,
+                        end = AppDimens.BottomActionOuterPadding,
+                        top = AppDimens.BottomInputPaddingVertical,
+                        bottom = AppDimens.BottomInputPaddingVertical,
+                    ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(modifier = Modifier.weight(1f)) {
                 if (text.isEmpty()) {
                     Text(
-                        text = stringResource(
-                            if (isTaskMode) Res.string.createTaskHint else Res.string.addNoteHint,
-                        ),
+                        text =
+                            stringResource(
+                                if (isTaskMode) Res.string.createTaskHint
+                                else Res.string.addNoteHint
+                            ),
                         color = MaterialTheme.colorScheme.outlineVariant,
                         fontWeight = FontWeight.Normal,
                         style = MaterialTheme.typography.bodyLarge,
@@ -117,14 +118,16 @@ fun GroupItemsBottomBar(
                     value = text,
                     onValueChange = onTextChange,
                     maxLines = 10,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
+                    textStyle =
+                        MaterialTheme.typography.bodyLarge.copy(
+                            color = MaterialTheme.colorScheme.onSurface
+                        ),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Sentences,
-                        imeAction = ImeAction.Send,
-                    ),
+                    keyboardOptions =
+                        KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences,
+                            imeAction = ImeAction.Send,
+                        ),
                     keyboardActions = KeyboardActions(onSend = { if (isTyping) onSend() }),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -132,7 +135,10 @@ fun GroupItemsBottomBar(
             if (!isTyping) {
                 IconButton(
                     onClick = onAttachClick,
-                    modifier = Modifier.size(AppDimens.BottomActionButtonSize - AppDimens.BottomInputPaddingVertical),
+                    modifier =
+                        Modifier.size(
+                            AppDimens.BottomActionButtonSize - AppDimens.BottomInputPaddingVertical
+                        ),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Add,
@@ -144,22 +150,21 @@ fun GroupItemsBottomBar(
         }
         Spacer(modifier = Modifier.width(AppDimens.BottomActionOuterPadding))
         Box(
-            modifier = Modifier
-                .padding(AppDimens.BottomActionOuterPadding)
-                .size(AppDimens.BottomActionButtonSize)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer)
-                .clickable {
-                    if (isTyping) onSend() else onMicClick()
-                },
+            modifier =
+                Modifier.padding(AppDimens.BottomActionOuterPadding)
+                    .size(AppDimens.BottomActionButtonSize)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .clickable { if (isTyping) onSend() else onMicClick() },
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = when {
-                    isTyping && isTaskMode -> Icons.Filled.Check
-                    isTyping -> Icons.AutoMirrored.Filled.Send
-                    else -> Icons.Filled.Mic
-                },
+                imageVector =
+                    when {
+                        isTyping && isTaskMode -> Icons.Filled.Check
+                        isTyping -> Icons.AutoMirrored.Filled.Send
+                        else -> Icons.Filled.Mic
+                    },
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
             )
@@ -178,46 +183,53 @@ fun GroupAttachmentsSheet(
     onContact: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(modifier = Modifier.fillMaxWidth().padding(bottom = AppDimens.EmptyStateInnerPadding)) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(bottom = AppDimens.EmptyStateInnerPadding)
+        ) {
             ListItem(
                 leadingContent = { Icon(Icons.Filled.Mic, null) },
                 headlineContent = { Text(stringResource(Res.string.noteTypeAudio)) },
-                modifier = Modifier.clickable {
-                    onDismiss()
-                    onAudio()
-                },
+                modifier =
+                    Modifier.clickable {
+                        onDismiss()
+                        onAudio()
+                    },
             )
             ListItem(
                 leadingContent = { Icon(Icons.Filled.Image, null) },
                 headlineContent = { Text(stringResource(Res.string.imagesAttachmentLabel)) },
-                modifier = Modifier.clickable {
-                    onDismiss()
-                    onImages()
-                },
+                modifier =
+                    Modifier.clickable {
+                        onDismiss()
+                        onImages()
+                    },
             )
             ListItem(
                 leadingContent = { Icon(Icons.Filled.Folder, null) },
                 headlineContent = { Text(stringResource(Res.string.filesAttachmentLabel)) },
-                modifier = Modifier.clickable {
-                    onDismiss()
-                    onFiles()
-                },
+                modifier =
+                    Modifier.clickable {
+                        onDismiss()
+                        onFiles()
+                    },
             )
             ListItem(
                 leadingContent = { Icon(Icons.Filled.LocationOn, null) },
                 headlineContent = { Text(stringResource(Res.string.locationAttachmentLabel)) },
-                modifier = Modifier.clickable {
-                    onDismiss()
-                    onLocation()
-                },
+                modifier =
+                    Modifier.clickable {
+                        onDismiss()
+                        onLocation()
+                    },
             )
             ListItem(
                 leadingContent = { Icon(Icons.Filled.Contacts, null) },
                 headlineContent = { Text(stringResource(Res.string.contactAttachmentLabel)) },
-                modifier = Modifier.clickable {
-                    onDismiss()
-                    onContact()
-                },
+                modifier =
+                    Modifier.clickable {
+                        onDismiss()
+                        onContact()
+                    },
             )
         }
     }
@@ -237,17 +249,18 @@ fun GroupSelectionBar(
 ) {
     val allStarred = selectedItems.isNotEmpty() && selectedItems.all { it.starred == 1 }
     val allPinned = selectedItems.isNotEmpty() && selectedItems.all { it.pinned == 1 }
-    val onlyTaskItems = selectedItems.isNotEmpty() && selectedItems.all {
-        it.type == ItemType.TASK || it.type == ItemType.COMPLETED_TASK
-    }
-    val onlyTextOrTaskItems = selectedItems.isNotEmpty() && selectedItems.all {
-        it.type == ItemType.TEXT || it.type == ItemType.TASK || it.type == ItemType.COMPLETED_TASK
-    }
+    val onlyTaskItems =
+        selectedItems.isNotEmpty() &&
+            selectedItems.all { it.type == ItemType.TASK || it.type == ItemType.COMPLETED_TASK }
+    val onlyTextOrTaskItems =
+        selectedItems.isNotEmpty() &&
+            selectedItems.all {
+                it.type == ItemType.TEXT ||
+                    it.type == ItemType.TASK ||
+                    it.type == ItemType.COMPLETED_TASK
+            }
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp)
-            .heightIn(min = 55.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).heightIn(min = 55.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -256,11 +269,16 @@ fun GroupSelectionBar(
         }
         if (onlyTextOrTaskItems) {
             IconButton(onClick = onCopy) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(20.dp))
+                Icon(
+                    Icons.Filled.ContentCopy,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
             }
             IconButton(onClick = onToggleTaskType) {
                 Icon(
-                    imageVector = if (onlyTaskItems) Icons.Filled.TextFields else Icons.Filled.CheckCircle,
+                    imageVector =
+                        if (onlyTaskItems) Icons.Filled.TextFields else Icons.Filled.CheckCircle,
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
                 )
@@ -288,7 +306,9 @@ fun GroupSelectionBar(
             Icon(
                 imageVector = Icons.Filled.PushPin,
                 contentDescription = null,
-                tint = if (allPinned) MaterialTheme.colorScheme.inversePrimary else MaterialTheme.colorScheme.onSurface,
+                tint =
+                    if (allPinned) MaterialTheme.colorScheme.inversePrimary
+                    else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(20.dp),
             )
         }

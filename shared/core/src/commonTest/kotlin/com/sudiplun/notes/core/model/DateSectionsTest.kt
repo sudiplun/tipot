@@ -1,24 +1,25 @@
 package com.sudiplun.notes.core.model
 
-import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.datetime.TimeZone
 
 class DateSectionsTest {
     private fun item(id: String, at: Long) = Item(id = id, text = id, at = at)
 
     @Test
     fun groupsNotesByLocalDateInNewestFirstOrder() {
-        val sections = DateSections.sections(
-            listOf(
-                item("late", 86_400_000L + 2_000L),
-                item("early", 86_400_000L),
-                item("previous", 0L),
-            ),
-            TimeZone.UTC,
-        )
+        val sections =
+            DateSections.sections(
+                listOf(
+                    item("late", 86_400_000L + 2_000L),
+                    item("early", 86_400_000L),
+                    item("previous", 0L),
+                ),
+                TimeZone.UTC,
+            )
 
         assertEquals(2, sections.size)
         assertEquals(2, sections[0].notes.size)
@@ -28,10 +29,8 @@ class DateSectionsTest {
 
     @Test
     fun keepsNotesOnTheSameDayInOneSection() {
-        val sections = DateSections.sections(
-            listOf(item("one", 1_000L), item("two", 2_000L)),
-            TimeZone.UTC,
-        )
+        val sections =
+            DateSections.sections(listOf(item("one", 1_000L), item("two", 2_000L)), TimeZone.UTC)
 
         assertEquals(1, sections.size)
         assertEquals(listOf("one", "two"), sections[0].notes.map { it.id })
@@ -41,10 +40,11 @@ class DateSectionsTest {
     fun rowIndexSkipsDateRowsAndJumpsToTheNearestOlderSection() {
         val newer = kotlinx.datetime.LocalDate(2024, 1, 2)
         val older = kotlinx.datetime.LocalDate(2024, 1, 1)
-        val sections = listOf(
-            DateSection(newer, listOf(item("new-1", 2L), item("new-2", 1L))),
-            DateSection(older, listOf(item("old", 0L))),
-        )
+        val sections =
+            listOf(
+                DateSection(newer, listOf(item("new-1", 2L), item("new-2", 1L))),
+                DateSection(older, listOf(item("old", 0L))),
+            )
 
         assertEquals(0, DateSections.rowIndex(sections, newer))
         assertEquals(3, DateSections.rowIndex(sections, older))
@@ -82,11 +82,8 @@ class DateSectionsTest {
 
     @Test
     fun theGroupEditPageWritesBothSwitchesAndKeepsOtherSettings() {
-        val data = GroupData.setSettings(
-            "{\"task_mode\":1}",
-            showDateTime = false,
-            noteBorder = false,
-        )
+        val data =
+            GroupData.setSettings("{\"task_mode\":1}", showDateTime = false, noteBorder = false)
 
         assertFalse(GroupData.showDateTime(data))
         assertFalse(GroupData.noteBorder(data))

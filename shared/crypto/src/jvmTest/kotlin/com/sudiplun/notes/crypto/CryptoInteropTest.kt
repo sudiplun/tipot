@@ -23,8 +23,7 @@ class CryptoInteropTest {
         }
     }
 
-    private fun bytesToHex(bytes: ByteArray): String =
-        bytes.joinToString("") { "%02x".format(it) }
+    private fun bytesToHex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
 
     @Test
     fun argon2idMatchesDart() {
@@ -38,11 +37,12 @@ class CryptoInteropTest {
     @Test
     fun secretBoxOpensDartCiphertext() {
         val s = root["secretbox"]!!.jsonObject
-        val plain = crypto.decryptBytes(
-            cipher = hex(s["cipherHex"]!!.jsonPrimitive.content),
-            nonce = hex(s["nonceHex"]!!.jsonPrimitive.content),
-            key = hex(s["keyHex"]!!.jsonPrimitive.content),
-        )
+        val plain =
+            crypto.decryptBytes(
+                cipher = hex(s["cipherHex"]!!.jsonPrimitive.content),
+                nonce = hex(s["nonceHex"]!!.jsonPrimitive.content),
+                key = hex(s["keyHex"]!!.jsonPrimitive.content),
+            )
         assertContentEquals(hex(s["plainHex"]!!.jsonPrimitive.content), plain)
     }
 
@@ -55,7 +55,8 @@ class CryptoInteropTest {
             val cipher = hex(c["cipherHex"]!!.jsonPrimitive.content)
             val plain = crypto.decryptFile(cipher, key)
             assertContentEquals(
-                hex(c["plainHex"]!!.jsonPrimitive.content), plain,
+                hex(c["plainHex"]!!.jsonPrimitive.content),
+                plain,
                 "secretstream case '$case' differs from Dart",
             )
             assertEquals(c["cipherLength"]!!.jsonPrimitive.content.toInt(), cipher.size)
@@ -101,7 +102,8 @@ class CryptoInteropTest {
         val boxPlain = """{"id":"kotlin","text":"hello from Kotlin"}""".encodeToByteArray()
         val boxCipher = createSodiumBackend().secretBoxEasy(boxPlain, boxNonce, boxKey)
 
-        val payload = """
+        val payload =
+            """
             {
               "secretstream": {
                 "keyHex": "${s["keyHex"]!!.jsonPrimitive.content}",
@@ -115,7 +117,8 @@ class CryptoInteropTest {
                 "cipherBase64": "${Base64.Default.encode(boxCipher)}"
               }
             }
-        """.trimIndent()
+            """
+                .trimIndent()
 
         val out = File("build/crypto_interop/kotlin_crypto_output.json")
         out.parentFile.mkdirs()
@@ -126,9 +129,13 @@ class CryptoInteropTest {
     companion object {
         private fun jsonFixture() =
             Json.parseToJsonElement(
-                CryptoInteropTest::class.java.classLoader
-                    .getResourceAsStream("crypto_fixtures.json")!!
-                    .bufferedReader().readText(),
-            ).jsonObject
+                    CryptoInteropTest::class
+                        .java
+                        .classLoader
+                        .getResourceAsStream("crypto_fixtures.json")!!
+                        .bufferedReader()
+                        .readText()
+                )
+                .jsonObject
     }
 }

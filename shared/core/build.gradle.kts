@@ -8,18 +8,10 @@ kotlin {
     jvm()
     android {
         namespace = "com.sudiplun.notes.core"
-        compileSdk {
-            version = release(37) {
-                minorApiLevel = 1
-            }
-        }
+        compileSdk { version = release(37) { minorApiLevel = 1 } }
         minSdk = 31
-        compilerOptions {
-            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-        }
-        androidResources {
-            enable = true
-        }
+        compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
+        androidResources { enable = true }
     }
 
     sourceSets {
@@ -33,11 +25,7 @@ kotlin {
             implementation(libs.androidx.core)
             implementation(libs.androidx.work.runtime)
         }
-        commonTest.dependencies {
-            implementation(libs.kotlin.test)
-        }
-        jvmTest.dependencies {
-            implementation(libs.kotlinx.coroutines.test)
-        }
+        commonTest.dependencies { implementation(libs.kotlin.test) }
+        jvmTest.dependencies { implementation(libs.kotlinx.coroutines.test) }
     }
 }

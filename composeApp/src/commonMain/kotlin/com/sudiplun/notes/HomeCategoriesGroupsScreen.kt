@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,9 +54,7 @@ import com.sudiplun.notes.theme.AppDimens
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-fun SyncPillButton(
-    onClick: () -> Unit,
-) {
+fun SyncPillButton(onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(AppDimens.SyncPillRadius),
@@ -69,44 +66,33 @@ fun SyncPillButton(
             text = stringResource(Res.string.syncMenuItemLabel),
             fontSize = AppDimens.SyncPillFontSize,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(
-                horizontal = AppDimens.SyncPillPaddingHorizontal,
-                vertical = AppDimens.SyncPillPaddingVertical,
-            ),
+            modifier =
+                Modifier.padding(
+                    horizontal = AppDimens.SyncPillPaddingHorizontal,
+                    vertical = AppDimens.SyncPillPaddingVertical,
+                ),
         )
     }
 }
 
 @Composable
-fun SearchActionButton(
-    contentDescription: String,
-    onClick: () -> Unit,
-) {
+fun SearchActionButton(contentDescription: String, onClick: () -> Unit) {
     IconButton(onClick = onClick) {
-        Icon(
-            imageVector = Icons.Filled.Search,
-            contentDescription = contentDescription,
-        )
+        Icon(imageVector = Icons.Filled.Search, contentDescription = contentDescription)
     }
 }
 
 @Composable
-fun MoreOptionsActionButton(
-    showPlanWarningDot: Boolean,
-    onClick: () -> Unit,
-) {
+fun MoreOptionsActionButton(showPlanWarningDot: Boolean, onClick: () -> Unit) {
     IconButton(onClick = onClick) {
         Box {
-            Icon(
-                imageVector = Icons.Filled.MoreVert,
-                contentDescription = null,
-            )
+            Icon(imageVector = Icons.Filled.MoreVert, contentDescription = null)
             if (showPlanWarningDot) {
                 Box(
-                    modifier = Modifier
-                        .size(AppDimens.PlanBadgeSize)
-                        .align(Alignment.TopEnd)
-                        .background(AppColors.PlanBadgeRed, CircleShape),
+                    modifier =
+                        Modifier.size(AppDimens.PlanBadgeSize)
+                            .align(Alignment.TopEnd)
+                            .background(AppColors.PlanBadgeRed, CircleShape)
                 )
             }
         }
@@ -114,15 +100,8 @@ fun MoreOptionsActionButton(
 }
 
 @Composable
-fun HomeCategoriesGroupsFab(
-    reordering: Boolean,
-    contentDescription: String,
-    onClick: () -> Unit,
-) {
-    FloatingActionButton(
-        onClick = onClick,
-        shape = CircleShape,
-    ) {
+fun HomeCategoriesGroupsFab(reordering: Boolean, contentDescription: String, onClick: () -> Unit) {
+    FloatingActionButton(onClick = onClick, shape = CircleShape) {
         Icon(
             imageVector = if (reordering) Icons.Filled.Check else Icons.Filled.Add,
             contentDescription = contentDescription,
@@ -133,16 +112,13 @@ fun HomeCategoriesGroupsFab(
 @Composable
 fun HomeCategoriesGroupsEmptyState() {
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(AppDimens.EmptyStateOuterPadding),
+        modifier = Modifier.fillMaxSize().padding(AppDimens.EmptyStateOuterPadding),
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(
             text = stringResource(Res.string.emptyHomePageMessage),
-            style = MaterialTheme.typography.bodyLarge.copy(
-                color = MaterialTheme.colorScheme.primary,
-            ),
+            style =
+                MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.primary),
             modifier = Modifier.padding(AppDimens.EmptyStateInnerPadding),
         )
     }
@@ -160,43 +136,38 @@ fun WidgetCategoryGroupRow(
     onLongClick: () -> Unit = {},
 ) {
     val isGroup = entry is NotesStore.HomeEntry.GroupEntry
-    val subtitle = when (entry) {
-        is NotesStore.HomeEntry.CategoryEntry -> {
-            if (entry.groupCount == 1) {
-                stringResource(Res.string.noteGroupCountSingle, entry.groupCount)
-            } else {
-                stringResource(Res.string.noteGroupCountPlural, entry.groupCount)
+    val subtitle =
+        when (entry) {
+            is NotesStore.HomeEntry.CategoryEntry -> {
+                if (entry.groupCount == 1) {
+                    stringResource(Res.string.noteGroupCountSingle, entry.groupCount)
+                } else {
+                    stringResource(Res.string.noteGroupCountPlural, entry.groupCount)
+                }
             }
+            is NotesStore.HomeEntry.GroupEntry -> notePreviewSummaryText(entry.lastItem)
         }
-        is NotesStore.HomeEntry.GroupEntry -> notePreviewSummaryText(entry.lastItem)
-    }
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                if (selected) {
-                    MaterialTheme.colorScheme.surfaceContainer
-                } else {
-                    Color.Transparent
-                },
-            )
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick,
-            )
-            .padding(
-                start = AppDimens.ListTileContentStartPadding,
-                end = AppDimens.ListTileContentEndPadding,
-                top = AppDimens.ListTileMinVerticalPadding,
-                bottom = AppDimens.ListTileMinVerticalPadding,
-            ),
+        modifier =
+            Modifier.fillMaxWidth()
+                .background(
+                    if (selected) {
+                        MaterialTheme.colorScheme.surfaceContainer
+                    } else {
+                        Color.Transparent
+                    }
+                )
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .padding(
+                    start = AppDimens.ListTileContentStartPadding,
+                    end = AppDimens.ListTileContentEndPadding,
+                    top = AppDimens.ListTileMinVerticalPadding,
+                    bottom = AppDimens.ListTileMinVerticalPadding,
+                ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        WidgetCategoryGroupAvatar(
-            isGroup = isGroup,
-            color = color,
-        )
+        WidgetCategoryGroupAvatar(isGroup = isGroup, color = color)
         Spacer(modifier = Modifier.width(AppDimens.ListTileHorizontalTitleGap))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -229,26 +200,15 @@ fun WidgetCategoryGroupRow(
 }
 
 @Composable
-fun WidgetCategoryGroupAvatar(
-    isGroup: Boolean,
-    color: Color,
-) {
+fun WidgetCategoryGroupAvatar(isGroup: Boolean, color: Color) {
     val tinted = color.copy(alpha = AppDimens.AvatarColorAlpha)
     if (isGroup) {
         Box(modifier = Modifier.padding(AppDimens.GroupDotPadding)) {
-            Box(
-                modifier = Modifier
-                    .size(AppDimens.GroupDotSize)
-                    .background(tinted, CircleShape),
-            )
+            Box(modifier = Modifier.size(AppDimens.GroupDotSize).background(tinted, CircleShape))
         }
     } else {
         Box(modifier = Modifier.padding(AppDimens.CategoryIconPadding)) {
-            Icon(
-                imageVector = Icons.Filled.Workspaces,
-                contentDescription = null,
-                tint = tinted,
-            )
+            Icon(imageVector = Icons.Filled.Workspaces, contentDescription = null, tint = tinted)
         }
     }
 }
@@ -257,7 +217,9 @@ fun WidgetCategoryGroupAvatar(
 private fun notePreviewSummaryText(item: Item?): String {
     if (item == null) return stringResource(Res.string.noteTypeEmpty)
     return when (item.type) {
-        ItemType.TEXT, ItemType.TASK, ItemType.COMPLETED_TASK -> item.text
+        ItemType.TEXT,
+        ItemType.TASK,
+        ItemType.COMPLETED_TASK -> item.text
         ItemType.IMAGE -> stringResource(Res.string.noteTypeImage)
         ItemType.VIDEO -> stringResource(Res.string.noteTypeVideo)
         ItemType.AUDIO -> stringResource(Res.string.noteTypeAudio)

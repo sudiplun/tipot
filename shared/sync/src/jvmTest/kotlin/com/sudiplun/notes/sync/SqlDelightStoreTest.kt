@@ -3,6 +3,12 @@ package com.sudiplun.notes.sync
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.sudiplun.notes.core.SyncState
 import com.sudiplun.notes.database.NoteSafeDatabase
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -10,12 +16,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 
 class SqlDelightStoreTest {
     private lateinit var driver: JdbcSqliteDriver
@@ -32,8 +32,7 @@ class SqlDelightStoreTest {
         store = SqlDelightLocalRowStore(database)
     }
 
-    @AfterTest
-    fun tearDown() = driver.close()
+    @AfterTest fun tearDown() = driver.close()
 
     private fun categoryRow(
         id: String = "cat1",
@@ -183,10 +182,7 @@ class SqlDelightStoreTest {
 
         val item = assertNotNull(queries.selectItemById("item1").executeAsOneOrNull())
         val parsed = Json.parseToJsonElement(item.data_!!) as JsonObject
-        assertEquals(
-            "/docs/image/pic.png",
-            parsed["path"]!!.jsonPrimitive.content,
-        )
+        assertEquals("/docs/image/pic.png", parsed["path"]!!.jsonPrimitive.content)
         assertEquals("pic.png", parsed["name"]!!.jsonPrimitive.content)
 
         val file = assertNotNull(queries.selectItemFileById("item1").executeAsOneOrNull())
@@ -219,18 +215,20 @@ class SqlDelightStoreTest {
 
     private fun mediaData(path: String, name: String, mime: String): String =
         buildJsonObject {
-            put("path", path)
-            put("name", name)
-            put("mime", mime)
-            put("size", 10)
-        }.toString()
+                put("path", path)
+                put("name", name)
+                put("mime", mime)
+                put("size", 10)
+            }
+            .toString()
 
-    private fun fakeMediaPaths(fileExists: Boolean) = object : LocalMediaPaths {
-        override suspend fun filePath(mimeDirectory: String, fileName: String): String =
-            "/docs/$mimeDirectory/$fileName"
+    private fun fakeMediaPaths(fileExists: Boolean) =
+        object : LocalMediaPaths {
+            override suspend fun filePath(mimeDirectory: String, fileName: String): String =
+                "/docs/$mimeDirectory/$fileName"
 
-        override suspend fun exists(path: String): Boolean = fileExists
-    }
+            override suspend fun exists(path: String): Boolean = fileExists
+        }
 
     @Test
     fun preferencesRoundTrip() = runTest {

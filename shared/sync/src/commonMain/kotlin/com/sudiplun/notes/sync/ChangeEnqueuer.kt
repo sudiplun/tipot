@@ -15,14 +15,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
-data class EnqueuedChange(
-    val change: Change,
-    val task: SyncChangeTask,
-    val dataMap: JsonObject?,
-)
+data class EnqueuedChange(val change: Change, val task: SyncChangeTask, val dataMap: JsonObject?)
 
 class ChangeEnqueuer(private val crypto: CryptoService) {
-
     fun build(
         row: JsonObject,
         table: String,
@@ -33,14 +28,15 @@ class ChangeEnqueuer(private val crypto: CryptoService) {
         mediaChanges: Boolean = true,
         pending: SyncChangeTask? = null,
     ): EnqueuedChange {
-        val rowId = row["id"]?.jsonPrimitive?.contentOrNull
-            ?: error("row is missing a string id")
-        val updatedAt = row["updated_at"]?.jsonPrimitive?.longOrNull
-            ?: error("row $rowId is missing updated_at")
-        val thumbnail = row["thumbnail"]
-            ?.takeUnless { it is kotlinx.serialization.json.JsonNull }
-            ?.jsonPrimitive
-            ?.contentOrNull
+        val rowId = row["id"]?.jsonPrimitive?.contentOrNull ?: error("row is missing a string id")
+        val updatedAt =
+            row["updated_at"]?.jsonPrimitive?.longOrNull
+                ?: error("row $rowId is missing updated_at")
+        val thumbnail =
+            row["thumbnail"]
+                ?.takeUnless { it is kotlinx.serialization.json.JsonNull }
+                ?.jsonPrimitive
+                ?.contentOrNull
         val itemType = row["type"]?.jsonPrimitive?.intOrNull?.let(ItemType::fromValue)
 
         val plaintext = buildJsonObject {
@@ -63,27 +59,30 @@ class ChangeEnqueuer(private val crypto: CryptoService) {
             put("key_nonce", cipher.keyNonce)
         }
 
-        val task = when (deleteTask) {
-            2 -> SyncChangeTask.PUSH_MAP_DELETE_THUMBNAIL_FILE
-            1 -> SyncChangeTask.PUSH_MAP_DELETE_THUMBNAIL
-            else -> SyncStateMachine.nextTaskAfterUpdate(
-                table = table,
-                thumbnailIsNull = thumbnail == null,
-                itemType = itemType,
-                mediaChanges = mediaChanges,
-                pending = pending,
-            )
-        }
+        val task =
+            when (deleteTask) {
+                2 -> SyncChangeTask.PUSH_MAP_DELETE_THUMBNAIL_FILE
+                1 -> SyncChangeTask.PUSH_MAP_DELETE_THUMBNAIL
+                else ->
+                    SyncStateMachine.nextTaskAfterUpdate(
+                        table = table,
+                        thumbnailIsNull = thumbnail == null,
+                        itemType = itemType,
+                        mediaChanges = mediaChanges,
+                        pending = pending,
+                    )
+            }
 
         return EnqueuedChange(
-            change = Change(
-                id = changeId,
-                name = table,
-                data = changeData.toString(),
-                type = task.value,
-                thumbnail = thumbnail,
-                map = decodeDataMap(row["data"])?.toString(),
-            ),
+            change =
+                Change(
+                    id = changeId,
+                    name = table,
+                    data = changeData.toString(),
+                    type = task.value,
+                    thumbnail = thumbnail,
+                    map = decodeDataMap(row["data"])?.toString(),
+                ),
             task = task,
             dataMap = decodeDataMap(row["data"]),
         )

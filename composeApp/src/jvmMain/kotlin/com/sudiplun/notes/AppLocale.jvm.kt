@@ -15,10 +15,11 @@ actual object LocalAppLocale {
     @Composable
     actual infix fun provides(value: String?): ProvidedValue<*> {
         if (default == null) default = Locale.getDefault()
-        val new = when (value) {
-            null -> default!!
-            else -> Locale.forLanguageTag(value)
-        }
+        val new =
+            when (value) {
+                null -> default!!
+                else -> Locale.forLanguageTag(value)
+            }
         Locale.setDefault(new)
         return local.provides(new.toString())
     }

@@ -4,13 +4,12 @@ import com.sudiplun.notes.core.SyncChangeTask
 import com.sudiplun.notes.core.model.Change as CoreChange
 
 class ChangeQueue(private val database: NoteSafeDatabase) {
-    private val queries get() = database.notesQueries
+    private val queries
+        get() = database.notesQueries
 
-    fun all(): List<CoreChange> =
-        queries.selectAllChanges().executeAsList().map { it.toModel() }
+    fun all(): List<CoreChange> = queries.selectAllChanges().executeAsList().map { it.toModel() }
 
-    fun get(id: String): CoreChange? =
-        queries.selectChangeById(id).executeAsOneOrNull()?.toModel()
+    fun get(id: String): CoreChange? = queries.selectChangeById(id).executeAsOneOrNull()?.toModel()
 
     fun count(): Long = queries.countChanges().executeAsOne()
 
@@ -19,9 +18,9 @@ class ChangeQueue(private val database: NoteSafeDatabase) {
 
     fun byTypes(types: Collection<SyncChangeTask>): List<CoreChange> {
         if (types.isEmpty()) return emptyList()
-        return queries.selectChangesByTypes(types.map { it.value.toLong() })
-            .executeAsList()
-            .map { it.toModel() }
+        return queries.selectChangesByTypes(types.map { it.value.toLong() }).executeAsList().map {
+            it.toModel()
+        }
     }
 
     fun forTable(table: String, limit: Long = Long.MAX_VALUE): List<CoreChange> =
@@ -33,11 +32,10 @@ class ChangeQueue(private val database: NoteSafeDatabase) {
         limit: Long = Long.MAX_VALUE,
     ): List<CoreChange> {
         if (types.isEmpty()) return emptyList()
-        return queries.selectChangesForTableAndTypes(
-            table,
-            types.map { it.value.toLong() },
-            limit,
-        ).executeAsList().map { it.toModel() }
+        return queries
+            .selectChangesForTableAndTypes(table, types.map { it.value.toLong() }, limit)
+            .executeAsList()
+            .map { it.toModel() }
     }
 
     fun upcert(change: CoreChange) {
@@ -67,12 +65,13 @@ class ChangeQueue(private val database: NoteSafeDatabase) {
 
     fun delete(id: String) = queries.deleteChange(id)
 
-    private fun Change.toModel() = CoreChange(
-        id = id,
-        name = name,
-        data = data_,
-        type = type.toInt(),
-        thumbnail = thumbnail,
-        map = map,
-    )
+    private fun Change.toModel() =
+        CoreChange(
+            id = id,
+            name = name,
+            data = data_,
+            type = type.toInt(),
+            thumbnail = thumbnail,
+            map = map,
+        )
 }

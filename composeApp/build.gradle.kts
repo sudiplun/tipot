@@ -8,25 +8,15 @@ plugins {
 }
 
 kotlin {
-    compilerOptions {
-        freeCompilerArgs.add("-Xexpect-actual-classes")
-    }
+    compilerOptions { freeCompilerArgs.add("-Xexpect-actual-classes") }
 
     jvm()
     android {
         namespace = "com.sudiplun.notes.shared"
-        compileSdk {
-            version = release(37) {
-                minorApiLevel = 1
-            }
-        }
+        compileSdk { version = release(37) { minorApiLevel = 1 } }
         minSdk = 31
-        androidResources {
-            enable = true
-        }
-        compilerOptions {
-            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-        }
+        androidResources { enable = true }
+        compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
     }
 
     sourceSets {
@@ -65,12 +55,8 @@ kotlin {
             implementation(compose.preview)
             runtimeOnly(libs.maplibre.runtime.opengl.android)
         }
-        jvmMain.dependencies {
-            implementation(compose.desktop.currentOs)
-        }
-        commonTest.dependencies {
-            implementation(libs.kotlin.test)
-        }
+        jvmMain.dependencies { implementation(compose.desktop.currentOs) }
+        commonTest.dependencies { implementation(libs.kotlin.test) }
     }
 }
 

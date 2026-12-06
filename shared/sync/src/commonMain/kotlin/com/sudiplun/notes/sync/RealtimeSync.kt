@@ -17,7 +17,6 @@ import kotlinx.serialization.json.contentOrNull
 
 enum class RealtimeStatus {
     Subscribed,
-
     Error,
 }
 
@@ -47,7 +46,6 @@ class RealtimeSyncCoordinator(
     private val initialRetryMillis: Long = INITIAL_RETRY_MILLIS,
     private val maxRetryMillis: Long = MAX_RETRY_MILLIS,
 ) : RealtimeSync {
-
     private var started = false
     private var starting = false
     private var deviceId = ""
@@ -61,12 +59,13 @@ class RealtimeSyncCoordinator(
         starting = true
         try {
             deviceId = preferences.get(SyncPreferenceKeys.DEVICE_ID).orEmpty()
-            fallbackJob = scope.launch {
-                while (isActive) {
-                    delay(fallbackMillis)
-                    onRemoteChange()
+            fallbackJob =
+                scope.launch {
+                    while (isActive) {
+                        delay(fallbackMillis)
+                        onRemoteChange()
+                    }
                 }
-            }
             started = true
             subscribe(userId)
         } finally {
@@ -78,9 +77,7 @@ class RealtimeSyncCoordinator(
         try {
             listener.subscribe(
                 userId = userId,
-                onInsert = { remoteDeviceId ->
-                    if (remoteDeviceId != deviceId) onRemoteChange()
-                },
+                onInsert = { remoteDeviceId -> if (remoteDeviceId != deviceId) onRemoteChange() },
                 onStatus = ::handleStatus,
             )
             retryJob?.cancel()
@@ -94,11 +91,12 @@ class RealtimeSyncCoordinator(
         if (!started) return
         when (status) {
             RealtimeStatus.Subscribed -> retryMillis = initialRetryMillis
-            RealtimeStatus.Error -> scope.launch {
-                if (!started) return@launch
-                listener.unsubscribe()
-                scheduleRetry()
-            }
+            RealtimeStatus.Error ->
+                scope.launch {
+                    if (!started) return@launch
+                    listener.unsubscribe()
+                    scheduleRetry()
+                }
         }
     }
 
@@ -106,13 +104,14 @@ class RealtimeSyncCoordinator(
         if (retryJob != null || !started) return
         val wait = retryMillis
         retryMillis = minOf(retryMillis * 2, maxRetryMillis)
-        retryJob = scope.launch {
-            delay(wait)
-            retryJob = null
-            if (!started) return@launch
-            val userId = currentUserId() ?: return@launch
-            subscribe(userId)
-        }
+        retryJob =
+            scope.launch {
+                delay(wait)
+                retryJob = null
+                if (!started) return@launch
+                val userId = currentUserId() ?: return@launch
+                subscribe(userId)
+            }
     }
 
     override suspend fun stop() {
@@ -137,7 +136,6 @@ class SupabaseRealtimeListener(
     private val supabase: SupabaseClient,
     private val scope: CoroutineScope,
 ) : RealtimeListener {
-
     private var channel: RealtimeChannel? = null
     private var changesJob: Job? = null
     private var statusJob: Job? = null
@@ -151,25 +149,30 @@ class SupabaseRealtimeListener(
         val newChannel = supabase.channel(CHANNEL)
         channel = newChannel
 
-        changesJob = scope.launch {
-            newChannel.postgresChangeFlow<PostgresAction.Insert>(SCHEMA) {
-                table = TABLE
-                filter("user_id", FilterOperator.EQ, userId)
-            }.collect { insert ->
-                val remoteDeviceId = (insert.record["device_id"] as? JsonPrimitive)?.contentOrNull
-                onInsert(remoteDeviceId)
+        changesJob =
+            scope.launch {
+                newChannel
+                    .postgresChangeFlow<PostgresAction.Insert>(SCHEMA) {
+                        table = TABLE
+                        filter("user_id", FilterOperator.EQ, userId)
+                    }
+                    .collect { insert ->
+                        val remoteDeviceId =
+                            (insert.record["device_id"] as? JsonPrimitive)?.contentOrNull
+                        onInsert(remoteDeviceId)
+                    }
             }
-        }
 
-        statusJob = scope.launch {
-            newChannel.status.collect { status ->
-                when (status) {
-                    RealtimeChannel.Status.SUBSCRIBED -> onStatus(RealtimeStatus.Subscribed)
-                    RealtimeChannel.Status.UNSUBSCRIBED -> onStatus(RealtimeStatus.Error)
-                    else -> Unit
+        statusJob =
+            scope.launch {
+                newChannel.status.collect { status ->
+                    when (status) {
+                        RealtimeChannel.Status.SUBSCRIBED -> onStatus(RealtimeStatus.Subscribed)
+                        RealtimeChannel.Status.UNSUBSCRIBED -> onStatus(RealtimeStatus.Error)
+                        else -> Unit
+                    }
                 }
             }
-        }
 
         newChannel.subscribe()
     }

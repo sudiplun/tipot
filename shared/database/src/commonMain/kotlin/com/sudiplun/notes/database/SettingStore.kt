@@ -3,20 +3,24 @@ package com.sudiplun.notes.database
 import com.sudiplun.notes.core.MapCodec
 
 class SettingStore(private val database: NoteSafeDatabase) {
-    private val queries get() = database.notesQueries
+    private val queries
+        get() = database.notesQueries
 
     fun all(): Map<String, String> =
         queries.selectAllSettings().executeAsList().associate { it.id to it.value_ }
 
-    fun get(key: String): String? =
-        queries.selectSettingById(key).executeAsOneOrNull()?.value_
+    fun get(key: String): String? = queries.selectSettingById(key).executeAsOneOrNull()?.value_
 
     fun get(key: String, default: String): String = get(key) ?: default
 
     fun getBoolean(key: String, default: Boolean = false): Boolean =
         when (get(key)) {
-            "yes", "1", "true" -> true
-            "no", "0", "false" -> false
+            "yes",
+            "1",
+            "true" -> true
+            "no",
+            "0",
+            "false" -> false
             else -> default
         }
 

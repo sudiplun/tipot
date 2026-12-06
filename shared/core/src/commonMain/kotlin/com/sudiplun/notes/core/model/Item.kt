@@ -19,29 +19,30 @@ data class Item(
     val at: Long = MapCodec.nowUtc(),
     val updatedAt: Long = MapCodec.nowUtc(),
 ) {
-    fun toMap(): Map<String, Any?> = mapOf(
-        "id" to id,
-        "group_id" to groupId,
-        "text" to text,
-        "thumbnail" to MapCodec.bytesToBase64(thumbnail),
-        "starred" to starred,
-        "pinned" to pinned,
-        "archived_at" to archivedAt,
-        "type" to type.value,
-        "state" to state,
-        "data" to data,
-        "at" to at,
-        "updated_at" to updatedAt,
-    )
+    fun toMap(): Map<String, Any?> =
+        mapOf(
+            "id" to id,
+            "group_id" to groupId,
+            "text" to text,
+            "thumbnail" to MapCodec.bytesToBase64(thumbnail),
+            "starred" to starred,
+            "pinned" to pinned,
+            "archived_at" to archivedAt,
+            "type" to type.value,
+            "state" to state,
+            "data" to data,
+            "at" to at,
+            "updated_at" to updatedAt,
+        )
 
     companion object {
         fun fromMap(m: Map<String, Any?>): Item {
             val rawType = m["type"]
-            val type = when (rawType) {
-                is ItemType -> rawType
-                else -> ItemType.fromValue((rawType as? Number)?.toInt())
-                    ?: ItemType.TEXT
-            }
+            val type =
+                when (rawType) {
+                    is ItemType -> rawType
+                    else -> ItemType.fromValue((rawType as? Number)?.toInt()) ?: ItemType.TEXT
+                }
             return Item(
                 id = m["id"] as? String ?: Category.randomId(),
                 groupId = MapCodec.getString(m, "group_id"),

@@ -1,27 +1,28 @@
 import java.util.Properties
 
-val dotEnv: Map<String, String> = listOf(rootProject.file(".env"), rootProject.file("../.env"))
-    .firstOrNull { it.isFile }
-    ?.readLines()
-    ?.mapNotNull { line ->
-        val trimmed = line.trim()
-        if (trimmed.isEmpty() || trimmed.startsWith("#")) return@mapNotNull null
-        val index = trimmed.indexOf('=')
-        if (index <= 0) null else trimmed.substring(0, index).trim() to
-            trimmed.substring(index + 1).trim()
-    }
-    ?.toMap()
-    .orEmpty()
+val dotEnv: Map<String, String> =
+    listOf(rootProject.file(".env"), rootProject.file("../.env"))
+        .firstOrNull { it.isFile }
+        ?.readLines()
+        ?.mapNotNull { line ->
+            val trimmed = line.trim()
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) return@mapNotNull null
+            val index = trimmed.indexOf('=')
+            if (index <= 0) null
+            else trimmed.substring(0, index).trim() to trimmed.substring(index + 1).trim()
+        }
+        ?.toMap()
+        .orEmpty()
 
 fun envValue(name: String): String = System.getenv(name) ?: dotEnv[name] ?: ""
 
-val keystoreProperties = Properties().apply {
-    val file = file("keystore.properties")
-    if (file.isFile) file.inputStream().use { load(it) }
-}
+val keystoreProperties =
+    Properties().apply {
+        val file = file("keystore.properties")
+        if (file.isFile) file.inputStream().use { load(it) }
+    }
 
-fun secret(name: String): String? =
-    keystoreProperties.getProperty(name) ?: System.getenv(name)
+fun secret(name: String): String? = keystoreProperties.getProperty(name) ?: System.getenv(name)
 
 val releaseStoreFile = secret("storeFile")?.let { file(it) }
 val hasReleaseSigning = releaseStoreFile?.isFile == true
@@ -33,23 +34,13 @@ plugins {
 }
 
 kotlin {
-    target {
-        compilerOptions {
-            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-        }
-    }
+    target { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 }
 
 android {
     namespace = "com.sudiplun.tipot"
-    compileSdk {
-        version = release(37) {
-            minorApiLevel = 1
-        }
-    }
-    buildFeatures {
-        buildConfig = true
-    }
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
+    buildFeatures { buildConfig = true }
     defaultConfig {
         applicationId = "com.sudiplun.tipot"
         minSdk = 31

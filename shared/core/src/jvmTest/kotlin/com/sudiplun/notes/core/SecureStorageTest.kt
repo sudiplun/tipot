@@ -1,11 +1,11 @@
 package com.sudiplun.notes.core
 
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
 
 class SecureStorageTest {
     private val delegate = FakeSecureStorage()

@@ -28,9 +28,7 @@ class MediaFileIntake(
     private val thumbnails: (ByteArray) -> ByteArray? = { null },
     private val probe: MediaProbe = PlatformMediaProbe,
 ) {
-
-    suspend fun recordingPath(fileName: String): String =
-        mediaPaths.filePath("audio", fileName)
+    suspend fun recordingPath(fileName: String): String = mediaPaths.filePath("audio", fileName)
 
     suspend fun discardRecording(path: String) {
         files.delete(path)
@@ -38,26 +36,27 @@ class MediaFileIntake(
 
     suspend fun prepare(sourcePath: String, displayName: String? = null): PreparedMedia? {
         val bytes = files.read(sourcePath) ?: return null
-        val title = displayName?.takeIf { it.isNotBlank() }
-            ?: sourcePath.substringAfterLast('/')
+        val title = displayName?.takeIf { it.isNotBlank() } ?: sourcePath.substringAfterLast('/')
         val mime = MimeTypes.fromName(title) ?: MimeTypes.UNKNOWN
         val extension = MimeTypes.extension(title)
-        val fileName = Sha256.hex(Sha256.hash(bytes)) +
-            if (extension.isEmpty()) "" else ".$extension"
+        val fileName =
+            Sha256.hex(Sha256.hash(bytes)) + if (extension.isEmpty()) "" else ".$extension"
         val path = mediaPaths.filePath(MimeTypes.directory(mime), fileName)
         if (!files.exists(path)) files.write(path, bytes)
-        val type = when {
-            MimeTypes.isImage(mime) -> ItemType.IMAGE
-            MimeTypes.isVideo(mime) -> ItemType.VIDEO
-            MimeTypes.isAudio(mime) -> ItemType.AUDIO
-            else -> ItemType.DOCUMENT
-        }
+        val type =
+            when {
+                MimeTypes.isImage(mime) -> ItemType.IMAGE
+                MimeTypes.isVideo(mime) -> ItemType.VIDEO
+                MimeTypes.isAudio(mime) -> ItemType.AUDIO
+                else -> ItemType.DOCUMENT
+            }
         val video = if (type == ItemType.VIDEO) probe.video(path) else null
-        val audioDuration = if (type == ItemType.AUDIO) {
-            probe.audioDurationSeconds(path)
-        } else {
-            null
-        }
+        val audioDuration =
+            if (type == ItemType.AUDIO) {
+                probe.audioDurationSeconds(path)
+            } else {
+                null
+            }
         return PreparedMedia(
             path = path,
             fileName = fileName,
@@ -65,11 +64,12 @@ class MediaFileIntake(
             size = bytes.size.toLong(),
             mime = mime,
             type = type,
-            thumbnail = when (type) {
-                ItemType.IMAGE -> thumbnails(bytes)
-                ItemType.VIDEO -> video?.thumbnail
-                else -> null
-            },
+            thumbnail =
+                when (type) {
+                    ItemType.IMAGE -> thumbnails(bytes)
+                    ItemType.VIDEO -> video?.thumbnail
+                    else -> null
+                },
             aspect = video?.aspect,
             durationSeconds = video?.durationSeconds ?: audioDuration,
         )

@@ -4,7 +4,6 @@ import kotlin.math.absoluteValue
 import kotlin.math.min
 
 object WaveformSamples {
-
     private const val RIFF_HEADER_BYTES = 12
     private const val FMT_CHUNK_BYTES = 16
     private const val DEFAULT_BUCKETS = 96
@@ -50,9 +49,10 @@ object WaveformSamples {
         var maxPeak = 0f
         for (i in 0 until count) {
             val start = (i.toLong() * frames / count).toInt()
-            val end = (((i + 1).toLong() * frames / count).toInt())
-                .coerceAtLeast(start + 1)
-                .coerceAtMost(frames)
+            val end =
+                (((i + 1).toLong() * frames / count).toInt())
+                    .coerceAtLeast(start + 1)
+                    .coerceAtMost(frames)
             var bucketPeak = 0f
             for (frame in start until end) {
                 for (channel in 0 until channels) {
@@ -72,8 +72,7 @@ object WaveformSamples {
         return peaks
     }
 
-    private fun ascii(bytes: ByteArray, at: Int): String =
-        String(bytes, at, 4, Charsets.US_ASCII)
+    private fun ascii(bytes: ByteArray, at: Int): String = String(bytes, at, 4, Charsets.US_ASCII)
 
     private fun readInt(bytes: ByteArray, at: Int): Int =
         (bytes[at].toInt() and 0xFF) or

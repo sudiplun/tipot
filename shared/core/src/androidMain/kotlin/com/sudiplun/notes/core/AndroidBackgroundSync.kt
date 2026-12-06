@@ -12,33 +12,26 @@ import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
 
 class AndroidBackgroundSync(context: Context) : BackgroundSync {
-
     private val workManager = WorkManager.getInstance(context.applicationContext)
 
     override suspend fun enable() {
-        workManager.enqueueUniquePeriodicWork(
-            WORK_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
-            request(),
-        )
+        workManager.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request())
     }
 
     override suspend fun disable() {
         workManager.cancelUniqueWork(WORK_NAME)
     }
 
-    private fun request() = PeriodicWorkRequestBuilder<SyncWorker>(
-        INTERVAL_MINUTES,
-        TimeUnit.MINUTES,
-    )
-        .setConstraints(
-            Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.CONNECTED)
-                .setRequiresBatteryNotLow(true)
-                .build(),
-        )
-        .setBackoffCriteria(BackoffPolicy.LINEAR, INTERVAL_MINUTES, TimeUnit.MINUTES)
-        .build()
+    private fun request() =
+        PeriodicWorkRequestBuilder<SyncWorker>(INTERVAL_MINUTES, TimeUnit.MINUTES)
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .setRequiresBatteryNotLow(true)
+                    .build()
+            )
+            .setBackoffCriteria(BackoffPolicy.LINEAR, INTERVAL_MINUTES, TimeUnit.MINUTES)
+            .build()
 
     private companion object {
         const val WORK_NAME = "dataSync"
@@ -47,15 +40,11 @@ class AndroidBackgroundSync(context: Context) : BackgroundSync {
 }
 
 object BackgroundSyncTrigger {
-    @Volatile
-    var handler: (suspend () -> Unit)? = null
+    @Volatile var handler: (suspend () -> Unit)? = null
 }
 
-class SyncWorker(
-    context: Context,
-    parameters: WorkerParameters,
-) : CoroutineWorker(context, parameters) {
-
+class SyncWorker(context: Context, parameters: WorkerParameters) :
+    CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         val handler = BackgroundSyncTrigger.handler ?: return Result.success()
         return runCatching { handler() }

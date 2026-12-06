@@ -17,12 +17,13 @@ import io.github.jan.supabase.auth.SessionManager
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.functions.Functions
-import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.storage.Storage
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
+import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,26 +36,22 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
-import kotlin.time.Clock
 
-class SyncSession(
-    val userId: String,
-    val deviceId: String,
-    val masterKey: ByteArray,
-)
+class SyncSession(val userId: String, val deviceId: String, val masterKey: ByteArray)
 
 fun interface DeviceStatusApi {
     suspend fun status(deviceId: String): Int
 }
 
-@Serializable
-private data class DeviceStatusRow(val status: Int = 0)
+@Serializable private data class DeviceStatusRow(val status: Int = 0)
 
 private fun supabaseDeviceStatusApi(client: SupabaseClient): DeviceStatusApi =
     DeviceStatusApi { deviceId ->
-        client.from("devices")
+        client
+            .from("devices")
             .select { filter { eq("id", deviceId) } }
-            .decodeSingleOrNull<DeviceStatusRow>()?.status ?: 0
+            .decodeSingleOrNull<DeviceStatusRow>()
+            ?.status ?: 0
     }
 
 interface SyncSessionProvider {
@@ -67,13 +64,11 @@ class SupabaseSyncSession(
     private val secureStorage: SecureStorage,
     private val preferences: SyncPreferences,
 ) : SyncSessionProvider {
-
     override suspend fun current(): SyncSession? {
         supabase.auth.awaitInitialization()
         val userId = supabase.auth.currentUserOrNull()?.id ?: return null
-        val deviceId = preferences.get(SyncPreferenceKeys.DEVICE_ID)
-            ?.takeIf { it.isNotEmpty() }
-            ?: return null
+        val deviceId =
+            preferences.get(SyncPreferenceKeys.DEVICE_ID)?.takeIf { it.isNotEmpty() } ?: return null
         val encoded = secureStorage.read(masterKeyKeyFor(userId)) ?: return null
         val masterKey = runCatching { Base64.decode(encoded) }.getOrNull() ?: return null
         return SyncSession(userId, deviceId, masterKey)
@@ -89,9 +84,7 @@ fun createNoteSafeSupabaseClient(
     sessionManager: SessionManager? = null,
 ): SupabaseClient =
     createSupabaseClient(config.supabaseUrl, config.supabaseKey) {
-        install(Auth) {
-            if (sessionManager != null) this.sessionManager = sessionManager
-        }
+        install(Auth) { if (sessionManager != null) this.sessionManager = sessionManager }
         install(Postgrest)
         install(Storage)
         install(Realtime)
@@ -112,9 +105,10 @@ class SyncContainer(
     private val crypto: CryptoService = CryptoService(),
     private val queryDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val sessionFactory: (SupabaseClient, SyncPreferences) -> SyncSessionProvider =
-        { client, preferences -> SupabaseSyncSession(client, secureStorage, preferences) },
+        { client, preferences ->
+            SupabaseSyncSession(client, secureStorage, preferences)
+        },
 ) {
-
     private val _status = MutableStateFlow(SyncStatus())
     val status: StateFlow<SyncStatus> = _status.asStateFlow()
 
@@ -148,8 +142,7 @@ class SyncContainer(
     suspend fun downloadMedia(itemId: String): Boolean {
         val store = database ?: return false
         val userId = sessionRef?.userId ?: return false
-        val row = store.notesQueries.selectItemById(itemId).executeAsOneOrNull()
-            ?: return false
+        val row = store.notesQueries.selectItemById(itemId).executeAsOneOrNull() ?: return false
         val data = MediaData.parse(row.data_) ?: return false
         val name = data.name ?: return false
         val path = data.path ?: return false
@@ -178,58 +171,63 @@ class SyncContainer(
         val mediaPaths: LocalMediaPaths,
     )
 
-    suspend fun start() = startMutex.withLock {
-        if (boot == null) {
-            val client = createClient(config)
-            val (opened, backend, paths) = withContext(queryDispatcher) {
-                val openedDb = openNoteSafeDatabase(driverFactory)
-                val fts = FtsManager(openedDb.driver)
-                val ftsType = fts.ensureBackend()
-                Triple(openedDb, fts to ftsType, mediaPaths())
+    suspend fun start() =
+        startMutex.withLock {
+            if (boot == null) {
+                val client = createClient(config)
+                val (opened, backend, paths) =
+                    withContext(queryDispatcher) {
+                        val openedDb = openNoteSafeDatabase(driverFactory)
+                        val fts = FtsManager(openedDb.driver)
+                        val ftsType = fts.ensureBackend()
+                        Triple(openedDb, fts to ftsType, mediaPaths())
+                    }
+                val database = opened.database
+                this.database = database
+                val (fts, ftsType) = backend
+                ftsBackend = ftsType
+                val preferences = SqlDelightSyncPreferences(database)
+                this.client = client
+                this.preferences = preferences
+                boot =
+                    Boot(
+                        database = database,
+                        preferences = preferences,
+                        client = client,
+                        sessionProvider = sessionFactory(client, preferences),
+                        mediaPaths = paths,
+                    )
+                mediaIntake = MediaFileIntake(paths, fileSystem, ImageThumbnails::create)
+                settings = SettingStore(database)
+                backup =
+                    archives?.let {
+                        BackupService(
+                            database = database,
+                            secureStorage = secureStorage,
+                            files = fileSystem,
+                            archives = it,
+                            documentsDir = documentsDir,
+                        )
+                    }
+                val builtNotes =
+                    NotesStore(
+                        database = database,
+                        changes = ChangeQueue(database),
+                        enqueuer = ChangeEnqueuer(crypto),
+                        preferences = preferences,
+                        session = { sessionRef },
+                        onChanged = { engine?.scheduleSync() },
+                        queryDispatcher = queryDispatcher,
+                        fts = fts,
+                        ftsBackend = ftsBackend ?: FtsBackend.PLAIN,
+                        mediaPaths = paths,
+                        files = fileSystem,
+                    )
+                notes = builtNotes
+                _notesFlow.value = builtNotes
             }
-            val database = opened.database
-            this.database = database
-            val (fts, ftsType) = backend
-            ftsBackend = ftsType
-            val preferences = SqlDelightSyncPreferences(database)
-            this.client = client
-            this.preferences = preferences
-            boot = Boot(
-                database = database,
-                preferences = preferences,
-                client = client,
-                sessionProvider = sessionFactory(client, preferences),
-                mediaPaths = paths,
-            )
-            mediaIntake = MediaFileIntake(paths, fileSystem, ImageThumbnails::create)
-            settings = SettingStore(database)
-            backup = archives?.let {
-                BackupService(
-                    database = database,
-                    secureStorage = secureStorage,
-                    files = fileSystem,
-                    archives = it,
-                    documentsDir = documentsDir,
-                )
-            }
-            val builtNotes = NotesStore(
-                database = database,
-                changes = ChangeQueue(database),
-                enqueuer = ChangeEnqueuer(crypto),
-                preferences = preferences,
-                session = { sessionRef },
-                onChanged = { engine?.scheduleSync() },
-                queryDispatcher = queryDispatcher,
-                fts = fts,
-                ftsBackend = ftsBackend ?: FtsBackend.PLAIN,
-                mediaPaths = paths,
-                files = fileSystem,
-            )
-            notes = builtNotes
-            _notesFlow.value = builtNotes
+            ensureEngine()
         }
-        ensureEngine()
-    }
 
     suspend fun syncOnce() {
         start()
@@ -285,9 +283,7 @@ class SyncContainer(
         val built = buildEngine(boot, session)
         sessionRef = session
         engine = built
-        mirrorJob = scope.launch {
-            built.status.collect { _status.value = it }
-        }
+        mirrorJob = scope.launch { built.status.collect { _status.value = it } }
         built.start(config)
         return built
     }
@@ -297,40 +293,44 @@ class SyncContainer(
         val changes = ChangeQueue(database)
         val masterKey = { sessionRef?.masterKey }
 
-        val map = MapSyncService(
-            crypto = crypto,
-            changes = changes,
-            remote = SupabaseRemoteSyncApi(boot.client),
-            preferences = boot.preferences,
-            store = SqlDelightLocalRowStore(database, boot.mediaPaths),
-            userId = session.userId,
-            deviceId = session.deviceId,
-            masterKey = masterKey,
-            nowIso = { Clock.System.now().toString() },
-        )
-        val thumbnails = ThumbnailService(
-            crypto = crypto,
-            changes = changes,
-            local = SqlDelightThumbnailStore(database),
-            remote = SupabaseThumbnailApi(boot.client),
-            masterKey = masterKey,
-        )
-        val files = FileService(
-            crypto = crypto,
-            changes = changes,
-            local = SqlDelightFileStore(database),
-            remote = SupabaseFileApi(boot.client),
-            files = fileSystem,
-            masterKey = masterKey,
-        )
+        val map =
+            MapSyncService(
+                crypto = crypto,
+                changes = changes,
+                remote = SupabaseRemoteSyncApi(boot.client),
+                preferences = boot.preferences,
+                store = SqlDelightLocalRowStore(database, boot.mediaPaths),
+                userId = session.userId,
+                deviceId = session.deviceId,
+                masterKey = masterKey,
+                nowIso = { Clock.System.now().toString() },
+            )
+        val thumbnails =
+            ThumbnailService(
+                crypto = crypto,
+                changes = changes,
+                local = SqlDelightThumbnailStore(database),
+                remote = SupabaseThumbnailApi(boot.client),
+                masterKey = masterKey,
+            )
+        val files =
+            FileService(
+                crypto = crypto,
+                changes = changes,
+                local = SqlDelightFileStore(database),
+                remote = SupabaseFileApi(boot.client),
+                files = fileSystem,
+                masterKey = masterKey,
+            )
         fileSteps = files
-        val realtime = RealtimeSyncCoordinator(
-            listener = SupabaseRealtimeListener(boot.client, scope),
-            preferences = boot.preferences,
-            scope = scope,
-            currentUserId = { sessionRef?.userId },
-            onRemoteChange = { engine?.let { scope.launch { it.triggerSync() } } },
-        )
+        val realtime =
+            RealtimeSyncCoordinator(
+                listener = SupabaseRealtimeListener(boot.client, scope),
+                preferences = boot.preferences,
+                scope = scope,
+                currentUserId = { sessionRef?.userId },
+                onRemoteChange = { engine?.let { scope.launch { it.triggerSync() } } },
+            )
         return DefaultSyncEngine(
             steps = map,
             thumbnails = thumbnails,
@@ -346,8 +346,8 @@ class SyncContainer(
 
     private suspend fun checkDeviceStatus(boot: Boot): Boolean {
         val deviceId = boot.preferences.get(SyncPreferenceKeys.DEVICE_ID) ?: return false
-        val status = runCatching { deviceStatuses(boot.client).status(deviceId) }
-            .getOrNull() ?: return false
+        val status =
+            runCatching { deviceStatuses(boot.client).status(deviceId) }.getOrNull() ?: return false
         if (status != 0) return false
         boot.database.notesQueries.deleteAllCategories()
         onDeviceRemoved?.invoke()

@@ -2,12 +2,12 @@ package com.sudiplun.notes.sync
 
 import java.io.File
 import java.nio.file.Files
-import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
 
 class JvmMediaPathsTest {
     private val root: File = Files.createTempDirectory("ntsmedia-paths").toFile()
@@ -22,10 +22,7 @@ class JvmMediaPathsTest {
         val paths = JvmMediaPaths(root, "ntsmedia")
         val path = paths.filePath("image", "pic.png")
 
-        assertEquals(
-            File(File(File(root, "ntsmedia"), "image"), "pic.png").path,
-            path,
-        )
+        assertEquals(File(File(File(root, "ntsmedia"), "image"), "pic.png").path, path)
         assertFalse(paths.exists(path))
 
         File(path).apply {

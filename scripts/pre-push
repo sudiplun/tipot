@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+GRADLE_ARGS=(--console=plain)
+if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
+    GRADLE_ARGS+=("-Dorg.gradle.java.home=$JAVA_HOME")
+elif [ -d /usr/lib/jvm/java-27-openjdk ]; then
+    GRADLE_ARGS+=("-Dorg.gradle.java.home=/usr/lib/jvm/java-27-openjdk")
+elif command -v java >/dev/null 2>&1; then
+    JAVA_BIN="$(readlink -f "$(command -v java)")"
+    GRADLE_ARGS+=("-Dorg.gradle.java.home=$(dirname "$(dirname "$JAVA_BIN")")")
+fi
+
+echo ">>> Formatting codebase (spotlessApply)..."
+./gradlew spotlessApply "${GRADLE_ARGS[@]}"
+
+if ! git diff --quiet; then
+    echo ""
+    echo "Error: spotlessApply formatted files in the working tree." >&2
+    echo "Please review and commit the formatted changes, then push again." >&2
+    git status --short >&2
+    exit 1
+fi
+
+echo ">>> Running all tests (testAll)..."
+./gradlew testAll "${GRADLE_ARGS[@]}"
+
+echo ">>> pre-push checks passed."

@@ -14,9 +14,7 @@ object DateSections {
     ): List<DateSection> {
         val groups = linkedMapOf<LocalDate, MutableList<Item>>()
         for (item in items) {
-            val date = Instant.fromEpochMilliseconds(item.at)
-                .toLocalDateTime(timeZone)
-                .date
+            val date = Instant.fromEpochMilliseconds(item.at).toLocalDateTime(timeZone).date
             groups.getOrPut(date) { mutableListOf() }.add(item)
         }
         return groups.map { DateSection(it.key, it.value) }

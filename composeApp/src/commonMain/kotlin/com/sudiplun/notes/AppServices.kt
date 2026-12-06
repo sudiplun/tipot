@@ -1,13 +1,13 @@
 package com.sudiplun.notes
 
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.sudiplun.notes.account.AccountController
 import com.sudiplun.notes.core.BackgroundSync
 import com.sudiplun.notes.core.BiometricAuthGuard
 import com.sudiplun.notes.core.LocationAccess
 import com.sudiplun.notes.core.SecureStorage
 import com.sudiplun.notes.core.SecureStorageDefaults
 import com.sudiplun.notes.core.SystemIntegrations
-import com.sudiplun.notes.account.AccountController
 import com.sudiplun.notes.database.SettingStore
 import com.sudiplun.notes.sync.BackupService
 import com.sudiplun.notes.sync.SyncContainer
@@ -27,11 +27,14 @@ class AppServices(
     private val scope: CoroutineScope,
     private val backgroundSyncTask: suspend () -> Unit = {},
 ) {
-    val location: LocationAccess get() = LocationAccess(integrations.location)
+    val location: LocationAccess
+        get() = LocationAccess(integrations.location)
 
-    val settings: SettingStore? get() = sync?.settings
+    val settings: SettingStore?
+        get() = sync?.settings
 
-    val backup: BackupService? get() = sync?.backup
+    val backup: BackupService?
+        get() = sync?.backup
 
     private var started = false
 
@@ -53,6 +56,7 @@ class AppServices(
         secureStorage.read(SecureStorageDefaults.MEDIA_DIR) ?: "ntsmedia"
 }
 
-val LocalAppServices = staticCompositionLocalOf<AppServices> {
-    error("AppServices was not provided; construct it in the platform entry point.")
-}
+val LocalAppServices =
+    staticCompositionLocalOf<AppServices> {
+        error("AppServices was not provided; construct it in the platform entry point.")
+    }

@@ -1,6 +1,7 @@
 package com.sudiplun.notes.sync
 
 import com.sudiplun.notes.database.ChangeQueue
+import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -11,7 +12,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlin.time.Clock
 
 class DefaultSyncEngine(
     private val steps: MapSyncSteps,
@@ -46,10 +46,11 @@ class DefaultSyncEngine(
 
     override fun scheduleSync() {
         debounceJob?.cancel()
-        debounceJob = scope.launch {
-            delay(debounceMillis)
-            triggerSync()
-        }
+        debounceJob =
+            scope.launch {
+                delay(debounceMillis)
+                triggerSync()
+            }
     }
 
     override suspend fun triggerSync() = runCycle()
@@ -75,19 +76,17 @@ class DefaultSyncEngine(
 
             realtime?.ensureStarted()
 
-            _status.value = _status.value.copy(
-                running = true,
-                pendingChanges = changes.count().toInt(),
-                error = null,
-            )
+            _status.value =
+                _status.value.copy(
+                    running = true,
+                    pendingChanges = changes.count().toInt(),
+                    error = null,
+                )
 
             coroutineScope {
                 val heartbeat = launch {
                     while (isActive) {
-                        preferences.put(
-                            SyncPreferenceKeys.SYNC_RUNNING_AT,
-                            nowMillis().toString(),
-                        )
+                        preferences.put(SyncPreferenceKeys.SYNC_RUNNING_AT, nowMillis().toString())
                         delay(heartbeatMillis)
                     }
                 }
@@ -121,11 +120,12 @@ class DefaultSyncEngine(
             _events.tryEmit(SyncEvent.Failed(reason))
         } finally {
             syncing = false
-            _status.value = _status.value.copy(
-                running = false,
-                lastSyncedAt = if (success) nowMillis() else _status.value.lastSyncedAt,
-                pendingChanges = changes.count().toInt(),
-            )
+            _status.value =
+                _status.value.copy(
+                    running = false,
+                    lastSyncedAt = if (success) nowMillis() else _status.value.lastSyncedAt,
+                    pendingChanges = changes.count().toInt(),
+                )
         }
     }
 }

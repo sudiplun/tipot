@@ -93,9 +93,9 @@ import com.sudiplun.notes.resources.storageUsedTotalFormat
 import com.sudiplun.notes.resources.submitLabel
 import com.sudiplun.notes.resources.subscribeLabel
 import com.sudiplun.notes.resources.viewAccessKeyLabel
+import kotlin.math.roundToLong
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
-import kotlin.math.roundToLong
 
 private enum class AccountSubScreen {
     Overview,
@@ -115,35 +115,40 @@ fun AccountStatusDialog(
 
     Dialog(
         onDismissRequest = {
-            if (screen == AccountSubScreen.Overview) onDismiss() else screen = AccountSubScreen.Overview
+            if (screen == AccountSubScreen.Overview) onDismiss()
+            else screen = AccountSubScreen.Overview
         },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         when (screen) {
-            AccountSubScreen.Overview -> AccountOverviewScreen(
-                controller = controller,
-                onManageDevices = { screen = AccountSubScreen.Devices },
-                onViewAccessKey = { screen = AccountSubScreen.ViewAccessKey },
-                onChangeKeyPassword = { screen = AccountSubScreen.ChangeKeyPassword },
-                onSignOut = {
-                    onDismiss()
-                    onSignOut()
-                },
-                onBack = onDismiss,
-            )
-            AccountSubScreen.Devices -> RegisteredDevicesScreen(
-                controller = controller,
-                timeFormat = timeFormat,
-                onBack = { screen = AccountSubScreen.Overview },
-            )
-            AccountSubScreen.ViewAccessKey -> ViewAccessKeyScreen(
-                controller = controller,
-                onBack = { screen = AccountSubScreen.Overview },
-            )
-            AccountSubScreen.ChangeKeyPassword -> ChangeKeyPasswordScreen(
-                controller = controller,
-                onBack = { screen = AccountSubScreen.Overview },
-            )
+            AccountSubScreen.Overview ->
+                AccountOverviewScreen(
+                    controller = controller,
+                    onManageDevices = { screen = AccountSubScreen.Devices },
+                    onViewAccessKey = { screen = AccountSubScreen.ViewAccessKey },
+                    onChangeKeyPassword = { screen = AccountSubScreen.ChangeKeyPassword },
+                    onSignOut = {
+                        onDismiss()
+                        onSignOut()
+                    },
+                    onBack = onDismiss,
+                )
+            AccountSubScreen.Devices ->
+                RegisteredDevicesScreen(
+                    controller = controller,
+                    timeFormat = timeFormat,
+                    onBack = { screen = AccountSubScreen.Overview },
+                )
+            AccountSubScreen.ViewAccessKey ->
+                ViewAccessKeyScreen(
+                    controller = controller,
+                    onBack = { screen = AccountSubScreen.Overview },
+                )
+            AccountSubScreen.ChangeKeyPassword ->
+                ChangeKeyPasswordScreen(
+                    controller = controller,
+                    onBack = { screen = AccountSubScreen.Overview },
+                )
         }
     }
 }
@@ -182,27 +187,24 @@ private fun AccountOverviewScreen(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(Res.string.accountMenuItemLabel)) },
-                navigationIcon = {
-                    TextButton(onClick = onBack) {
-                        Text("←")
-                    }
-                },
+                navigationIcon = { TextButton(onClick = onBack) { Text("←") } },
             )
-        },
+        }
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
             when {
                 loading -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-                failed -> Column(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Text(stringResource(Res.string.couldNotFetchDetailsMessage))
-                    Button(onClick = ::reload) {
-                        Text(stringResource(Res.string.retryButtonLabel))
+                failed ->
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Text(stringResource(Res.string.couldNotFetchDetailsMessage))
+                        Button(onClick = ::reload) {
+                            Text(stringResource(Res.string.retryButtonLabel))
+                        }
                     }
-                }
                 else -> {
                     val status = planStatus
                     Column(modifier = Modifier.fillMaxSize()) {
@@ -224,11 +226,14 @@ private fun AccountOverviewScreen(
                                 style = MaterialTheme.typography.titleMedium,
                             )
                             Spacer(Modifier.height(8.dp))
-                            val ratio = if (status.totalStorageBytes > 0) {
-                                (status.usedStorageBytes.toFloat() / status.totalStorageBytes.toFloat()).coerceIn(0f, 1f)
-                            } else {
-                                0f
-                            }
+                            val ratio =
+                                if (status.totalStorageBytes > 0) {
+                                    (status.usedStorageBytes.toFloat() /
+                                            status.totalStorageBytes.toFloat())
+                                        .coerceIn(0f, 1f)
+                                } else {
+                                    0f
+                                }
                             LinearProgressIndicator(
                                 progress = { ratio },
                                 modifier = Modifier.fillMaxWidth().height(10.dp),
@@ -244,7 +249,9 @@ private fun AccountOverviewScreen(
                             )
                         } else {
                             ListItem(
-                                headlineContent = { Text(stringResource(Res.string.subscribeLabel)) },
+                                headlineContent = {
+                                    Text(stringResource(Res.string.subscribeLabel))
+                                }
                             )
                         }
                         HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
@@ -256,13 +263,15 @@ private fun AccountOverviewScreen(
                                         stringResource(Res.string.planExpiredRenewLabel),
                                         color = MaterialTheme.colorScheme.error,
                                     )
-                                },
+                                }
                             )
                             HorizontalDivider()
                         }
 
                         ListItem(
-                            headlineContent = { Text(stringResource(Res.string.manageDevicesLabel)) },
+                            headlineContent = {
+                                Text(stringResource(Res.string.manageDevicesLabel))
+                            },
                             trailingContent = { Text("›") },
                             modifier = Modifier.clickable(onClick = onManageDevices),
                         )
@@ -277,18 +286,19 @@ private fun AccountOverviewScreen(
                                                 Res.string.viewAccessKeyLabel
                                             } else {
                                                 Res.string.changeKeyPasswordLabel
-                                            },
-                                        ),
+                                            }
+                                        )
                                     )
                                 },
                                 trailingContent = { Text("›") },
-                                modifier = Modifier.clickable {
-                                    if (status.keyType == KeyType.ACCESS_KEY) {
-                                        onViewAccessKey()
-                                    } else {
-                                        onChangeKeyPassword()
-                                    }
-                                },
+                                modifier =
+                                    Modifier.clickable {
+                                        if (status.keyType == KeyType.ACCESS_KEY) {
+                                            onViewAccessKey()
+                                        } else {
+                                            onChangeKeyPassword()
+                                        }
+                                    },
                             )
                             HorizontalDivider()
                         }
@@ -344,63 +354,69 @@ fun RegisteredDevicesScreen(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(Res.string.registeredDevicesTitle)) },
-                navigationIcon = {
-                    TextButton(onClick = onBack) {
-                        Text("←")
-                    }
-                },
+                navigationIcon = { TextButton(onClick = onBack) { Text("←") } },
             )
         },
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             when {
                 loading -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-                devices.isEmpty() -> Text(
-                    stringResource(Res.string.noDevicesFoundMessage),
-                    modifier = Modifier.align(Alignment.Center),
-                )
-                else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    items(devices, key = { it.id }) { device ->
-                        val enabled = device.status == 1
-                        ListItem(
-                            headlineContent = { Text(device.title) },
-                            supportingContent = { Text(formatDateTime(device.lastAt, timeFormat)) },
-                            trailingContent = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        stringResource(
-                                            if (enabled) Res.string.enabledLabel else Res.string.disabledLabel,
-                                        ),
-                                        color = if (enabled) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.error
-                                        },
-                                    )
-                                    if (enabled) {
-                                        TextButton(
-                                            onClick = {
-                                                if (device.id == currentDeviceId) {
-                                                    scope.launch {
-                                                        snackbarHostState.showSnackbar(cannotRemoveMessage)
-                                                    }
+                devices.isEmpty() ->
+                    Text(
+                        stringResource(Res.string.noDevicesFoundMessage),
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                else ->
+                    LazyColumn(modifier = Modifier.fillMaxSize()) {
+                        items(devices, key = { it.id }) { device ->
+                            val enabled = device.status == 1
+                            ListItem(
+                                headlineContent = { Text(device.title) },
+                                supportingContent = {
+                                    Text(formatDateTime(device.lastAt, timeFormat))
+                                },
+                                trailingContent = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            stringResource(
+                                                if (enabled) Res.string.enabledLabel
+                                                else Res.string.disabledLabel
+                                            ),
+                                            color =
+                                                if (enabled) {
+                                                    MaterialTheme.colorScheme.primary
                                                 } else {
-                                                    pendingRemove = device
+                                                    MaterialTheme.colorScheme.error
+                                                },
+                                        )
+                                        if (enabled) {
+                                            TextButton(
+                                                onClick = {
+                                                    if (device.id == currentDeviceId) {
+                                                        scope.launch {
+                                                            snackbarHostState.showSnackbar(
+                                                                cannotRemoveMessage
+                                                            )
+                                                        }
+                                                    } else {
+                                                        pendingRemove = device
+                                                    }
                                                 }
-                                            },
-                                        ) {
-                                            Text(
-                                                stringResource(Res.string.deleteGroupButtonLabel),
-                                                color = MaterialTheme.colorScheme.error,
-                                            )
+                                            ) {
+                                                Text(
+                                                    stringResource(
+                                                        Res.string.deleteGroupButtonLabel
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.error,
+                                                )
+                                            }
                                         }
                                     }
-                                }
-                            },
-                        )
-                        HorizontalDivider()
+                                },
+                            )
+                            HorizontalDivider()
+                        }
                     }
-                }
             }
         }
     }
@@ -425,9 +441,12 @@ fun RegisteredDevicesScreen(
                                 snackbarHostState.showSnackbar(tryAgainMessage)
                             }
                         }
-                    },
+                    }
                 ) {
-                    Text(stringResource(Res.string.okButtonLabel), color = MaterialTheme.colorScheme.error)
+                    Text(
+                        stringResource(Res.string.okButtonLabel),
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
             },
             dismissButton = {
@@ -441,30 +460,21 @@ fun RegisteredDevicesScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ViewAccessKeyScreen(
-    controller: AccountController,
-    onBack: () -> Unit,
-) {
+private fun ViewAccessKeyScreen(controller: AccountController, onBack: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var words by remember { mutableStateOf<String?>(null) }
     val copiedMessage = stringResource(Res.string.copiedToClipboard)
 
-    LaunchedEffect(controller) {
-        words = controller.currentAccessKeyWords()
-    }
+    LaunchedEffect(controller) { words = controller.currentAccessKeyWords() }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(Res.string.accessKeyTitle)) },
-                navigationIcon = {
-                    TextButton(onClick = onBack) {
-                        Text("←")
-                    }
-                },
+                navigationIcon = { TextButton(onClick = onBack) { Text("←") } },
             )
         },
     ) { padding ->
@@ -493,34 +503,28 @@ private fun ViewAccessKeyScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ChangeKeyPasswordScreen(
-    controller: AccountController,
-    onBack: () -> Unit,
-) {
+private fun ChangeKeyPasswordScreen(controller: AccountController, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<AccountError?>(null) }
-    val examples = listOf(
-        stringResource(Res.string.passwordExample1),
-        stringResource(Res.string.passwordExample2),
-        stringResource(Res.string.passwordExample3),
-        stringResource(Res.string.passwordExample4),
-    )
+    val examples =
+        listOf(
+            stringResource(Res.string.passwordExample1),
+            stringResource(Res.string.passwordExample2),
+            stringResource(Res.string.passwordExample3),
+            stringResource(Res.string.passwordExample4),
+        )
     val check = PasswordRules.check(password)
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(Res.string.changeKeyPasswordLabel)) },
-                navigationIcon = {
-                    TextButton(onClick = onBack) {
-                        Text("←")
-                    }
-                },
+                navigationIcon = { TextButton(onClick = onBack) { Text("←") } },
             )
-        },
+        }
     ) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding).padding(20.dp),
@@ -564,7 +568,8 @@ private fun ChangeKeyPasswordScreen(
                 onClick = {
                     busy = true
                     scope.launch {
-                        val result = controller.changePasswordKey(password, confirmPassword, examples)
+                        val result =
+                            controller.changePasswordKey(password, confirmPassword, examples)
                         busy = false
                         if (result == null) onBack() else error = result
                     }
@@ -585,7 +590,9 @@ private fun ChangeKeyPasswordScreen(
 private fun RuleCheckRow(label: String, satisfied: Boolean) {
     Text(
         text = "${if (satisfied) "✓" else "•"} $label",
-        color = if (satisfied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        color =
+            if (satisfied) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodySmall,
     )
 }

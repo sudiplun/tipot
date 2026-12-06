@@ -8,15 +8,9 @@ kotlin {
     jvm()
     android {
         namespace = "com.sudiplun.notes.crypto"
-        compileSdk {
-            version = release(37) {
-                minorApiLevel = 1
-            }
-        }
+        compileSdk { version = release(37) { minorApiLevel = 1 } }
         minSdk = 31
-        compilerOptions {
-            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-        }
+        compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
     }
 
     sourceSets {
@@ -40,12 +34,8 @@ kotlin {
             implementation(projects.shared.core)
             implementation(libs.kotlinx.serialization.json)
         }
-        commonTest.dependencies {
-            implementation(libs.kotlin.test)
-        }
-        jvmMain.dependencies {
-            runtimeOnly(libs.lazysodium.java)
-        }
+        commonTest.dependencies { implementation(libs.kotlin.test) }
+        jvmMain.dependencies { runtimeOnly(libs.lazysodium.java) }
         androidMain.dependencies {
             implementation("com.goterl:lazysodium-android:${libs.versions.lazysodium.get()}") {
                 exclude(group = "net.java.dev.jna", module = "jna")

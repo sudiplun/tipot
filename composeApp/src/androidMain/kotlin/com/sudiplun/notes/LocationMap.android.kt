@@ -2,7 +2,6 @@ package com.sudiplun.notes
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,7 +28,8 @@ import org.maplibre.spatialk.geojson.Position
 
 actual val platformHasMapPicker: Boolean = true
 
-private const val OSM_STYLE = """
+private const val OSM_STYLE =
+    """
 {
   "version": 8,
   "sources": {
@@ -56,55 +56,46 @@ actual fun LocationMap(
     onSelect: (GeoPosition) -> Unit,
     modifier: Modifier,
 ) {
-    val initial = remember(selected.latitude, selected.longitude) {
-        CameraPosition(
-            center = Position(selected.longitude, selected.latitude),
-            zoom = INITIAL_ZOOM,
-        )
-    }
-    val state = rememberMapState(
-        baseStyle = BaseStyle.Json(OSM_STYLE),
-        initialCameraPosition = initial,
-    )
+    val initial =
+        remember(selected.latitude, selected.longitude) {
+            CameraPosition(
+                center = Position(selected.longitude, selected.latitude),
+                zoom = INITIAL_ZOOM,
+            )
+        }
+    val state =
+        rememberMapState(baseStyle = BaseStyle.Json(OSM_STYLE), initialCameraPosition = initial)
     LaunchedEffect(focus) {
         val target = focus ?: return@LaunchedEffect
         state.animateCamera(
-            CameraUpdate(
-                center = Position(target.longitude, target.latitude),
-                zoom = FOCUS_ZOOM,
-            ),
+            CameraUpdate(center = Position(target.longitude, target.latitude), zoom = FOCUS_ZOOM)
         )
     }
-    val interactions = remember(onSelect) {
-        MapInteractions {
-            callbacks {
-                click {
-                    onEvent { event ->
-                        event.position?.let {
-                            onSelect(GeoPosition(it.latitude, it.longitude))
+    val interactions =
+        remember(onSelect) {
+            MapInteractions {
+                callbacks {
+                    click {
+                        onEvent { event ->
+                            event.position?.let { onSelect(GeoPosition(it.latitude, it.longitude)) }
+                            ClickResult.Consume
                         }
-                        ClickResult.Consume
                     }
                 }
             }
         }
-    }
 
-    MaplibreMap(
-        state = state,
-        interactions = interactions,
-        modifier = modifier,
-    ) {
+    MaplibreMap(state = state, interactions = interactions, modifier = modifier) {
         GeographicLayout(Modifier.fillMaxSize()) {
             Marker(selected)
             Text(
                 "© OpenStreetMap contributors",
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 10.sp,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(4.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                modifier =
+                    Modifier.align(Alignment.BottomStart)
+                        .padding(4.dp)
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
             )
         }
     }
@@ -113,9 +104,7 @@ actual fun LocationMap(
 @Composable
 private fun org.maplibre.compose.overlay.MapOverlayScope.Marker(position: GeoPosition) {
     Canvas(
-        modifier = Modifier
-            .size(28.dp)
-            .placedAt(Position(position.longitude, position.latitude)),
+        modifier = Modifier.size(28.dp).placedAt(Position(position.longitude, position.latitude))
     ) {
         drawCircle(color = Color(0xFFFF0707), radius = size.minDimension / 2f)
         drawCircle(color = Color.White, radius = size.minDimension / 4f)

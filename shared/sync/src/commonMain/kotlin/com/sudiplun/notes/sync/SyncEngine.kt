@@ -3,10 +3,7 @@ package com.sudiplun.notes.sync
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
-data class SyncConfig(
-    val supabaseUrl: String,
-    val supabaseKey: String,
-)
+data class SyncConfig(val supabaseUrl: String, val supabaseKey: String)
 
 data class SyncStatus(
     val running: Boolean = false,
@@ -20,6 +17,7 @@ interface SyncEngine {
     val events: SharedFlow<SyncEvent>
 
     suspend fun start(config: SyncConfig)
+
     suspend fun triggerSync()
 
     fun scheduleSync() {}
@@ -29,6 +27,8 @@ interface SyncEngine {
 
 sealed interface SyncEvent {
     data class Pushed(val count: Int) : SyncEvent
+
     data class Fetched(val count: Int) : SyncEvent
+
     data class Failed(val reason: String) : SyncEvent
 }

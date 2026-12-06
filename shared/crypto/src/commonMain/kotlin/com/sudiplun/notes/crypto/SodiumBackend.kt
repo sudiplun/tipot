@@ -2,17 +2,31 @@ package com.sudiplun.notes.crypto
 
 interface SodiumBackend {
     fun randomBytes(size: Int): ByteArray
+
     fun secretBoxKeygen(): ByteArray
+
     fun secretBoxEasy(message: ByteArray, nonce: ByteArray, key: ByteArray): ByteArray
+
     fun secretBoxOpenEasy(cipher: ByteArray, nonce: ByteArray, key: ByteArray): ByteArray
-    fun argon2id(password: ByteArray, salt: ByteArray, outLen: Int, opsLimit: Long, memLimit: Long): ByteArray
+
+    fun argon2id(
+        password: ByteArray,
+        salt: ByteArray,
+        outLen: Int,
+        opsLimit: Long,
+        memLimit: Long,
+    ): ByteArray
+
     fun secretStreamKeygen(): ByteArray
+
     fun secretStreamInitPush(key: ByteArray): SecretStreamPush
+
     fun secretStreamInitPull(header: ByteArray, key: ByteArray): SecretStreamPull
 }
 
 interface SecretStreamPush {
     val header: ByteArray
+
     fun push(message: ByteArray, tag: Byte): ByteArray
 }
 

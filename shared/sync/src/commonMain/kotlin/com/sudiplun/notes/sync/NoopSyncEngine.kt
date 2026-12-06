@@ -17,6 +17,7 @@ class NoopSyncEngine : SyncEngine {
     }
 
     override suspend fun triggerSync() = Unit
+
     override suspend fun stop() {
         _status.value = SyncStatus()
     }

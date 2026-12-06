@@ -8,15 +8,9 @@ kotlin {
     jvm()
     android {
         namespace = "com.sudiplun.notes.database"
-        compileSdk {
-            version = release(37) {
-                minorApiLevel = 1
-            }
-        }
+        compileSdk { version = release(37) { minorApiLevel = 1 } }
         minSdk = 31
-        compilerOptions {
-            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-        }
+        compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
     }
 
     sourceSets {
@@ -26,12 +20,8 @@ kotlin {
             implementation(libs.sqldelight.coroutines)
             implementation(libs.kotlinx.coroutines.core)
         }
-        jvmMain.dependencies {
-            implementation(libs.sqldelight.driver.sqlite)
-        }
-        androidMain.dependencies {
-            implementation(libs.sqldelight.driver.android)
-        }
+        jvmMain.dependencies { implementation(libs.sqldelight.driver.sqlite) }
+        androidMain.dependencies { implementation(libs.sqldelight.driver.android) }
         jvmTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.sqldelight.driver.sqlite)

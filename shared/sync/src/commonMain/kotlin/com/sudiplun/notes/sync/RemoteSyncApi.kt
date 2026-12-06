@@ -18,12 +18,13 @@ data class EncryptedChangeRow(
     @SerialName("key_nonce") val keyNonce: String,
     @SerialName("server_at") val serverAt: String? = null,
 ) {
-    fun toChangeCipher() = ChangeCipher(
-        cipherText = cipherText,
-        cipherNonce = cipherNonce,
-        keyCipher = keyCipher,
-        keyNonce = keyNonce,
-    )
+    fun toChangeCipher() =
+        ChangeCipher(
+            cipherText = cipherText,
+            cipherNonce = cipherNonce,
+            keyCipher = keyCipher,
+            keyNonce = keyNonce,
+        )
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
@@ -33,10 +34,7 @@ data class EncryptedChangeRow(
     }
 }
 
-data class TableChanges(
-    val table: String,
-    val changes: List<JsonObject>,
-)
+data class TableChanges(val table: String, val changes: List<JsonObject>)
 
 interface RemoteSyncApi {
     suspend fun pushChanges(deviceId: String, batches: List<TableChanges>)
@@ -44,24 +42,28 @@ interface RemoteSyncApi {
     suspend fun fetchChanges(deviceId: String, lastAt: String): Map<String, List<JsonObject>>
 }
 
-class RemoteSyncException(
-    val status: Int,
-    val remoteError: String,
-) : Exception("Sync request failed ($status): $remoteError") {
-    val planExpired: Boolean get() = remoteError == "Plan expired"
-    val storageLimitExceeded: Boolean get() = remoteError == "Storage limit exceeded"
-    val deviceNotRegistered: Boolean get() = remoteError == "device not registered"
+class RemoteSyncException(val status: Int, val remoteError: String) :
+    Exception("Sync request failed ($status): $remoteError") {
+    val planExpired: Boolean
+        get() = remoteError == "Plan expired"
+
+    val storageLimitExceeded: Boolean
+        get() = remoteError == "Storage limit exceeded"
+
+    val deviceNotRegistered: Boolean
+        get() = remoteError == "device not registered"
 }
 
 val SYNC_TABLES: List<String> = listOf("category", "itemgroup", "item")
 
-val MAP_PUSH_TASKS: Set<com.sudiplun.notes.core.SyncChangeTask> = setOf(
-    com.sudiplun.notes.core.SyncChangeTask.PUSH_MAP,
-    com.sudiplun.notes.core.SyncChangeTask.PUSH_MAP_FILE,
-    com.sudiplun.notes.core.SyncChangeTask.PUSH_MAP_THUMBNAIL,
-    com.sudiplun.notes.core.SyncChangeTask.PUSH_MAP_THUMBNAIL_FILE,
-    com.sudiplun.notes.core.SyncChangeTask.PUSH_MAP_DELETE_THUMBNAIL_FILE,
-    com.sudiplun.notes.core.SyncChangeTask.PUSH_MAP_DELETE_THUMBNAIL,
-)
+val MAP_PUSH_TASKS: Set<com.sudiplun.notes.core.SyncChangeTask> =
+    setOf(
+        com.sudiplun.notes.core.SyncChangeTask.PUSH_MAP,
+        com.sudiplun.notes.core.SyncChangeTask.PUSH_MAP_FILE,
+        com.sudiplun.notes.core.SyncChangeTask.PUSH_MAP_THUMBNAIL,
+        com.sudiplun.notes.core.SyncChangeTask.PUSH_MAP_THUMBNAIL_FILE,
+        com.sudiplun.notes.core.SyncChangeTask.PUSH_MAP_DELETE_THUMBNAIL_FILE,
+        com.sudiplun.notes.core.SyncChangeTask.PUSH_MAP_DELETE_THUMBNAIL,
+    )
 
 const val INITIAL_CHANGE_CURSOR: String = "2011-11-11 11:11:11.111111+00"

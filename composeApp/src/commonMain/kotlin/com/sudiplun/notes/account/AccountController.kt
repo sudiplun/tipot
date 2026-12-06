@@ -33,10 +33,15 @@ sealed interface AccountUiState {
     data object Offline : AccountUiState
 
     data object SignedOut : AccountUiState
+
     data object ForgotPassword : AccountUiState
+
     data class EnterOtp(val email: String, val purpose: OtpPurpose) : AccountUiState
+
     data object ResetPassword : AccountUiState
+
     data object RegisterDevice : AccountUiState
+
     data object ManageDevices : AccountUiState
 
     data object ChooseKeyType : AccountUiState
@@ -46,6 +51,7 @@ sealed interface AccountUiState {
     data object NoticeAccessKey : AccountUiState
 
     data class UnlockPassword(val keys: ServerKeys) : AccountUiState
+
     data class UnlockAccessKey(val keys: ServerKeys) : AccountUiState
 
     data class ShowAccessKey(val words: String) : AccountUiState
@@ -77,9 +83,10 @@ class AccountController(
     private val deviceInfo: DeviceInfo,
     private val scope: CoroutineScope,
 ) {
-    private val _state = MutableStateFlow<AccountUiState>(
-        if (container == null) AccountUiState.Offline else AccountUiState.Loading,
-    )
+    private val _state =
+        MutableStateFlow<AccountUiState>(
+            if (container == null) AccountUiState.Offline else AccountUiState.Loading
+        )
     val state: StateFlow<AccountUiState> = _state.asStateFlow()
 
     private val _busy = MutableStateFlow(false)
@@ -128,17 +135,17 @@ class AccountController(
             return
         }
         withService { service ->
-            val outcome = if (createAccount) {
-                service.signUp(trimmedEmail, trimmedPassword)
-            } else {
-                service.signIn(trimmedEmail, trimmedPassword)
-            }
+            val outcome =
+                if (createAccount) {
+                    service.signUp(trimmedEmail, trimmedPassword)
+                } else {
+                    service.signIn(trimmedEmail, trimmedPassword)
+                }
             when (outcome) {
                 AuthOutcome.Success -> showStep(service.step())
                 AuthOutcome.EmailInUse -> _error.value = AccountError.AccountExists
                 AuthOutcome.WeakPassword -> _error.value = AccountError.PasswordTooShort
-                AuthOutcome.InvalidCredentials ->
-                    _error.value = AccountError.InvalidCredentials
+                AuthOutcome.InvalidCredentials -> _error.value = AccountError.InvalidCredentials
                 AuthOutcome.TooManyAttempts -> _error.value = AccountError.TooManyAttempts
                 AuthOutcome.ConfirmationRequired -> {
                     _error.value = null
@@ -323,19 +330,18 @@ class AccountController(
     fun createPasswordKey(password: String, confirmPassword: String, examples: List<String>) {
         val check = PasswordRules.check(password)
         when {
-            password.isEmpty() || !check.satisfiesRules ->
-                _error.value = AccountError.RulesNotMet
-            confirmPassword != password ->
-                _error.value = AccountError.PasswordsDoNotMatch
+            password.isEmpty() || !check.satisfiesRules -> _error.value = AccountError.RulesNotMet
+            confirmPassword != password -> _error.value = AccountError.PasswordsDoNotMatch
             check.hasSequence -> _error.value = AccountError.SequenceNotAccepted
             password in examples -> _error.value = AccountError.ExamplePassword
-            else -> withService { service ->
-                if (service.createPasswordKey(password)) {
-                    showStep(service.step())
-                } else {
-                    _error.value = AccountError.SomethingWentWrong
+            else ->
+                withService { service ->
+                    if (service.createPasswordKey(password)) {
+                        showStep(service.step())
+                    } else {
+                        _error.value = AccountError.SomethingWentWrong
+                    }
                 }
-            }
         }
     }
 
@@ -387,9 +393,7 @@ class AccountController(
     }
 
     fun signOut() {
-        withService { service ->
-            if (service.signOut()) showStep(service.step())
-        }
+        withService { service -> if (service.signOut()) showStep(service.step()) }
     }
 
     suspend fun signOutNow() {
@@ -425,10 +429,12 @@ class AccountController(
     }
 
     private fun withService(block: suspend (AccountService) -> Unit) {
-        val container = container ?: run {
-            _state.value = AccountUiState.Offline
-            return
-        }
+        val container =
+            container
+                ?: run {
+                    _state.value = AccountUiState.Offline
+                    return
+                }
         _busy.value = true
         scope.launch {
             try {
@@ -452,25 +458,28 @@ class AccountController(
         val preferences = container.preferences ?: error("preferences are not open")
         val auth: AuthGateway = SupabaseAuthGateway(client)
         val store = LocalAccountStore(database)
-        val keys = KeyService(
-            crypto = CryptoService(),
-            secureStorage = secureStorage,
-            preferences = preferences,
-            api = SupabaseKeyApi(client),
-        )
-        val created = AccountService(
-            auth = auth,
-            keys = keys,
-            devices = DeviceRegistrar(
+        val keys =
+            KeyService(
+                crypto = CryptoService(),
+                secureStorage = secureStorage,
+                preferences = preferences,
+                api = SupabaseKeyApi(client),
+            )
+        val created =
+            AccountService(
                 auth = auth,
-                api = SupabaseDeviceApi(client),
+                keys = keys,
+                devices =
+                    DeviceRegistrar(
+                        auth = auth,
+                        api = SupabaseDeviceApi(client),
+                        preferences = preferences,
+                        store = store,
+                    ),
                 preferences = preferences,
                 store = store,
-            ),
-            preferences = preferences,
-            store = store,
-            statusApi = SupabaseAccountStatusApi(client),
-        )
+                statusApi = SupabaseAccountStatusApi(client),
+            )
         service = created
         return created
     }

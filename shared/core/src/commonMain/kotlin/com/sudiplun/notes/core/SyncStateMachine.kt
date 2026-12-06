@@ -1,93 +1,88 @@
 package com.sudiplun.notes.core
 
 object SyncStateMachine {
-
     fun pushChangeTaskType(
         table: String,
         thumbnailIsNull: Boolean,
         itemType: ItemType? = null,
-    ): SyncChangeTask = when (table) {
-        "category", "itemgroup" ->
-            if (thumbnailIsNull) SyncChangeTask.PUSH_MAP else SyncChangeTask.PUSH_MAP_THUMBNAIL
+    ): SyncChangeTask =
+        when (table) {
+            "category",
+            "itemgroup" ->
+                if (thumbnailIsNull) SyncChangeTask.PUSH_MAP else SyncChangeTask.PUSH_MAP_THUMBNAIL
 
-        "item" -> when (itemType) {
-            ItemType.TEXT,
-            ItemType.LOCATION,
-            ItemType.CONTACT,
-            ItemType.TASK,
-            ItemType.COMPLETED_TASK,
-            -> SyncChangeTask.PUSH_MAP
+            "item" ->
+                when (itemType) {
+                    ItemType.TEXT,
+                    ItemType.LOCATION,
+                    ItemType.CONTACT,
+                    ItemType.TASK,
+                    ItemType.COMPLETED_TASK -> SyncChangeTask.PUSH_MAP
 
-            ItemType.IMAGE,
-            ItemType.VIDEO,
-            -> SyncChangeTask.PUSH_MAP_THUMBNAIL_FILE
+                    ItemType.IMAGE,
+                    ItemType.VIDEO -> SyncChangeTask.PUSH_MAP_THUMBNAIL_FILE
 
-            ItemType.DOCUMENT,
-            ItemType.AUDIO,
-            -> SyncChangeTask.PUSH_MAP_FILE
+                    ItemType.DOCUMENT,
+                    ItemType.AUDIO -> SyncChangeTask.PUSH_MAP_FILE
+
+                    else -> SyncChangeTask.PUSH_MAP
+                }
 
             else -> SyncChangeTask.PUSH_MAP
         }
 
-        else -> SyncChangeTask.PUSH_MAP
-    }
+    fun nextSyncState(current: SyncChangeTask): SyncState =
+        when (current) {
+            SyncChangeTask.PUSH_MAP,
+            SyncChangeTask.PUSH_FILE,
+            SyncChangeTask.PUSH_THUMBNAIL -> SyncState.UPLOADED
 
-    fun nextSyncState(current: SyncChangeTask): SyncState = when (current) {
-        SyncChangeTask.PUSH_MAP,
-        SyncChangeTask.PUSH_FILE,
-        SyncChangeTask.PUSH_THUMBNAIL,
-        -> SyncState.UPLOADED
+            SyncChangeTask.PUSH_MAP_FILE,
+            SyncChangeTask.PUSH_MAP_THUMBNAIL,
+            SyncChangeTask.PUSH_THUMBNAIL_FILE,
+            SyncChangeTask.PUSH_MAP_THUMBNAIL_FILE -> SyncState.UPLOADING
 
-        SyncChangeTask.PUSH_MAP_FILE,
-        SyncChangeTask.PUSH_MAP_THUMBNAIL,
-        SyncChangeTask.PUSH_THUMBNAIL_FILE,
-        SyncChangeTask.PUSH_MAP_THUMBNAIL_FILE,
-        -> SyncState.UPLOADING
+            SyncChangeTask.FETCH_THUMBNAIL_FILE -> SyncState.DOWNLOADING
 
-        SyncChangeTask.FETCH_THUMBNAIL_FILE -> SyncState.DOWNLOADING
+            SyncChangeTask.FETCH_THUMBNAIL,
+            SyncChangeTask.FETCH_FILE -> SyncState.DOWNLOADED
 
-        SyncChangeTask.FETCH_THUMBNAIL,
-        SyncChangeTask.FETCH_FILE,
-        -> SyncState.DOWNLOADED
+            else -> SyncState.INITIAL
+        }
 
-        else -> SyncState.INITIAL
-    }
+    fun nextTaskType(current: SyncChangeTask): SyncChangeTask =
+        when (current) {
+            SyncChangeTask.DELETE,
+            SyncChangeTask.PUSH_MAP,
+            SyncChangeTask.PUSH_FILE,
+            SyncChangeTask.PUSH_THUMBNAIL -> SyncChangeTask.DELETE
 
-    fun nextTaskType(current: SyncChangeTask): SyncChangeTask = when (current) {
-        SyncChangeTask.DELETE,
-        SyncChangeTask.PUSH_MAP,
-        SyncChangeTask.PUSH_FILE,
-        SyncChangeTask.PUSH_THUMBNAIL,
-        -> SyncChangeTask.DELETE
+            SyncChangeTask.PUSH_MAP_FILE -> SyncChangeTask.PUSH_FILE
+            SyncChangeTask.PUSH_MAP_THUMBNAIL_FILE -> SyncChangeTask.PUSH_THUMBNAIL_FILE
+            SyncChangeTask.PUSH_THUMBNAIL_FILE -> SyncChangeTask.PUSH_FILE
+            SyncChangeTask.PUSH_MAP_THUMBNAIL -> SyncChangeTask.PUSH_THUMBNAIL
 
-        SyncChangeTask.PUSH_MAP_FILE -> SyncChangeTask.PUSH_FILE
-        SyncChangeTask.PUSH_MAP_THUMBNAIL_FILE -> SyncChangeTask.PUSH_THUMBNAIL_FILE
-        SyncChangeTask.PUSH_THUMBNAIL_FILE -> SyncChangeTask.PUSH_FILE
-        SyncChangeTask.PUSH_MAP_THUMBNAIL -> SyncChangeTask.PUSH_THUMBNAIL
+            SyncChangeTask.FETCH_THUMBNAIL_FILE -> SyncChangeTask.FETCH_FILE
+            SyncChangeTask.FETCH_THUMBNAIL,
+            SyncChangeTask.FETCH_FILE -> SyncChangeTask.DELETE
 
-        SyncChangeTask.FETCH_THUMBNAIL_FILE -> SyncChangeTask.FETCH_FILE
-        SyncChangeTask.FETCH_THUMBNAIL,
-        SyncChangeTask.FETCH_FILE,
-        -> SyncChangeTask.DELETE
+            SyncChangeTask.PUSH_MAP_DELETE_THUMBNAIL_FILE -> SyncChangeTask.DELETE_THUMBNAIL_FILE
+            SyncChangeTask.PUSH_MAP_DELETE_THUMBNAIL,
+            SyncChangeTask.DELETE_THUMBNAIL_FILE -> SyncChangeTask.DELETE_THUMBNAIL
+            SyncChangeTask.DELETE_THUMBNAIL -> SyncChangeTask.DELETE
+        }
 
-        SyncChangeTask.PUSH_MAP_DELETE_THUMBNAIL_FILE -> SyncChangeTask.DELETE_THUMBNAIL_FILE
-        SyncChangeTask.PUSH_MAP_DELETE_THUMBNAIL,
-        SyncChangeTask.DELETE_THUMBNAIL_FILE,
-        -> SyncChangeTask.DELETE_THUMBNAIL
-        SyncChangeTask.DELETE_THUMBNAIL -> SyncChangeTask.DELETE
-    }
+    fun isMediaUploadTask(type: SyncChangeTask?): Boolean =
+        when (type) {
+            SyncChangeTask.PUSH_MAP_FILE,
+            SyncChangeTask.PUSH_MAP_THUMBNAIL,
+            SyncChangeTask.PUSH_MAP_THUMBNAIL_FILE,
+            SyncChangeTask.PUSH_THUMBNAIL,
+            SyncChangeTask.PUSH_THUMBNAIL_FILE,
+            SyncChangeTask.PUSH_FILE -> true
 
-    fun isMediaUploadTask(type: SyncChangeTask?): Boolean = when (type) {
-        SyncChangeTask.PUSH_MAP_FILE,
-        SyncChangeTask.PUSH_MAP_THUMBNAIL,
-        SyncChangeTask.PUSH_MAP_THUMBNAIL_FILE,
-        SyncChangeTask.PUSH_THUMBNAIL,
-        SyncChangeTask.PUSH_THUMBNAIL_FILE,
-        SyncChangeTask.PUSH_FILE,
-        -> true
-
-        else -> false
-    }
+            else -> false
+        }
 
     fun nextTaskAfterUpdate(
         table: String,

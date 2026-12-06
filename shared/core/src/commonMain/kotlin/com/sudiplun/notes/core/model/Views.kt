@@ -11,8 +11,4 @@ data class CategoryGroup(
     val thumbnail: ByteArray? = null,
 )
 
-data class SearchItem(
-    val item: Item,
-    val group: Group? = null,
-    val category: Category? = null,
-)
+data class SearchItem(val item: Item, val group: Group? = null, val category: Category? = null)

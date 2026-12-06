@@ -10,8 +10,11 @@ class AndroidMediaPaths(
     private val documentsDir: File = context.filesDir
 
     override suspend fun filePath(mimeDirectory: String, fileName: String): String =
-        File(File(File(documentsDir, safeSegment(mediaDir)), safeSegment(mimeDirectory)),
-            safeSegment(fileName)).path
+        File(
+                File(File(documentsDir, safeSegment(mediaDir)), safeSegment(mimeDirectory)),
+                safeSegment(fileName),
+            )
+            .path
 
     override suspend fun exists(path: String): Boolean = File(path).isFile
 

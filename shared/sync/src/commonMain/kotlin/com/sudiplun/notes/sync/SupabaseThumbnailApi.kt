@@ -16,8 +16,8 @@ private data class ThumbnailKeysRow(
 )
 
 class SupabaseThumbnailApi(private val supabase: SupabaseClient) : RemoteThumbnailApi {
-
-    private val bucket get() = supabase.storage.from(BUCKET)
+    private val bucket
+        get() = supabase.storage.from(BUCKET)
 
     override suspend fun upload(userId: String, rowId: String, cipher: ByteArray) {
         bucket.upload("$userId/$rowId", cipher) { upsert = true }
@@ -30,16 +30,18 @@ class SupabaseThumbnailApi(private val supabase: SupabaseClient) : RemoteThumbna
                 cipherNonce = keys.cipherNonce,
                 keyCipher = keys.keyCipher,
                 keyNonce = keys.keyNonce,
-            ),
-        ) { onConflict = "id" }
+            )
+        ) {
+            onConflict = "id"
+        }
     }
 
     override suspend fun fetchKeys(changeId: String): ThumbnailKeys? {
-        val row = supabase.from(TABLE)
-            .select {
-                filter { eq("id", changeId) }
-            }
-            .decodeSingleOrNull<ThumbnailKeysRow>() ?: return null
+        val row =
+            supabase
+                .from(TABLE)
+                .select { filter { eq("id", changeId) } }
+                .decodeSingleOrNull<ThumbnailKeysRow>() ?: return null
         return ThumbnailKeys(
             cipherNonce = row.cipherNonce,
             keyCipher = row.keyCipher,
