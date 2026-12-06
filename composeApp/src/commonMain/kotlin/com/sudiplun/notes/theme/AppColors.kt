@@ -72,4 +72,14 @@ object AppColors {
         surfaceContainerHigh = Color(0xFF252B2C),
         surfaceContainerHighest = Color(0xFF303637),
     )
+
+    val AmoledColorScheme = DarkColorScheme.copy(
+        background = Color.Black,
+        surface = Color.Black,
+        surfaceContainerLowest = Color.Black,
+        surfaceContainerLow = Color(0xFF0A0A0A),
+        surfaceContainer = Color(0xFF121212),
+        surfaceContainerHigh = Color(0xFF1A1A1A),
+        surfaceContainerHighest = Color(0xFF222222),
+    )
 }

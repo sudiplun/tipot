@@ -46,10 +46,16 @@ fun noteSafeTypography(): Typography {
 @Composable
 fun NoteSafeTheme(
     darkTheme: Boolean,
+    amoledDark: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val colorScheme = when {
+        !darkTheme -> AppColors.LightColorScheme
+        amoledDark -> AppColors.AmoledColorScheme
+        else -> AppColors.DarkColorScheme
+    }
     MaterialTheme(
-        colorScheme = if (darkTheme) AppColors.DarkColorScheme else AppColors.LightColorScheme,
+        colorScheme = colorScheme,
         typography = noteSafeTypography(),
         content = content,
     )

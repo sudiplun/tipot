@@ -20,7 +20,7 @@ kotlin {
                 minorApiLevel = 1
             }
         }
-        minSdk = 24
+        minSdk = 31
         androidResources {
             enable = true
         }

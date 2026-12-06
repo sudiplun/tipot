@@ -12,6 +12,9 @@ class AppSettings {
     var darkMode: Boolean? by mutableStateOf(null)
         private set
 
+    var amoledDark by mutableStateOf(false)
+        private set
+
     var fontScale by mutableStateOf(DEFAULT_FONT_SCALE)
         private set
 
@@ -30,12 +33,6 @@ class AppSettings {
     var loggingEnabled by mutableStateOf(false)
         private set
 
-    var installedAt by mutableStateOf(0L)
-        private set
-
-    var reviewDialogShown by mutableStateOf(false)
-        private set
-
     suspend fun load(store: SettingStore?) {
         this.store = store
         val store = store ?: return
@@ -44,6 +41,7 @@ class AppSettings {
             "light" -> false
             else -> null
         }
+        amoledDark = store.getBoolean(AMOLED_DARK_KEY)
         fontScale = store.getDouble(FONT_SCALE_KEY)
             ?.takeIf { it in MIN_FONT_SCALE..MAX_FONT_SCALE }
             ?: DEFAULT_FONT_SCALE
@@ -52,15 +50,6 @@ class AppSettings {
         autoOpenGroupId = store.get(AUTO_OPEN_GROUP_KEY) ?: ""
         locale = store.get(LOCALE_KEY)?.takeIf { it.isNotEmpty() }
         loggingEnabled = store.getBoolean(LOGGING_KEY)
-        val savedInstalledAt = store.get(INSTALLED_AT_KEY)?.toLongOrNull() ?: 0L
-        installedAt = if (savedInstalledAt > 0L) {
-            savedInstalledAt
-        } else {
-            val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
-            store.put(INSTALLED_AT_KEY, now.toString())
-            now
-        }
-        reviewDialogShown = store.getBoolean(REVIEW_SHOWN_KEY)
     }
 
     suspend fun setDarkMode(dark: Boolean) {
@@ -69,6 +58,11 @@ class AppSettings {
     }
 
     suspend fun toggleTheme(currentlyDark: Boolean) = setDarkMode(!currentlyDark)
+
+    suspend fun setAmoledDark(enabled: Boolean) {
+        amoledDark = enabled
+        store?.put(AMOLED_DARK_KEY, if (enabled) "yes" else "no")
+    }
 
     suspend fun increaseFontScale() {
         val next = steps(fontScale + STEP)
@@ -102,15 +96,6 @@ class AppSettings {
         if (chosen == null) store?.delete(LOCALE_KEY) else store?.put(LOCALE_KEY, chosen)
     }
 
-    suspend fun shouldShowReviewDialog(): Boolean {
-        if (reviewDialogShown) return false
-        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
-        if (now - installedAt < REVIEW_DELAY_MILLIS) return false
-        reviewDialogShown = true
-        store?.put(REVIEW_SHOWN_KEY, "yes")
-        return true
-    }
-
     suspend fun setLogging(enabled: Boolean) {
         loggingEnabled = enabled
         store?.put(LOGGING_KEY, if (enabled) "yes" else "no")
@@ -129,14 +114,13 @@ class AppSettings {
 
     companion object {
         const val THEME_KEY = "theme"
+        const val AMOLED_DARK_KEY = "amoled_dark"
         const val FONT_SCALE_KEY = "fontScale"
         const val LOCAL_AUTH_KEY = "local_auth"
         const val TIME_FORMAT_KEY = "time_format"
         const val AUTO_OPEN_GROUP_KEY = "autoopengroup"
         const val LOCALE_KEY = "app_locale"
         const val LOGGING_KEY = "logging_enabled"
-        const val INSTALLED_AT_KEY = "installed_at"
-        const val REVIEW_SHOWN_KEY = "review_dialog_shown"
 
         const val H12 = "H12"
         const val H24 = "H24"
@@ -145,6 +129,5 @@ class AppSettings {
         const val MIN_FONT_SCALE = 0.7
         const val MAX_FONT_SCALE = 1.8
         const val STEP = 0.1
-        const val REVIEW_DELAY_MILLIS = 10L * 60L * 1000L
     }
 }

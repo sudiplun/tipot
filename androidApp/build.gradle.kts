@@ -1,7 +1,7 @@
 import java.util.Properties
 
-val dotEnv: Map<String, String> = rootProject.file("../.env")
-    .takeIf { it.isFile }
+val dotEnv: Map<String, String> = listOf(rootProject.file(".env"), rootProject.file("../.env"))
+    .firstOrNull { it.isFile }
     ?.readLines()
     ?.mapNotNull { line ->
         val trimmed = line.trim()
@@ -52,7 +52,7 @@ android {
     }
     defaultConfig {
         applicationId = "com.sudiplun.tipot"
-        minSdk = 24
+        minSdk = 31
         targetSdk = 36
         versionCode = 1
         versionName = "1.0.0"

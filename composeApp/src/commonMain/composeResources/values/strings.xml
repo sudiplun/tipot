@@ -120,7 +120,7 @@
     <string name="deleteGroupMenuItemLabel">Delete</string>
     <string name="dragHandleReorderTooltip">Drag handle to re-order</string>
     <string name="holdAndDragReorderTooltip">Hold and drag to re-order</string>
-    <string name="emptyHomePageMessage">Hi there!\n\nIt\'s kind of looking empty in here.\n\nTap the + button and create some notes to self. :)</string>
+    <string name="emptyHomePageMessage">Hi there!\n\nIt's kind of looking empty in here.\n\nTap the + button and create some notes to self. :)</string>
     <string name="reorderingTitle">Reordering</string>
     <string name="selectEllipsisLabel">Select...</string>
     <string name="dateTimeToggleLabel">Date/Time</string>
@@ -302,6 +302,7 @@
     <string name="selectLanguageTitle">Select language</string>
     <string name="settingsTitle">Settings</string>
     <string name="themeLabel">Theme</string>
+    <string name="amoledDarkLabel">AMOLED black</string>
     <string name="dayNightThemeTooltip">Day/night theme</string>
     <string name="lockLabel">Lock</string>
     <string name="timeFormatLabel">Time Format</string>

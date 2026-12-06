@@ -13,7 +13,7 @@ kotlin {
                 minorApiLevel = 1
             }
         }
-        minSdk = 24
+        minSdk = 31
         compilerOptions {
             jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
         }

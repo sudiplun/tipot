@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -61,6 +62,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sudiplun.notes.core.ShareContent
 import com.sudiplun.notes.resources.Res
+import com.sudiplun.notes.resources.amoledDarkLabel
 import com.sudiplun.notes.resources.autoOpenGroupLabel
 import com.sudiplun.notes.resources.backupLabel
 import com.sudiplun.notes.resources.couldNotCreate
@@ -213,10 +215,8 @@ fun SettingsScreen(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
+    PlatformBackHandler(onBack = onDismiss)
+    Surface(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -248,6 +248,23 @@ fun SettingsScreen(
                         },
                         onClick = { scope.launch { settings.toggleTheme(darkMode) } },
                     )
+                    if (darkMode) {
+                        SettingsRow(
+                            icon = Icons.Filled.DarkMode,
+                            label = stringResource(Res.string.amoledDarkLabel),
+                            trailing = {
+                                Switch(
+                                    checked = settings.amoledDark,
+                                    onCheckedChange = { enabled ->
+                                        scope.launch { settings.setAmoledDark(enabled) }
+                                    },
+                                )
+                            },
+                            onClick = {
+                                scope.launch { settings.setAmoledDark(!settings.amoledDark) }
+                            },
+                        )
+                    }
                     SettingsRow(
                         icon = Icons.Filled.Lock,
                         label = stringResource(Res.string.lockLabel),
@@ -503,6 +520,7 @@ private fun SettingsRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 64.dp)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(
                 start = AppDimens.ListTileContentStartPadding,

@@ -66,7 +66,7 @@ fun App(services: AppServices) {
         LocalDensity provides Density(density.density, settings.fontScale.toFloat()),
     ) {
         AppLocale(settings.locale) {
-            NoteSafeTheme(darkTheme = dark) {
+            NoteSafeTheme(darkTheme = dark, amoledDark = settings.amoledDark) {
                 val account = services.account
                 if (account != null) {
                     LaunchedEffect(account) { account.start() }
