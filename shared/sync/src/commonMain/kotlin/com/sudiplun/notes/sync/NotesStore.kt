@@ -129,7 +129,7 @@ class NotesStore(
 
     suspend fun dndGroups(): List<GroupModel> =
         groupModels(
-            queries.selectGroupsInCategory(dndCategoryId()).executeAsList(),
+            queries.selectDndGroups().executeAsList(),
         )
 
     suspend fun mediaItems(groupId: String): List<ItemModel> = withContext(queryDispatcher) {
@@ -199,14 +199,10 @@ class NotesStore(
         queries.selectRecentItems().asFlow().mapToList(queryDispatcher)
             .map { rows -> rows.map { it.toModel() } }
 
-    fun dndGroupsFlow(): Flow<List<GroupModel>> = flow {
-        val categoryId = dndCategoryId()
-        emitAll(
-            queries.selectGroupsInCategory(categoryId).asFlow()
-                .mapToList(queryDispatcher)
-                .map(::groupModels),
-        )
-    }
+    fun dndGroupsFlow(): Flow<List<GroupModel>> =
+        queries.selectDndGroups().asFlow()
+            .mapToList(queryDispatcher)
+            .map(::groupModels)
 
     private suspend fun dndCategoryId(): String = withContext(queryDispatcher) {
         queries.selectCategoryByTitle(DND).executeAsOneOrNull()?.id ?: run {

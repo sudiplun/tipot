@@ -186,6 +186,12 @@ SELECT * FROM itemgroup WHERE id = ?;
 selectGroupsInCategory:
 SELECT * FROM itemgroup WHERE category_id = ? AND archived_at = 0;
 
+selectDndGroups:
+SELECT itemgroup.* FROM itemgroup
+INNER JOIN category ON itemgroup.category_id = category.id
+WHERE category.title = 'DND' AND itemgroup.archived_at = 0
+ORDER BY itemgroup.position ASC;
+
 selectArchivedGroups:
 SELECT * FROM itemgroup WHERE archived_at > 0 ORDER BY position ASC;
 

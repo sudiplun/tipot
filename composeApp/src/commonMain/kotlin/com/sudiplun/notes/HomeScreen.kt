@@ -83,6 +83,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -244,6 +245,7 @@ import com.sudiplun.notes.theme.AppColors
 import com.sudiplun.notes.theme.AppDimens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlin.time.Clock
 import kotlinx.datetime.DayOfWeek
 import kotlin.time.Instant
@@ -371,7 +373,9 @@ fun HomeScreen(
     val categoryId = (level as? HomeLevel.Groups)?.category?.id
     val groupId = (level as? HomeLevel.Items)?.group?.id
     val homeFlow = remember(notes) {
-        notes?.homeEntriesFlow() ?: flowOf(emptyList())
+        notes?.homeEntriesFlow()
+            ?.map<List<NotesStore.HomeEntry>, List<NotesStore.HomeEntry>?> { it }
+            ?: flowOf(null)
     }
     val groupsFlow = remember(notes, categoryId) {
         categoryId?.let { notes?.groupEntriesFlow(it) } ?: flowOf(emptyList())
@@ -400,7 +404,7 @@ fun HomeScreen(
     val dndGroupsFlow = remember(notes) {
         notes?.dndGroupsFlow() ?: flowOf(emptyList())
     }
-    val homeEntries by homeFlow.collectAsState(emptyList())
+    val homeEntries by homeFlow.collectAsState(initial = null)
     val groups by groupsFlow.collectAsState(emptyList())
     val activeGroups by activeGroupsFlow.collectAsState(emptyList())
     val items by itemsFlow.collectAsState(emptyList())
@@ -947,17 +951,27 @@ fun HomeScreen(
                     notes = notes,
                     onClick = { editing = it },
                 )
-                HomeCollection.Dnd -> GroupList(
-                    entries = dndGroups.map { NotesStore.HomeEntry.GroupEntry(it) },
-                    onClick = { group ->
-                        act {
-                            val category = it.dndCategory()
-                            level = HomeLevel.Items(category, group)
-                            collection = null
+                HomeCollection.Dnd -> PullToRefreshBox(
+                    isRefreshing = syncStatus?.running == true,
+                    onRefresh = {
+                        if (accountState is AccountUiState.Ready) {
+                            scope.launch { services.sync?.triggerSync() }
                         }
                     },
-                    onLongClick = { group -> editingGroup = group },
-                )
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    GroupList(
+                        entries = dndGroups.map { NotesStore.HomeEntry.GroupEntry(it) },
+                        onClick = { group ->
+                            act {
+                                val category = it.dndCategory()
+                                level = HomeLevel.Items(category, group)
+                                collection = null
+                            }
+                        },
+                        onLongClick = { group -> editingGroup = group },
+                    )
+                }
                 HomeCollection.Starred -> CollectionList(
                     items = starred,
                     sections = collectionSections,
@@ -999,35 +1013,55 @@ fun HomeScreen(
                     )
                 }
                 null -> when (val current = level) {
-                    HomeLevel.Categories -> HomeList(
-                        entries = homeEntries,
-                        onCategory = { category -> level = HomeLevel.Groups(category) },
-                        onGroup = { group ->
-                            act {
-                                level = HomeLevel.Items(it.dndCategory(), group, fromHome = true)
+                    HomeLevel.Categories -> PullToRefreshBox(
+                        isRefreshing = syncStatus?.running == true,
+                        onRefresh = {
+                            if (accountState is AccountUiState.Ready) {
+                                scope.launch { services.sync?.triggerSync() }
                             }
                         },
-                        onLongClick = { entry ->
-                            homeEntryOptions = entry
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        HomeList(
+                            entries = homeEntries,
+                            onCategory = { category -> level = HomeLevel.Groups(category) },
+                            onGroup = { group ->
+                                act {
+                                    level = HomeLevel.Items(it.dndCategory(), group, fromHome = true)
+                                }
+                            },
+                            onLongClick = { entry ->
+                                homeEntryOptions = entry
+                            },
+                            reordering = reordering,
+                            onReorderFinished = { ordered ->
+                                act { it.saveHomeOrder(ordered) }
+                            },
+                        )
+                    }
+                    is HomeLevel.Groups -> PullToRefreshBox(
+                        isRefreshing = syncStatus?.running == true,
+                        onRefresh = {
+                            if (accountState is AccountUiState.Ready) {
+                                scope.launch { services.sync?.triggerSync() }
+                            }
                         },
-                        reordering = reordering,
-                        onReorderFinished = { ordered ->
-                            act { it.saveHomeOrder(ordered) }
-                        },
-                    )
-                    is HomeLevel.Groups -> GroupList(
-                        entries = groups,
-                        onClick = { group ->
-                            level = HomeLevel.Items(current.category, group)
-                        },
-                        onLongClick = { group ->
-                            homeEntryOptions = NotesStore.HomeEntry.GroupEntry(group)
-                        },
-                        reordering = reordering,
-                        onReorderFinished = { ordered ->
-                            act { it.saveGroupOrder(ordered.mapNotNull { entry -> entry.group.id }) }
-                        },
-                    )
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        GroupList(
+                            entries = groups,
+                            onClick = { group ->
+                                level = HomeLevel.Items(current.category, group)
+                            },
+                            onLongClick = { group ->
+                                homeEntryOptions = NotesStore.HomeEntry.GroupEntry(group)
+                            },
+                            reordering = reordering,
+                            onReorderFinished = { ordered ->
+                                act { it.saveGroupOrder(ordered.mapNotNull { entry -> entry.group.id }) }
+                            },
+                        )
+                    }
                     is HomeLevel.Items -> {
                         var draftNoteText by remember(current.group.id) { mutableStateOf("") }
                         var attachmentsOpen by remember { mutableStateOf(false) }
@@ -1631,13 +1665,22 @@ private val IMAGE_EXTENSIONS = listOf(
 
 @Composable
 private fun HomeList(
-    entries: List<NotesStore.HomeEntry>,
+    entries: List<NotesStore.HomeEntry>?,
     onCategory: (Category) -> Unit,
     onGroup: (Group) -> Unit,
     onLongClick: (NotesStore.HomeEntry) -> Unit = {},
     reordering: Boolean = false,
     onReorderFinished: (List<NotesStore.HomeEntry>) -> Unit = {},
 ) {
+    if (entries == null) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            CircularProgressIndicator()
+        }
+        return
+    }
     if (entries.isEmpty()) {
         HomeCategoriesGroupsEmptyState()
         return
