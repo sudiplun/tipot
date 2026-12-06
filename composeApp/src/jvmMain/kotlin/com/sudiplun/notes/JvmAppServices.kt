@@ -77,6 +77,7 @@ fun createDesktopAppServices(
         sync = sync,
         account = account,
         appVersion = appVersion,
+        logFile = AppLogFile(System.getProperty("java.io.tmpdir")),
         scope = scope,
     )
     return services

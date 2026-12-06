@@ -38,6 +38,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.sudiplun.notes.auth.OtpPurpose
 import com.sudiplun.notes.auth.PasswordRules
 import com.sudiplun.notes.auth.ServerKeys
 import com.sudiplun.notes.resources.Res
@@ -45,16 +46,22 @@ import com.sudiplun.notes.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-fun AccountFlow(controller: AccountController) {
+fun AccountFlow(controller: AccountController, onClose: (() -> Unit)? = null) {
     val state by controller.state.collectAsState()
     val busy by controller.busy.collectAsState()
     val error by controller.error.collectAsState()
 
     when (val current = state) {
-        AccountUiState.Loading -> AccountMessage(stringResource(Res.string.processingMessage))
-        AccountUiState.Offline -> AccountMessage(stringResource(Res.string.pleaseCheckInternetMessage))
-        AccountUiState.SignedOut -> SignInScreen(controller, busy, error)
+        AccountUiState.Loading -> AccountMessage(stringResource(Res.string.processingMessage), onClose)
+        AccountUiState.Offline -> AccountMessage(stringResource(Res.string.pleaseCheckInternetMessage), onClose)
+        AccountUiState.SignedOut -> SignInScreen(controller, busy, error, onClose)
+        AccountUiState.ForgotPassword -> ForgotPasswordScreen(controller, busy, error)
+        is AccountUiState.EnterOtp ->
+            EnterOtpScreen(controller, current.email, current.purpose, busy, error)
+        AccountUiState.ResetPassword -> ResetPasswordScreen(controller, busy, error)
         AccountUiState.RegisterDevice -> RegisterDeviceScreen(controller, busy, error)
+        AccountUiState.ManageDevices ->
+            RegisteredDevicesScreen(controller, onBack = controller::backToRegisterDevice)
         AccountUiState.ChooseKeyType -> KeyTypeScreen(controller, error)
         AccountUiState.CreatePassword -> PasswordCreateScreen(controller, busy, error)
         AccountUiState.NoticeAccessKey -> AccessKeyNoticeScreen(controller, busy, error)
@@ -68,8 +75,21 @@ fun AccountFlow(controller: AccountController) {
 }
 
 @Composable
-private fun AccountMessage(text: String) {
-    Scaffold { padding ->
+private fun AccountMessage(text: String, onClose: (() -> Unit)? = null) {
+    Scaffold(
+        topBar = {
+            if (onClose != null) {
+                TopAppBar(
+                    title = {},
+                    navigationIcon = {
+                        TextButton(onClick = onClose) {
+                            Text("←")
+                        }
+                    },
+                )
+            }
+        },
+    ) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding),
             verticalArrangement = Arrangement.Center,
@@ -84,9 +104,23 @@ private fun AccountMessage(text: String) {
 @Composable
 private fun AccountScaffold(
     title: String,
+    onClose: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Scaffold(topBar = { TopAppBar(title = { Text(title) }) }) { padding ->
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(title) },
+                navigationIcon = {
+                    if (onClose != null) {
+                        TextButton(onClick = onClose) {
+                            Text("←")
+                        }
+                    }
+                },
+            )
+        },
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -101,7 +135,7 @@ private fun AccountScaffold(
 
 @Composable
 private fun ErrorText(error: AccountError?) {
-    val message = error?.let { errorText(it) } ?: return
+    val message = error?.let { accountErrorText(it) } ?: return
     Text(message, color = MaterialTheme.colorScheme.error)
 }
 
@@ -131,7 +165,12 @@ private fun PasswordField(label: String, value: String, onValueChange: (String) 
 }
 
 @Composable
-private fun SignInScreen(controller: AccountController, busy: Boolean, error: AccountError?) {
+private fun SignInScreen(
+    controller: AccountController,
+    busy: Boolean,
+    error: AccountError?,
+    onClose: (() -> Unit)? = null,
+) {
     var createAccount by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -141,6 +180,7 @@ private fun SignInScreen(controller: AccountController, busy: Boolean, error: Ac
         stringResource(
             if (createAccount) Res.string.createAccountButtonLabel else Res.string.emailSignInTitle,
         ),
+        onClose = onClose,
     ) {
         OutlinedTextField(
             value = email,
@@ -200,6 +240,151 @@ private fun SignInScreen(controller: AccountController, busy: Boolean, error: Ac
                 ),
             )
         }
+        if (!createAccount) {
+            TextButton(onClick = controller::openForgotPassword) {
+                Text(stringResource(Res.string.sendOtpLabel))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ForgotPasswordScreen(
+    controller: AccountController,
+    busy: Boolean,
+    error: AccountError?,
+) {
+    var email by remember { mutableStateOf("") }
+    AccountScaffold(stringResource(Res.string.sendOtpLabel)) {
+        OutlinedTextField(
+            value = email,
+            onValueChange = {
+                email = it
+                controller.dismissError()
+            },
+            label = { Text(stringResource(Res.string.enterEmailLabel)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Email,
+                imeAction = ImeAction.Done,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        ErrorText(error)
+        Button(
+            onClick = { controller.sendPasswordResetOtp(email) },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(Res.string.sendOtpLabel))
+        }
+        TextButton(onClick = controller::backToSignIn) {
+            Text(stringResource(Res.string.cancelButtonLabel))
+        }
+        Progress(busy, stringResource(Res.string.processingMessage))
+    }
+}
+
+@Composable
+private fun EnterOtpScreen(
+    controller: AccountController,
+    email: String,
+    purpose: OtpPurpose,
+    busy: Boolean,
+    error: AccountError?,
+) {
+    var token by remember { mutableStateOf("") }
+    AccountScaffold(stringResource(Res.string.verifyOtpLabel)) {
+        Text(stringResource(Res.string.otpSentToEmailMessage, email))
+        OutlinedTextField(
+            value = token,
+            onValueChange = {
+                token = it
+                controller.dismissError()
+            },
+            label = { Text(stringResource(Res.string.enterOtpLabel)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        ErrorText(error)
+        Button(
+            onClick = { controller.verifyOtp(email, token, purpose) },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(Res.string.verifyOtpLabel))
+        }
+        TextButton(
+            onClick = {
+                if (purpose == OtpPurpose.SIGN_UP) {
+                    controller.resendSignUpOtp(email)
+                } else {
+                    controller.sendPasswordResetOtp(email)
+                }
+            },
+            enabled = !busy,
+        ) {
+            Text(stringResource(Res.string.sendOtpLabel))
+        }
+        TextButton(onClick = controller::backToSignIn) {
+            Text(stringResource(Res.string.cancelButtonLabel))
+        }
+        Progress(busy, stringResource(Res.string.processingMessage))
+    }
+}
+
+@Composable
+private fun ResetPasswordScreen(
+    controller: AccountController,
+    busy: Boolean,
+    error: AccountError?,
+) {
+    var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    AccountScaffold(stringResource(Res.string.enterPasswordLabel)) {
+        OutlinedTextField(
+            value = password,
+            onValueChange = {
+                password = it
+                controller.dismissError()
+            },
+            label = { Text(stringResource(Res.string.enterPasswordLabel)) },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                imeAction = ImeAction.Next,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = confirmPassword,
+            onValueChange = {
+                confirmPassword = it
+                controller.dismissError()
+            },
+            label = { Text(stringResource(Res.string.confirmPasswordLabel)) },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                imeAction = ImeAction.Done,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        ErrorText(error)
+        Button(
+            onClick = { controller.updateAccountPassword(password, confirmPassword) },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(Res.string.submitLabel))
+        }
+        Progress(busy, stringResource(Res.string.processingMessage))
     }
 }
 
@@ -227,7 +412,11 @@ private fun RegisterDeviceScreen(controller: AccountController, busy: Boolean, e
         Button(
             onClick = {
                 controller.dismissError()
-                controller.registerDevice()
+                if (error == AccountError.DeviceLimitExceeded) {
+                    controller.openManageDevices()
+                } else {
+                    controller.registerDevice()
+                }
             },
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -240,6 +429,17 @@ private fun RegisterDeviceScreen(controller: AccountController, busy: Boolean, e
                     },
                 ),
             )
+        }
+        if (error == AccountError.DeviceLimitExceeded) {
+            OutlinedButton(
+                onClick = {
+                    controller.dismissError()
+                    controller.registerDevice()
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(Res.string.retryButtonLabel))
+            }
         }
         Progress(busy, stringResource(Res.string.pleaseWaitTitle))
     }
@@ -499,7 +699,7 @@ private fun AccessKeyUnlockScreen(
 }
 
 @Composable
-private fun errorText(error: AccountError): String = stringResource(
+internal fun accountErrorText(error: AccountError): String = stringResource(
     when (error) {
         AccountError.InvalidEmail -> Res.string.pleaseEnterValidData
         AccountError.PasswordTooShort -> Res.string.passwordTooShortMessage

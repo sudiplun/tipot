@@ -295,6 +295,18 @@ private class FakeAuthGateway : AuthGateway {
     override suspend fun signUp(email: String, password: String): AuthOutcome =
         AuthOutcome.Success
 
+    override suspend fun verifyOtp(email: String, token: String, purpose: OtpPurpose): AuthOutcome =
+        AuthOutcome.Success
+
+    override suspend fun resendSignUpOtp(email: String): AuthOutcome =
+        AuthOutcome.Success
+
+    override suspend fun sendPasswordResetOtp(email: String): AuthOutcome =
+        AuthOutcome.Success
+
+    override suspend fun updatePassword(newPassword: String): AuthOutcome =
+        AuthOutcome.Success
+
     override suspend fun signOut() {
         signedOut = true
         userId = null
@@ -317,6 +329,8 @@ private class FakeDeviceApi : DeviceApi {
     var deviceId: String? = null
     val registered = mutableListOf<Pair<String, String>>()
     val removed = mutableListOf<String>()
+    val disabled = mutableListOf<String>()
+    var devices = listOf<RegisteredDevice>()
 
     override suspend fun register(deviceId: String, title: String) {
         failure?.let { throw it }
@@ -327,4 +341,10 @@ private class FakeDeviceApi : DeviceApi {
     override suspend fun remove(deviceId: String) {
         removed += deviceId
     }
+
+    override suspend fun disable(deviceId: String) {
+        disabled += deviceId
+    }
+
+    override suspend fun listDevices(): List<RegisteredDevice> = devices
 }

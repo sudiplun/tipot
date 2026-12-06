@@ -2,6 +2,7 @@ package com.sudiplun.notes.auth
 
 import com.sudiplun.notes.core.SecureStorage
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.SessionManager
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
@@ -16,6 +17,10 @@ interface AuthGateway {
 
     suspend fun signIn(email: String, password: String): AuthOutcome
     suspend fun signUp(email: String, password: String): AuthOutcome
+    suspend fun verifyOtp(email: String, token: String, purpose: OtpPurpose): AuthOutcome
+    suspend fun resendSignUpOtp(email: String): AuthOutcome
+    suspend fun sendPasswordResetOtp(email: String): AuthOutcome
+    suspend fun updatePassword(newPassword: String): AuthOutcome
     suspend fun signOut()
 }
 
@@ -47,6 +52,40 @@ class SupabaseAuthGateway(private val supabase: SupabaseClient) : AuthGateway {
         if (userId() == null) AuthOutcome.ConfirmationRequired else AuthOutcome.Success
     } catch (t: Throwable) {
         mapError(t, creatingAccount = true)
+    }
+
+    override suspend fun verifyOtp(email: String, token: String, purpose: OtpPurpose): AuthOutcome = try {
+        val otpType = when (purpose) {
+            OtpPurpose.SIGN_UP -> OtpType.Email.SIGNUP
+            OtpPurpose.PASSWORD_RESET -> OtpType.Email.RECOVERY
+        }
+        supabase.auth.verifyEmailOtp(type = otpType, email = email, token = token)
+        if (userId() == null) AuthOutcome.Failed("no session") else AuthOutcome.Success
+    } catch (t: Throwable) {
+        mapError(t, creatingAccount = false)
+    }
+
+    override suspend fun resendSignUpOtp(email: String): AuthOutcome = try {
+        supabase.auth.resendEmail(type = OtpType.Email.SIGNUP, email = email)
+        AuthOutcome.Success
+    } catch (t: Throwable) {
+        mapError(t, creatingAccount = true)
+    }
+
+    override suspend fun sendPasswordResetOtp(email: String): AuthOutcome = try {
+        supabase.auth.resetPasswordForEmail(email = email)
+        AuthOutcome.Success
+    } catch (t: Throwable) {
+        mapError(t, creatingAccount = false)
+    }
+
+    override suspend fun updatePassword(newPassword: String): AuthOutcome = try {
+        supabase.auth.updateUser {
+            password = newPassword
+        }
+        AuthOutcome.Success
+    } catch (t: Throwable) {
+        mapError(t, creatingAccount = false)
     }
 
     override suspend fun signOut() {

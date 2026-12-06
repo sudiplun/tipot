@@ -86,6 +86,7 @@ fun createAndroidAppServices(
         account = account,
         appVersion = appVersion,
         isAndroid = true,
+        logFile = AppLogFile(activity.cacheDir.absolutePath),
         scope = scope,
     )
     AppServicesHolder.current = services

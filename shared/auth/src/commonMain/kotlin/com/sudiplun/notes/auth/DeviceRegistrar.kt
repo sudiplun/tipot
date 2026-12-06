@@ -6,6 +6,8 @@ import com.sudiplun.notes.sync.SyncPreferenceKeys
 import com.sudiplun.notes.sync.SyncPreferences
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.functions.functions
+import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Order
 import io.ktor.client.plugins.expectSuccess
 import io.ktor.client.request.header
 import io.ktor.client.request.setBody
@@ -28,6 +30,10 @@ interface DeviceApi {
     suspend fun register(deviceId: String, title: String)
 
     suspend fun remove(deviceId: String)
+
+    suspend fun disable(deviceId: String)
+
+    suspend fun listDevices(): List<RegisteredDevice>
 }
 
 class SupabaseDeviceApi(private val supabase: SupabaseClient) : DeviceApi {
@@ -51,6 +57,30 @@ class SupabaseDeviceApi(private val supabase: SupabaseClient) : DeviceApi {
             expectSuccess = false
         }
     }
+
+    override suspend fun disable(deviceId: String) {
+        val response = supabase.functions.invoke(REMOVE) {
+            method = HttpMethod.Post
+            contentType(ContentType.Application.Json)
+            setBody(
+                buildJsonObject {
+                    put("deviceId", deviceId)
+                }.toString(),
+            )
+            expectSuccess = false
+        }
+        if (response.status.value !in 200..299) {
+            throw Exception(remoteError(response.bodyAsText()) ?: "remove_device failed (${response.status.value})")
+        }
+    }
+
+    override suspend fun listDevices(): List<RegisteredDevice> =
+        supabase.from(DEVICES_TABLE)
+            .select {
+                order("status", Order.DESCENDING)
+                order("last_at", Order.DESCENDING)
+            }
+            .decodeList<RegisteredDevice>()
 
     private fun body(deviceId: String, title: String): String =
         buildJsonObject {
@@ -76,6 +106,7 @@ class SupabaseDeviceApi(private val supabase: SupabaseClient) : DeviceApi {
     private companion object {
         const val REGISTER = "register_device"
         const val REMOVE = "remove_device"
+        const val DEVICES_TABLE = "devices"
     }
 }
 
@@ -151,4 +182,13 @@ class DeviceRegistrar(
     suspend fun remove(deviceId: String) {
         api.remove(deviceId)
     }
+
+    suspend fun disable(deviceId: String) {
+        api.disable(deviceId)
+    }
+
+    suspend fun listDevices(): List<RegisteredDevice> = api.listDevices()
+
+    suspend fun currentDeviceId(): String? =
+        preferences.get(SyncPreferenceKeys.DEVICE_ID)?.takeIf { it.isNotEmpty() }
 }

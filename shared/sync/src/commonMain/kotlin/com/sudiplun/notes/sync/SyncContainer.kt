@@ -31,6 +31,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlin.time.Clock
 
@@ -159,6 +162,7 @@ class SyncContainer(
     var backup: BackupService? = null
         private set
 
+    private val startMutex = Mutex()
     private var boot: Boot? = null
     private var sessionRef: SyncSession? = null
     private var mirrorJob: Job? = null
@@ -171,16 +175,20 @@ class SyncContainer(
         val mediaPaths: LocalMediaPaths,
     )
 
-    suspend fun start() {
+    suspend fun start() = startMutex.withLock {
         if (boot == null) {
             val client = createClient(config)
-            val opened = openNoteSafeDatabase(driverFactory)
+            val (opened, backend, paths) = withContext(queryDispatcher) {
+                val openedDb = openNoteSafeDatabase(driverFactory)
+                val fts = FtsManager(openedDb.driver)
+                val ftsType = fts.ensureBackend()
+                Triple(openedDb, fts to ftsType, mediaPaths())
+            }
             val database = opened.database
             this.database = database
-            val fts = FtsManager(opened.driver)
-            ftsBackend = fts.ensureBackend()
+            val (fts, ftsType) = backend
+            ftsBackend = ftsType
             val preferences = SqlDelightSyncPreferences(database)
-            val paths = mediaPaths()
             this.client = client
             this.preferences = preferences
             boot = Boot(

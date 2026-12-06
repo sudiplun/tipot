@@ -23,6 +23,7 @@ class AppServices(
     val account: AccountController? = null,
     val appVersion: String = "",
     val isAndroid: Boolean = false,
+    val logFile: AppLogFile? = null,
     private val scope: CoroutineScope,
     private val backgroundSyncTask: suspend () -> Unit = {},
 ) {

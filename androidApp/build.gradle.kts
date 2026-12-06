@@ -51,7 +51,7 @@ android {
         buildConfig = true
     }
     defaultConfig {
-        applicationId = "com.sudiplun.notes"
+        applicationId = "com.sudiplun.notesv2"
         minSdk = 24
         targetSdk = 36
         versionCode = 1

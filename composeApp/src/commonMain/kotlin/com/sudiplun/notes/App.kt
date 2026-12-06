@@ -7,13 +7,9 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
-import com.sudiplun.notes.account.AccountFlow
-import com.sudiplun.notes.account.AccountUiState
 import com.sudiplun.notes.resources.Res
 import com.sudiplun.notes.resources.seedCategoryTasks
 import com.sudiplun.notes.resources.seedGroupFitness
@@ -59,6 +55,9 @@ fun App(services: AppServices) {
         val container = services.sync ?: return@LaunchedEffect
         runCatching { container.start() }
         settings.load(container.settings)
+        if (settings.loggingEnabled) {
+            services.logFile?.appendLine("NoteSafe [App] [INFO] App started")
+        }
     }
 
     val dark = settings.darkMode ?: isSystemInDarkTheme()
@@ -73,22 +72,15 @@ fun App(services: AppServices) {
                 colorScheme = if (dark) darkColorScheme() else lightColorScheme(),
             ) {
                 val account = services.account
-                if (account == null) {
-                    HomeScreen(services, settings = settings)
-                } else {
+                if (account != null) {
                     LaunchedEffect(account) { account.start() }
-                    val state by account.state.collectAsState()
-                    if (state is AccountUiState.Ready) {
-                        SeedDefaults(services)
-                        HomeScreen(
-                            services,
-                            onSignOut = account::signOut,
-                            settings = settings,
-                        )
-                    } else {
-                        AccountFlow(account)
-                    }
                 }
+                SeedDefaults(services)
+                HomeScreen(
+                    services,
+                    onSignOut = account?.let { it::signOut },
+                    settings = settings,
+                )
             }
         }
     }

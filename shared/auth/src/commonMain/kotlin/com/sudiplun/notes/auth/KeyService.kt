@@ -80,6 +80,33 @@ class KeyService(
         store(userId, masterKey, passwordKey, KeyType.PASSWORD)
     }
 
+    suspend fun changePasswordKey(userId: String, password: String): Boolean {
+        val encodedMaster = secureStorage.read(masterKeyKey(userId)) ?: return false
+        val masterKey = decode(encodedMaster)
+        val salt = crypto.generateSalt()
+        val passwordKey = withContext(cryptoDispatcher) {
+            crypto.deriveKeyFromPassword(password, salt)
+        }
+        val wrapped = crypto.encryptBytes(plain = masterKey, key = passwordKey)
+        api.upsert(
+            ServerKeys(
+                id = userId,
+                cipher = encode(wrapped.cipher),
+                nonce = encode(wrapped.nonce),
+                salt = encode(salt),
+            ),
+        )
+        store(userId, masterKey, passwordKey, KeyType.PASSWORD)
+        return true
+    }
+
+    suspend fun currentAccessKeyWords(userId: String): String? {
+        val encodedAccess = secureStorage.read(accessKeyKey(userId)) ?: return null
+        return runCatching {
+            Bip39.entropyToMnemonic(decode(encodedAccess))
+        }.getOrNull()
+    }
+
     suspend fun hasLocalKeys(userId: String): Boolean =
         secureStorage.read(masterKeyKey(userId)) != null
 

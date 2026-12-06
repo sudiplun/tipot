@@ -8,9 +8,13 @@ import com.sudiplun.notes.auth.DeviceRegistrar
 import com.sudiplun.notes.auth.KeyService
 import com.sudiplun.notes.auth.LocalAccountStore
 import com.sudiplun.notes.auth.OnboardingStep
+import com.sudiplun.notes.auth.OtpPurpose
 import com.sudiplun.notes.auth.PasswordRules
+import com.sudiplun.notes.auth.PlanStatus
 import com.sudiplun.notes.auth.RegisterOutcome
+import com.sudiplun.notes.auth.RegisteredDevice
 import com.sudiplun.notes.auth.ServerKeys
+import com.sudiplun.notes.auth.SupabaseAccountStatusApi
 import com.sudiplun.notes.auth.SupabaseAuthGateway
 import com.sudiplun.notes.auth.SupabaseDeviceApi
 import com.sudiplun.notes.auth.SupabaseKeyApi
@@ -29,7 +33,11 @@ sealed interface AccountUiState {
     data object Offline : AccountUiState
 
     data object SignedOut : AccountUiState
+    data object ForgotPassword : AccountUiState
+    data class EnterOtp(val email: String, val purpose: OtpPurpose) : AccountUiState
+    data object ResetPassword : AccountUiState
     data object RegisterDevice : AccountUiState
+    data object ManageDevices : AccountUiState
 
     data object ChooseKeyType : AccountUiState
 
@@ -128,11 +136,150 @@ class AccountController(
                 AuthOutcome.InvalidCredentials ->
                     _error.value = AccountError.InvalidCredentials
                 AuthOutcome.TooManyAttempts -> _error.value = AccountError.TooManyAttempts
-                AuthOutcome.ConfirmationRequired ->
-                    _error.value = AccountError.ConfirmationRequired
+                AuthOutcome.ConfirmationRequired -> {
+                    _error.value = null
+                    _state.value = AccountUiState.EnterOtp(trimmedEmail, OtpPurpose.SIGN_UP)
+                }
                 is AuthOutcome.Failed -> _error.value = AccountError.SomethingWentWrong
             }
         }
+    }
+
+    fun openForgotPassword() {
+        _error.value = null
+        _state.value = AccountUiState.ForgotPassword
+    }
+
+    fun backToSignIn() {
+        _error.value = null
+        _state.value = AccountUiState.SignedOut
+    }
+
+    fun sendPasswordResetOtp(email: String) {
+        val trimmedEmail = email.trim()
+        if (trimmedEmail.isEmpty() || !trimmedEmail.contains("@")) {
+            _error.value = AccountError.InvalidEmail
+            return
+        }
+        withService { service ->
+            when (service.sendPasswordResetOtp(trimmedEmail)) {
+                AuthOutcome.Success -> {
+                    _error.value = null
+                    _state.value = AccountUiState.EnterOtp(trimmedEmail, OtpPurpose.PASSWORD_RESET)
+                }
+                AuthOutcome.TooManyAttempts -> _error.value = AccountError.TooManyAttempts
+                else -> _error.value = AccountError.SomethingWentWrong
+            }
+        }
+    }
+
+    fun verifyOtp(email: String, token: String, purpose: OtpPurpose) {
+        val trimmedToken = token.trim()
+        if (trimmedToken.isEmpty()) {
+            _error.value = AccountError.ConfirmationRequired
+            return
+        }
+        withService { service ->
+            when (service.verifyOtp(email, trimmedToken, purpose)) {
+                AuthOutcome.Success -> {
+                    _error.value = null
+                    if (purpose == OtpPurpose.PASSWORD_RESET) {
+                        _state.value = AccountUiState.ResetPassword
+                    } else {
+                        showStep(service.step())
+                    }
+                }
+                AuthOutcome.TooManyAttempts -> _error.value = AccountError.TooManyAttempts
+                else -> _error.value = AccountError.ConfirmationRequired
+            }
+        }
+    }
+
+    fun resendSignUpOtp(email: String) {
+        withService { service ->
+            when (service.resendSignUpOtp(email)) {
+                AuthOutcome.Success -> _error.value = null
+                AuthOutcome.TooManyAttempts -> _error.value = AccountError.TooManyAttempts
+                else -> _error.value = AccountError.SomethingWentWrong
+            }
+        }
+    }
+
+    fun updateAccountPassword(password: String, confirmPassword: String) {
+        val trimmedPassword = password.trim()
+        if (trimmedPassword.length < 8) {
+            _error.value = AccountError.PasswordTooShort
+            return
+        }
+        if (confirmPassword != password) {
+            _error.value = AccountError.PasswordsDoNotMatch
+            return
+        }
+        withService { service ->
+            when (service.updateAccountPassword(trimmedPassword)) {
+                AuthOutcome.Success -> showStep(service.step())
+                AuthOutcome.WeakPassword -> _error.value = AccountError.PasswordTooShort
+                else -> _error.value = AccountError.SomethingWentWrong
+            }
+        }
+    }
+
+    fun openManageDevices() {
+        _error.value = null
+        _state.value = AccountUiState.ManageDevices
+    }
+
+    fun backToRegisterDevice() {
+        _error.value = null
+        _state.value = AccountUiState.RegisterDevice
+    }
+
+    suspend fun loadDevices(): Pair<List<RegisteredDevice>, String?> {
+        val svc = activeService() ?: return emptyList<RegisteredDevice>() to null
+        val list = runCatching { svc.listDevices() }.getOrDefault(emptyList())
+        val currentId = runCatching { svc.currentDeviceId() }.getOrNull()
+        return list to currentId
+    }
+
+    suspend fun disableDevice(deviceId: String): Boolean {
+        val svc = activeService() ?: return false
+        return runCatching { svc.disableDevice(deviceId) }.isSuccess
+    }
+
+    suspend fun loadPlanStatus(): Pair<PlanStatus?, String?> {
+        val svc = activeService() ?: return null to null
+        val email = runCatching { svc.signedInEmail() }.getOrNull()
+        val status = runCatching { svc.planStatus() }.getOrNull()
+        return status to email
+    }
+
+    suspend fun currentAccessKeyWords(): String? {
+        val svc = activeService() ?: return null
+        return runCatching { svc.currentAccessKeyWords() }.getOrNull()
+    }
+
+    suspend fun changePasswordKey(
+        password: String,
+        confirmPassword: String,
+        examples: List<String>,
+    ): AccountError? {
+        val check = PasswordRules.check(password)
+        return when {
+            password.isEmpty() || !check.satisfiesRules -> AccountError.RulesNotMet
+            confirmPassword != password -> AccountError.PasswordsDoNotMatch
+            check.hasSequence -> AccountError.SequenceNotAccepted
+            password in examples -> AccountError.ExamplePassword
+            else -> {
+                val svc = activeService() ?: return AccountError.SomethingWentWrong
+                if (svc.changePasswordKey(password)) null else AccountError.SomethingWentWrong
+            }
+        }
+    }
+
+    private suspend fun activeService(): AccountService? {
+        val currentContainer = container ?: return null
+        currentContainer.start()
+        return service ?: buildService(currentContainer)
     }
 
     fun registerDevice() {
@@ -280,7 +427,12 @@ class AccountController(
             try {
                 block(service ?: buildService(container))
             } catch (t: Throwable) {
+                println("AccountController error: ${t::class.simpleName}: ${t.message}")
+                t.printStackTrace()
                 _error.value = AccountError.SomethingWentWrong
+                if (_state.value == AccountUiState.Loading) {
+                    _state.value = AccountUiState.SignedOut
+                }
             } finally {
                 _busy.value = false
             }
@@ -311,6 +463,7 @@ class AccountController(
             ),
             preferences = preferences,
             store = store,
+            statusApi = SupabaseAccountStatusApi(client),
         )
         service = created
         return created

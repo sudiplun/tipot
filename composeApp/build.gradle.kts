@@ -21,6 +21,9 @@ kotlin {
             }
         }
         minSdk = 24
+        androidResources {
+            enable = true
+        }
         compilerOptions {
             jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
         }

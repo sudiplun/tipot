@@ -80,6 +80,7 @@ class AccountService(
     private val devices: DeviceRegistrar,
     private val preferences: SyncPreferences,
     private val store: LocalAccountStore,
+    private val statusApi: AccountStatusApi? = null,
 ) {
 
     suspend fun step(): OnboardingStep {
@@ -129,6 +130,60 @@ class AccountService(
     suspend fun unlockWithAccessKey(words: String, row: ServerKeys): Boolean {
         val userId = auth.userId() ?: return false
         return keys.unlockWithAccessKey(userId, words, row)
+    }
+
+    suspend fun verifyOtp(email: String, token: String, purpose: OtpPurpose): AuthOutcome {
+        val outcome = auth.verifyOtp(email.trim(), token.trim(), purpose)
+        if (outcome is AuthOutcome.Success && purpose == OtpPurpose.SIGN_UP) {
+            devices.deviceId()
+        }
+        return outcome
+    }
+
+    suspend fun resendSignUpOtp(email: String): AuthOutcome =
+        auth.resendSignUpOtp(email.trim())
+
+    suspend fun sendPasswordResetOtp(email: String): AuthOutcome =
+        auth.sendPasswordResetOtp(email.trim())
+
+    suspend fun updateAccountPassword(newPassword: String): AuthOutcome =
+        auth.updatePassword(newPassword)
+
+    suspend fun signedInEmail(): String? {
+        auth.ready()
+        return auth.email()
+    }
+
+    suspend fun listDevices(): List<RegisteredDevice> = devices.listDevices()
+
+    suspend fun disableDevice(deviceId: String) {
+        devices.disable(deviceId)
+    }
+
+    suspend fun currentDeviceId(): String? = devices.currentDeviceId()
+
+    suspend fun planStatus(): PlanStatus? {
+        auth.ready()
+        val userId = auth.userId() ?: return null
+        val keyType = keys.storedKeyType(userId)
+        val api = statusApi ?: return PlanStatus(0L, 0L, null, false, false, keyType)
+        val used = api.fetchStorageBytes(userId)
+        val plan = api.fetchLatestPlan(userId)
+        val status = AccountStatusHelper.buildPlanStatus(used, plan, keyType)
+        preferences.put(SyncPreferenceKeys.HAS_VALID_PLAN, if (status.planExpired) "no" else "yes")
+        return status
+    }
+
+    suspend fun currentAccessKeyWords(): String? {
+        auth.ready()
+        val userId = auth.userId() ?: return null
+        return keys.currentAccessKeyWords(userId)
+    }
+
+    suspend fun changePasswordKey(password: String): Boolean {
+        auth.ready()
+        val userId = auth.userId() ?: return false
+        return runCatching { keys.changePasswordKey(userId, password) }.getOrDefault(false)
     }
 
     suspend fun signOut(): Boolean {

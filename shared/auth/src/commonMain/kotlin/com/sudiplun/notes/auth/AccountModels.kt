@@ -1,5 +1,6 @@
 package com.sudiplun.notes.auth
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -9,6 +10,29 @@ data class ServerKeys(
     val nonce: String,
     val salt: String? = null,
 )
+
+@Serializable
+data class RegisteredDevice(
+    val id: String,
+    val title: String,
+    @SerialName("last_at")
+    val lastAt: Long,
+    val status: Int,
+)
+
+data class PlanStatus(
+    val usedStorageBytes: Long,
+    val totalStorageBytes: Long,
+    val expiresAt: Long?,
+    val hasPlan: Boolean,
+    val planExpired: Boolean,
+    val keyType: KeyType?,
+)
+
+enum class OtpPurpose {
+    SIGN_UP,
+    PASSWORD_RESET,
+}
 
 enum class KeyType(val wireValue: String) {
     PASSWORD("password"),

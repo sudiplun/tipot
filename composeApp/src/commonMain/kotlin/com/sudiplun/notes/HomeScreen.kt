@@ -195,7 +195,13 @@ import com.sudiplun.notes.resources.reorderMenuItemLabel
 import com.sudiplun.notes.resources.reorderingTitle
 import com.sudiplun.notes.resources.restoreLabel
 import com.sudiplun.notes.resources.restoredLabel
+import com.sudiplun.notes.account.AccountFlow
+import com.sudiplun.notes.account.AccountStatusDialog
+import com.sudiplun.notes.account.AccountUiState
+import com.sudiplun.notes.resources.accountMenuItemLabel
+import com.sudiplun.notes.resources.logsMenuItemLabel
 import com.sudiplun.notes.resources.settingsTitle
+import com.sudiplun.notes.resources.syncMenuItemLabel
 import com.sudiplun.notes.resources.searchHint
 import com.sudiplun.notes.resources.searchNotesTooltip
 import com.sudiplun.notes.resources.selectCategoryPlaceholder
@@ -277,6 +283,11 @@ fun HomeScreen(
     val notes = services.sync?.notes
     var level by remember(notes) { mutableStateOf<HomeLevel>(HomeLevel.Categories) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var accountOpen by remember { mutableStateOf(false) }
+    var accountFlowOpen by remember { mutableStateOf(false) }
+    var logsOpen by remember { mutableStateOf(false) }
+    val accountState by services.account?.state?.collectAsState()
+        ?: remember { mutableStateOf<AccountUiState?>(null) }
     var autoOpenedGroup by remember { mutableStateOf(false) }
     var collection by remember { mutableStateOf<HomeCollection?>(null) }
     var dialog by remember { mutableStateOf<HomeDialog?>(null) }
@@ -745,6 +756,21 @@ fun HomeScreen(
                                         menuOpen = false
                                     },
                                 )
+                                if (services.account != null) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(stringResource(Res.string.syncMenuItemLabel))
+                                        },
+                                        onClick = {
+                                            menuOpen = false
+                                            if (accountState is AccountUiState.Ready) {
+                                                scope.launch { services.sync?.triggerSync() }
+                                            } else {
+                                                accountFlowOpen = true
+                                            }
+                                        },
+                                    )
+                                }
                                 if (settings != null) {
                                     DropdownMenuItem(
                                         text = {
@@ -756,12 +782,29 @@ fun HomeScreen(
                                         },
                                     )
                                 }
+                                if (services.account != null && accountState is AccountUiState.Ready) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(stringResource(Res.string.accountMenuItemLabel))
+                                        },
+                                        onClick = {
+                                            accountOpen = true
+                                            menuOpen = false
+                                        },
+                                    )
+                                }
+                                if (services.logFile != null && settings?.loggingEnabled == true) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(stringResource(Res.string.logsMenuItemLabel))
+                                        },
+                                        onClick = {
+                                            logsOpen = true
+                                            menuOpen = false
+                                        },
+                                    )
+                                }
                             }
-                        }
-                    }
-                    if (onSignOut != null) {
-                        TextButton(onClick = onSignOut) {
-                            Text(stringResource(Res.string.signOutButtonLabel))
                         }
                     }
                 },
@@ -1222,6 +1265,39 @@ fun HomeScreen(
             settings = settings,
             darkMode = settings.darkMode ?: isSystemInDarkTheme(),
             onDismiss = { settingsOpen = false },
+        )
+    }
+
+    if (accountOpen && services.account != null) {
+        AccountStatusDialog(
+            controller = services.account,
+            timeFormat = settings?.timeFormat ?: AppSettings.H12,
+            onSignOut = { onSignOut?.invoke() },
+            onDismiss = { accountOpen = false },
+        )
+    }
+
+    if (accountFlowOpen && services.account != null) {
+        LaunchedEffect(accountState) {
+            if (accountState is AccountUiState.Ready) {
+                accountFlowOpen = false
+            }
+        }
+        Dialog(
+            onDismissRequest = { accountFlowOpen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            AccountFlow(
+                controller = services.account,
+                onClose = { accountFlowOpen = false },
+            )
+        }
+    }
+
+    if (logsOpen && services.logFile != null) {
+        LogsDialog(
+            logFile = services.logFile,
+            onDismiss = { logsOpen = false },
         )
     }
 
