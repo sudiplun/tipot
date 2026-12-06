@@ -41,7 +41,7 @@ kotlin {
 }
 
 android {
-    namespace = "com.sudiplun.notes"
+    namespace = "com.sudiplun.tipot"
     compileSdk {
         version = release(37) {
             minorApiLevel = 1
@@ -51,7 +51,7 @@ android {
         buildConfig = true
     }
     defaultConfig {
-        applicationId = "com.sudiplun.notesv2"
+        applicationId = "com.sudiplun.tipot"
         minSdk = 24
         targetSdk = 36
         versionCode = 1

@@ -1,4 +1,4 @@
-package com.sudiplun.notes
+package com.sudiplun.tipot
 
 import android.app.Application
 import io.github.nadeemiqbal.soundscape.core.AndroidContextHolder

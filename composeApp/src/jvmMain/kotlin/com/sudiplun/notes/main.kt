@@ -18,7 +18,7 @@ fun main() = application {
             scope.cancel()
             exitApplication()
         },
-        title = "Note Safe",
+        title = "Tipot",
     ) {
         App(services)
     }

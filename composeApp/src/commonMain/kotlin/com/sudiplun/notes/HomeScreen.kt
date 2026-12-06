@@ -657,7 +657,7 @@ fun HomeScreen(
                             null -> if (reordering) {
                                 stringResource(Res.string.reorderingTitle)
                             } else {
-                                level.title() ?: "Note Safe"
+                                level.title() ?: "Tipot"
                             }
                         },
                         fontSize = AppDimens.AppBarTitleFontSize,
@@ -815,13 +815,6 @@ fun HomeScreen(
                                     },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text(stringResource(Res.string.searchNotesTooltip)) },
-                                    onClick = {
-                                        collection = HomeCollection.Search
-                                        menuOpen = false
-                                    },
-                                )
-                                DropdownMenuItem(
                                     text = {
                                         Text(stringResource(Res.string.starredNotesMenuItemLabel))
                                     },
@@ -834,13 +827,6 @@ fun HomeScreen(
                                     text = { Text(stringResource(Res.string.trashMenuItemLabel)) },
                                     onClick = {
                                         collection = HomeCollection.Trash
-                                        menuOpen = false
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(DND_TITLE) },
-                                    onClick = {
-                                        collection = HomeCollection.Dnd
                                         menuOpen = false
                                     },
                                 )

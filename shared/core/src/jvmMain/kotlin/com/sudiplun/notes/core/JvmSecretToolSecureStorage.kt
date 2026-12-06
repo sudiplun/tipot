@@ -6,7 +6,7 @@ import java.util.concurrent.TimeUnit
 
 class JvmSecretToolSecureStorage(
     private val service: String = "ntsapp",
-    private val label: String = "Note Safe",
+    private val label: String = "Tipot",
 ) : SecureStorage {
 
     override suspend fun read(key: String): String? = withContext(Dispatchers.IO) {

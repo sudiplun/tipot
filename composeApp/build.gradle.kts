@@ -79,7 +79,7 @@ compose.desktop {
         mainClass = "com.sudiplun.notes.MainKt"
         nativeDistributions {
             targetFormats(TargetFormat.Deb)
-            packageName = "notesafe"
+            packageName = "tipot"
             packageVersion = "1.0.0"
         }
     }

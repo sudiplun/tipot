@@ -15,7 +15,7 @@
     <application
         android:name=".NoteSafeApplication"
         android:allowBackup="false"
-        android:label="Note Safe"
+        android:label="Tipot"
         android:supportsRtl="true"
         android:theme="@style/Theme.NoteSafe">
         <activity

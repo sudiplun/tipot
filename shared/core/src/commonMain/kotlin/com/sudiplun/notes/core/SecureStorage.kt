@@ -17,7 +17,7 @@ object SecureStorageDefaults {
     const val DB_FILE = "db_file"
 
     private val values = mapOf(
-        APP_NAME to "Note Safe",
+        APP_NAME to "Tipot",
         MEDIA_DIR to "ntsmedia",
         BACKUP_DIR to "ntsbackup",
         DB_FILE to "notetoself.db",

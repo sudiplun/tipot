@@ -1,9 +1,11 @@
-package com.sudiplun.notes
+package com.sudiplun.tipot
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.sudiplun.notes.App
+import com.sudiplun.notes.createAndroidAppServices
 import com.sudiplun.notes.sync.SyncConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

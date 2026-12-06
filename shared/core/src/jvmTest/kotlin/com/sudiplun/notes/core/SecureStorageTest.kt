@@ -13,7 +13,7 @@ class SecureStorageTest {
 
     @Test
     fun missingKeyWithAFixedDefaultReturnsTheDefault() = runTest {
-        assertEquals("Note Safe", storage.read(SecureStorageDefaults.APP_NAME))
+        assertEquals("Tipot", storage.read(SecureStorageDefaults.APP_NAME))
         assertEquals("ntsmedia", storage.read(SecureStorageDefaults.MEDIA_DIR))
         assertEquals("ntsbackup", storage.read(SecureStorageDefaults.BACKUP_DIR))
         assertEquals("notetoself.db", storage.read(SecureStorageDefaults.DB_FILE))
@@ -47,7 +47,7 @@ class SecureStorageTest {
         storage.delete("master_key")
 
         assertNull(delegate.values["master_key"])
-        assertEquals("Note Safe", storage.read(SecureStorageDefaults.APP_NAME))
+        assertEquals("Tipot", storage.read(SecureStorageDefaults.APP_NAME))
         assertNull(storage.read("master_key"))
     }
 
