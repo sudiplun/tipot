@@ -62,6 +62,15 @@ class SqlDelightLocalRowStore(
         }
     }
 
+    override suspend fun setRowState(table: String, rowId: String, state: SyncState) {
+        val value = state.value.toLong()
+        when (table) {
+            "category" -> queries.updateCategoryState(value, rowId)
+            "itemgroup" -> queries.updateGroupState(value, rowId)
+            "item" -> queries.updateItemState(value, rowId)
+        }
+    }
+
     override suspend fun localData(table: String, rowId: String): JsonObject? {
         val data = when (table) {
             "item" -> queries.selectItemById(rowId).executeAsOneOrNull()?.data_

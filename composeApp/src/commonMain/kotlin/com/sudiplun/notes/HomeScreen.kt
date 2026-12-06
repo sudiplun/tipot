@@ -64,6 +64,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -237,6 +238,7 @@ import com.sudiplun.notes.resources.starredNotesMenuItemLabel
 import com.sudiplun.notes.resources.titleInputLabel
 import com.sudiplun.notes.resources.trashMenuItemLabel
 import com.sudiplun.notes.sync.NotesStore
+import com.sudiplun.notes.sync.SyncStatus
 import com.sudiplun.notes.sync.SyncContainer
 import com.sudiplun.notes.theme.AppColors
 import com.sudiplun.notes.theme.AppDimens
@@ -356,6 +358,8 @@ fun HomeScreen(
     }
     var reordering by remember(notes, level, collection) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val syncStatusState = services.sync?.status?.collectAsState(SyncStatus())
+    val syncStatus = syncStatusState?.value
 
     LaunchedEffect(services) {
         homeAppName = services.secureStorage.read(SecureStorageDefaults.APP_NAME) ?: ""
@@ -922,7 +926,10 @@ fun HomeScreen(
                 .consumeWindowInsets(padding)
                 .imePadding(),
         ) {
-            error?.let { message ->
+            if (syncStatus?.running == true) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+            (error ?: syncStatus?.error)?.let { message ->
                 Text(
                     message,
                     color = MaterialTheme.colorScheme.error,

@@ -2,6 +2,7 @@ package com.sudiplun.notes.sync
 
 import com.sudiplun.notes.core.ItemType
 import com.sudiplun.notes.core.SyncChangeTask
+import com.sudiplun.notes.core.SyncState
 import com.sudiplun.notes.core.SyncStateMachine
 import com.sudiplun.notes.core.model.Change
 import com.sudiplun.notes.crypto.CryptoService
@@ -58,14 +59,39 @@ class MapSyncService(
 
         if (batches.isEmpty()) return PushResult(0, false)
 
+        for (change in queued) {
+            val rowId = change.id.substringAfter('|', "")
+            if (rowId.isNotEmpty()) {
+                store.setRowState(change.name, rowId, SyncState.UPLOADING)
+            }
+        }
         try {
             remote.pushChanges(deviceId, batches)
         } catch (e: RemoteSyncException) {
+            for (change in queued) {
+                val rowId = change.id.substringAfter('|', "")
+                if (rowId.isNotEmpty()) {
+                    store.setRowState(change.name, rowId, SyncState.INITIAL)
+                }
+            }
             if (e.planExpired) preferences.put(SyncPreferenceKeys.HAS_VALID_PLAN, "no")
             throw e
+        } catch (t: Throwable) {
+            for (change in queued) {
+                val rowId = change.id.substringAfter('|', "")
+                if (rowId.isNotEmpty()) {
+                    store.setRowState(change.name, rowId, SyncState.INITIAL)
+                }
+            }
+            throw t
         }
         for (change in queued) {
             val current = SyncChangeTask.fromValue(change.type) ?: continue
+            val rowId = change.id.substringAfter('|', "")
+            val nextState = SyncStateMachine.nextSyncState(current)
+            if (rowId.isNotEmpty()) {
+                store.setRowState(change.name, rowId, nextState)
+            }
             val next = SyncStateMachine.nextTaskType(current)
             if (next == SyncChangeTask.DELETE) {
                 changes.delete(change.id)

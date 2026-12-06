@@ -1,5 +1,6 @@
 package com.sudiplun.notes.sync
 
+import com.sudiplun.notes.core.SyncState
 import kotlinx.serialization.json.JsonObject
 
 object SyncPreferenceKeys {
@@ -33,4 +34,6 @@ interface LocalRowStore {
     suspend fun deleteFromServer(table: String, rowId: String)
 
     suspend fun localData(table: String, rowId: String): JsonObject? = null
+
+    suspend fun setRowState(table: String, rowId: String, state: SyncState) {}
 }
