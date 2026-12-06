@@ -88,6 +88,9 @@ class AccountController(
     private val _error = MutableStateFlow<AccountError?>(null)
     val error: StateFlow<AccountError?> = _error.asStateFlow()
 
+    private val _errorDetail = MutableStateFlow<String?>(null)
+    val errorDetail: StateFlow<String?> = _errorDetail.asStateFlow()
+
     private var service: AccountService? = null
 
     fun start() {
@@ -97,6 +100,7 @@ class AccountController(
 
     fun dismissError() {
         _error.value = null
+        _errorDetail.value = null
     }
 
     fun refresh() {
@@ -284,11 +288,14 @@ class AccountController(
 
     fun registerDevice() {
         withService { service ->
-            when (service.registerDevice(deviceInfo.title())) {
+            when (val outcome = service.registerDevice(deviceInfo.title())) {
                 RegisterOutcome.Success -> showStep(service.step())
                 RegisterOutcome.DeviceLimitExceeded ->
                     _error.value = AccountError.DeviceLimitExceeded
-                is RegisterOutcome.Failed -> _error.value = AccountError.SomethingWentWrong
+                is RegisterOutcome.Failed -> {
+                    _errorDetail.value = outcome.reason
+                    _error.value = AccountError.SomethingWentWrong
+                }
             }
         }
     }
@@ -427,8 +434,7 @@ class AccountController(
             try {
                 block(service ?: buildService(container))
             } catch (t: Throwable) {
-                println("AccountController error: ${t::class.simpleName}: ${t.message}")
-                t.printStackTrace()
+                _errorDetail.value = "${t::class.simpleName}: ${t.message}"
                 _error.value = AccountError.SomethingWentWrong
                 if (_state.value == AccountUiState.Loading) {
                     _state.value = AccountUiState.SignedOut

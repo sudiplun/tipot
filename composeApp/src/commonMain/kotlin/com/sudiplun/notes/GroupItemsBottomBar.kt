@@ -81,7 +81,6 @@ fun GroupItemsBottomBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
             .padding(AppDimens.BottomInputBarPadding)
             .heightIn(min = AppDimens.BottomInputMinHeight),
         verticalAlignment = Alignment.Bottom,
@@ -247,7 +246,6 @@ fun GroupSelectionBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
             .padding(vertical = 8.dp)
             .heightIn(min = 55.dp),
         horizontalArrangement = Arrangement.SpaceBetween,

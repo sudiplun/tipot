@@ -103,6 +103,7 @@ fun GroupAddEditDialog(
     }
     var colorPicker by remember { mutableStateOf(false) }
     var categoryMenu by remember { mutableStateOf(false) }
+    var saving by remember(group?.id) { mutableStateOf(false) }
     var dndCategoryId by remember(notes) { mutableStateOf("") }
     val categoriesFlow = remember(notes) { notes.categoriesFlow() }
     val categories by categoriesFlow.collectAsState(emptyList())
@@ -115,8 +116,10 @@ fun GroupAddEditDialog(
     val isDnd = categoryId == dndCategoryId || selectedCategory == null || selectedCategory.title == "DND"
 
     fun submit() {
+        if (saving) return
         val trimmed = title.trim()
         if (trimmed.isEmpty()) return
+        saving = true
         onSave(trimmed, color, categoryId, showDateTime, noteBorder)
     }
 

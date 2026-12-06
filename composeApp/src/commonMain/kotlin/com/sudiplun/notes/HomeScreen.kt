@@ -20,11 +20,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,8 +44,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Reorder
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.ui.draw.alpha
@@ -60,7 +64,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
@@ -157,6 +163,7 @@ import com.sudiplun.notes.resources.contactLastNameLabel
 import com.sudiplun.notes.resources.contactNameLabel
 import com.sudiplun.notes.resources.contactPhonesLabel
 import com.sudiplun.notes.resources.deleteGroupButtonLabel
+import com.sudiplun.notes.resources.deleteGroupMenuItemLabel
 import com.sudiplun.notes.resources.deletedPermanentlyLabel
 import com.sudiplun.notes.resources.didYouKnowTitle
 import com.sudiplun.notes.resources.editGroupMenuItemLabel
@@ -231,6 +238,7 @@ import com.sudiplun.notes.resources.titleInputLabel
 import com.sudiplun.notes.resources.trashMenuItemLabel
 import com.sudiplun.notes.sync.NotesStore
 import com.sudiplun.notes.sync.SyncContainer
+import com.sudiplun.notes.theme.AppColors
 import com.sudiplun.notes.theme.AppDimens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
@@ -325,6 +333,8 @@ fun HomeScreen(
     var trashSelection by remember(trashTab) { mutableStateOf(emptySet<String>()) }
     var archiveTarget by remember { mutableStateOf<ArchiveTarget?>(null) }
     var editingGroup by remember { mutableStateOf<Group?>(null) }
+    var editingCategory by remember { mutableStateOf<Category?>(null) }
+    var homeEntryOptions by remember { mutableStateOf<NotesStore.HomeEntry?>(null) }
     var showReviewDialog by remember { mutableStateOf(false) }
     var homeAppName by remember { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -539,7 +549,13 @@ fun HomeScreen(
     }
 
     fun notify(message: String) {
-        scope.launch { snackbarHostState.showSnackbar(message) }
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val job = launch { snackbarHostState.showSnackbar(message) }
+            delay(1000)
+            snackbarHostState.currentSnackbarData?.dismiss()
+            job.cancel()
+        }
     }
 
     fun mutate(
@@ -606,7 +622,16 @@ fun HomeScreen(
     }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = if (collection == null && level is HomeLevel.Items) {
+                    Modifier.padding(bottom = 72.dp)
+                } else {
+                    Modifier
+                },
+            )
+        },
         topBar = {
             TopAppBar(
                 title = {
@@ -880,7 +905,7 @@ fun HomeScreen(
                             reordering = false
                         } else {
                             dialog = when (level) {
-                                HomeLevel.Categories -> HomeDialog.Category
+                                HomeLevel.Categories -> HomeDialog.DndGroup
                                 is HomeLevel.Groups -> HomeDialog.Group
                                 is HomeLevel.Items -> HomeDialog.Item
                             }
@@ -890,7 +915,13 @@ fun HomeScreen(
             }
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding(),
+        ) {
             error?.let { message ->
                 Text(
                     message,
@@ -970,13 +1001,7 @@ fun HomeScreen(
                             }
                         },
                         onLongClick = { entry ->
-                            when (entry) {
-                                is NotesStore.HomeEntry.CategoryEntry ->
-                                    archiveTarget =
-                                        ArchiveTarget.CategoryTarget(entry.category)
-                                is NotesStore.HomeEntry.GroupEntry ->
-                                    editingGroup = entry.group
-                            }
+                            homeEntryOptions = entry
                         },
                         reordering = reordering,
                         onReorderFinished = { ordered ->
@@ -988,7 +1013,9 @@ fun HomeScreen(
                         onClick = { group ->
                             level = HomeLevel.Items(current.category, group)
                         },
-                        onLongClick = { group -> editingGroup = group },
+                        onLongClick = { group ->
+                            homeEntryOptions = NotesStore.HomeEntry.GroupEntry(group)
+                        },
                         reordering = reordering,
                         onReorderFinished = { ordered ->
                             act { it.saveGroupOrder(ordered.mapNotNull { entry -> entry.group.id }) }
@@ -1110,7 +1137,7 @@ fun HomeScreen(
                                     onDelete = {
                                         val toArchive = selectedItems.mapNotNull { it.id }
                                         selectedItemIds = emptySet()
-                                        act { store ->
+                                        mutate(message = movedMessage) { store ->
                                             for (id in toArchive) {
                                                 store.archiveItem(id)
                                             }
@@ -1243,17 +1270,23 @@ fun HomeScreen(
                             runCatching {
                                 val category = store.dndCategory()
                                 val cid = targetCategoryId.ifEmpty { category.id }
-                                category to store.createGroup(
+                                val targetCategory = if (cid == category.id) {
+                                    category
+                                } else {
+                                    store.categories().firstOrNull { it.id == cid } ?: category
+                                }
+                                val created = store.createGroup(
                                     categoryId = cid,
                                     title = title,
                                     showDateTime = showDateTime,
                                     color = color,
                                     noteBorder = noteBorder,
                                 )
-                            }.onSuccess { (category, group) ->
+                                Triple(targetCategory, cid == category.id, created)
+                            }.onSuccess { (targetCategory, fromHome, group) ->
                                 error = null
                                 collection = null
-                                level = HomeLevel.Items(category, group)
+                                level = HomeLevel.Items(targetCategory, group, fromHome = fromHome)
                             }.onFailure { error = it.message ?: it.toString() }
                         }
                     },
@@ -1496,6 +1529,62 @@ fun HomeScreen(
         LogsDialog(
             logFile = services.logFile,
             onDismiss = { logsOpen = false },
+        )
+    }
+
+    homeEntryOptions?.let { entry ->
+        ModalBottomSheet(onDismissRequest = { homeEntryOptions = null }) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                ListItem(
+                    leadingContent = {
+                        Icon(Icons.Filled.Reorder, contentDescription = null, tint = AppColors.SubtitleGrey)
+                    },
+                    headlineContent = { Text(stringResource(Res.string.reorderMenuItemLabel)) },
+                    modifier = Modifier.clickable {
+                        homeEntryOptions = null
+                        reordering = true
+                    },
+                )
+                ListItem(
+                    leadingContent = {
+                        Icon(Icons.Filled.Edit, contentDescription = null, tint = AppColors.SubtitleGrey)
+                    },
+                    headlineContent = { Text(stringResource(Res.string.editGroupMenuItemLabel)) },
+                    modifier = Modifier.clickable {
+                        homeEntryOptions = null
+                        when (entry) {
+                            is NotesStore.HomeEntry.CategoryEntry -> editingCategory = entry.category
+                            is NotesStore.HomeEntry.GroupEntry -> editingGroup = entry.group
+                        }
+                    },
+                )
+                ListItem(
+                    leadingContent = {
+                        Icon(Icons.Filled.Delete, contentDescription = null, tint = AppColors.SubtitleGrey)
+                    },
+                    headlineContent = { Text(stringResource(Res.string.deleteGroupMenuItemLabel)) },
+                    modifier = Modifier.clickable {
+                        homeEntryOptions = null
+                        archiveTarget = when (entry) {
+                            is NotesStore.HomeEntry.CategoryEntry -> ArchiveTarget.CategoryTarget(entry.category)
+                            is NotesStore.HomeEntry.GroupEntry -> ArchiveTarget.GroupTarget(entry.group)
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    editingCategory?.let { category ->
+        TextInputDialog(
+            title = stringResource(Res.string.editGroupMenuItemLabel),
+            hint = stringResource(Res.string.categoryTitleHint),
+            initial = category.title,
+            onDismiss = { editingCategory = null },
+            onConfirm = { title ->
+                editingCategory = null
+                mutate { it.updateCategory(category.id!!, title) }
+            },
         )
     }
 
@@ -2058,7 +2147,15 @@ private fun NoteList(
                             )
                             Spacer(Modifier.width(AppDimens.NoteMetaIconGap))
                         }
-                        if (item.state == SyncState.UPLOADED.value ||
+                        if (item.state == SyncState.UPLOADING.value ||
+                            item.state == SyncState.DOWNLOADING.value
+                        ) {
+                            CircularProgressIndicator(
+                                strokeWidth = 1.5.dp,
+                                modifier = Modifier.size(AppDimens.NoteMetaIconSize),
+                            )
+                            Spacer(Modifier.width(AppDimens.NoteMetaTimeGap))
+                        } else if (item.state == SyncState.UPLOADED.value ||
                             item.state == SyncState.DOWNLOADED.value ||
                             item.state == SyncState.DOWNLOADABLE.value
                         ) {
@@ -2687,10 +2784,11 @@ private fun GroupCreationDialog(
 private fun TextInputDialog(
     title: String,
     hint: String,
+    initial: String = "",
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
-    var value by remember { mutableStateOf("") }
+    var value by remember(initial) { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },

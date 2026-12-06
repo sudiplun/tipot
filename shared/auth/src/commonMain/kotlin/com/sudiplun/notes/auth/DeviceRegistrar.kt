@@ -175,7 +175,12 @@ class DeviceRegistrar(
         } catch (e: DeviceLimitExceededException) {
             RegisterOutcome.DeviceLimitExceeded
         } catch (t: Throwable) {
-            RegisterOutcome.Failed(t.message ?: "register device failed")
+            val msg = t.message.orEmpty()
+            if (msg.contains("limit", ignoreCase = true)) {
+                RegisterOutcome.DeviceLimitExceeded
+            } else {
+                RegisterOutcome.Failed(msg.ifEmpty { "register device failed" })
+            }
         }
     }
 

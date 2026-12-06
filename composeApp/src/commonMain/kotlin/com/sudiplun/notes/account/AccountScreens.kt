@@ -50,6 +50,7 @@ fun AccountFlow(controller: AccountController, onClose: (() -> Unit)? = null) {
     val state by controller.state.collectAsState()
     val busy by controller.busy.collectAsState()
     val error by controller.error.collectAsState()
+    val errorDetail by controller.errorDetail.collectAsState()
 
     when (val current = state) {
         AccountUiState.Loading -> AccountMessage(stringResource(Res.string.processingMessage), onClose)
@@ -59,7 +60,7 @@ fun AccountFlow(controller: AccountController, onClose: (() -> Unit)? = null) {
         is AccountUiState.EnterOtp ->
             EnterOtpScreen(controller, current.email, current.purpose, busy, error)
         AccountUiState.ResetPassword -> ResetPasswordScreen(controller, busy, error)
-        AccountUiState.RegisterDevice -> RegisterDeviceScreen(controller, busy, error)
+        AccountUiState.RegisterDevice -> RegisterDeviceScreen(controller, busy, error, errorDetail)
         AccountUiState.ManageDevices ->
             RegisteredDevicesScreen(controller, onBack = controller::backToRegisterDevice)
         AccountUiState.ChooseKeyType -> KeyTypeScreen(controller, error)
@@ -389,7 +390,12 @@ private fun ResetPasswordScreen(
 }
 
 @Composable
-private fun RegisterDeviceScreen(controller: AccountController, busy: Boolean, error: AccountError?) {
+private fun RegisterDeviceScreen(
+    controller: AccountController,
+    busy: Boolean,
+    error: AccountError?,
+    errorDetail: String? = null,
+) {
     AccountScaffold(stringResource(Res.string.registerDeviceTitle)) {
         Text(
             stringResource(
@@ -409,6 +415,15 @@ private fun RegisterDeviceScreen(controller: AccountController, busy: Boolean, e
             textAlign = TextAlign.Center,
         )
         ErrorText(error)
+        if (errorDetail != null) {
+            Text(
+                errorDetail,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         Button(
             onClick = {
                 controller.dismissError()

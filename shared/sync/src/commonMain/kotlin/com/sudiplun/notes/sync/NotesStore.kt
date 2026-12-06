@@ -110,7 +110,9 @@ class NotesStore(
     fun homeEntriesFlow(): Flow<List<HomeEntry>> = combine(
         categoriesFlow(),
         dndGroupsFlow(),
-    ) { categories, groups ->
+        queries.selectAllGroups().asFlow().mapToList(queryDispatcher),
+        queries.selectAllItems().asFlow().mapToList(queryDispatcher),
+    ) { categories, groups, _, _ ->
         withContext(queryDispatcher) {
             (categories.map { cat ->
                 val count = cat.id?.let { queries.selectGroupsInCategory(it).executeAsList().size } ?: 0
@@ -154,15 +156,17 @@ class NotesStore(
         queries.selectGroupsInCategory(categoryId).asFlow().mapToList(queryDispatcher)
             .map(::groupModels)
 
-    fun groupEntriesFlow(categoryId: String): Flow<List<HomeEntry.GroupEntry>> =
-        groupsFlow(categoryId).map { groups ->
-            withContext(queryDispatcher) {
-                groups.map { grp ->
-                    val last = grp.id?.let { queries.selectItemsInGroup(it).executeAsList().firstOrNull()?.toModel() }
-                    HomeEntry.GroupEntry(grp, last)
-                }
+    fun groupEntriesFlow(categoryId: String): Flow<List<HomeEntry.GroupEntry>> = combine(
+        groupsFlow(categoryId),
+        queries.selectAllItems().asFlow().mapToList(queryDispatcher),
+    ) { groups, _ ->
+        withContext(queryDispatcher) {
+            groups.map { grp ->
+                val last = grp.id?.let { queries.selectItemsInGroup(it).executeAsList().firstOrNull()?.toModel() }
+                HomeEntry.GroupEntry(grp, last)
             }
         }
+    }
 
     fun activeGroupsFlow(): Flow<List<GroupModel>> =
         queries.selectAllGroups().asFlow().mapToList(queryDispatcher)
@@ -559,6 +563,9 @@ class NotesStore(
         if (pushToSync) enqueue(TABLE_GROUP, updated.toMap())
         return updated
     }
+
+    suspend fun updateCategory(categoryId: String, title: String): CategoryModel? =
+        editCategory(categoryId, true) { it.copy(title = title.trim()) }
 
     private suspend fun editCategory(
         categoryId: String,
