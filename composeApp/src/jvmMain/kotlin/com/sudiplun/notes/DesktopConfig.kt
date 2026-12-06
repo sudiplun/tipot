@@ -12,6 +12,14 @@ internal fun desktopSyncConfig(): SyncConfig? {
 private fun valueFor(name: String): String? =
     System.getenv(name)?.takeIf { it.isNotEmpty() }
         ?: dotEnvValues()[name]?.takeIf { it.isNotEmpty() }
+        ?: buildConfigValue(name)?.takeIf { it.isNotEmpty() }
+
+private fun buildConfigValue(name: String): String? =
+    when (name) {
+        "SUPABASE_URL" -> DesktopBuildConfig.SUPABASE_URL
+        "SUPABASE_KEY" -> DesktopBuildConfig.SUPABASE_KEY
+        else -> null
+    }
 
 private fun dotEnvValues(): Map<String, String> {
     var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
