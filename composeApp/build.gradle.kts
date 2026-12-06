@@ -55,7 +55,10 @@ kotlin {
             implementation(compose.preview)
             runtimeOnly(libs.maplibre.runtime.opengl.android)
         }
-        jvmMain.dependencies { implementation(compose.desktop.currentOs) }
+        jvmMain.dependencies {
+            implementation(compose.desktop.currentOs)
+            implementation(libs.kotlinx.coroutines.swing)
+        }
         commonTest.dependencies { implementation(libs.kotlin.test) }
     }
 }
