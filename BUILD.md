@@ -20,6 +20,7 @@
 ./gradlew :composeApp:run
 ./gradlew :composeApp:jvmJar
 ./gradlew :composeApp:createDistributable
+./gradlew :composeApp:packageLinuxAppImage
 ./gradlew :composeApp:packageDeb
 
 # Clean
@@ -31,3 +32,4 @@
 - **Android debug**: `androidApp/build/outputs/apk/debug/*.apk`
 - **Android release**: `androidApp/build/outputs/apk/release/*.apk` (`arm64-v8a`, `armeabi-v7a`, `x86_64`)
 - **Linux app image**: `composeApp/build/compose/binaries/main/app/tipot/`
+- **Linux AppImage** (requires `appimagetool`): `composeApp/build/compose/binaries/main/appimage/tipot-1.0.0-x86_64.AppImage`
