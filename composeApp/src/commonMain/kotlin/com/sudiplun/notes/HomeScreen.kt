@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -37,6 +38,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.ui.draw.alpha
+import com.sudiplun.notes.core.formatTime
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -47,6 +56,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -83,6 +94,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.KeyboardType
@@ -212,6 +224,7 @@ import com.sudiplun.notes.resources.titleInputLabel
 import com.sudiplun.notes.resources.trashMenuItemLabel
 import com.sudiplun.notes.sync.NotesStore
 import com.sudiplun.notes.sync.SyncContainer
+import com.sudiplun.notes.theme.AppDimens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlin.time.Clock
@@ -280,7 +293,8 @@ fun HomeScreen(
     onSignOut: (() -> Unit)? = null,
     settings: AppSettings? = null,
 ) {
-    val notes = services.sync?.notes
+    val notesState = services.sync?.notesFlow?.collectAsState()
+    val notes = notesState?.value ?: services.sync?.notes
     var level by remember(notes) { mutableStateOf<HomeLevel>(HomeLevel.Categories) }
     var settingsOpen by remember { mutableStateOf(false) }
     var accountOpen by remember { mutableStateOf(false) }
@@ -339,7 +353,7 @@ fun HomeScreen(
         notes?.homeEntriesFlow() ?: flowOf(emptyList())
     }
     val groupsFlow = remember(notes, categoryId) {
-        categoryId?.let { notes?.groupsFlow(it) } ?: flowOf(emptyList())
+        categoryId?.let { notes?.groupEntriesFlow(it) } ?: flowOf(emptyList())
     }
     val activeGroupsFlow = remember(notes) {
         notes?.activeGroupsFlow() ?: flowOf(emptyList())
@@ -606,6 +620,7 @@ fun HomeScreen(
                                 level.title() ?: "Note Safe"
                             }
                         },
+                        fontSize = AppDimens.AppBarTitleFontSize,
                     )
                 },
                 navigationIcon = {
@@ -618,7 +633,7 @@ fun HomeScreen(
                             Text("←", style = MaterialTheme.typography.titleLarge)
                         }
                     } else if (level != HomeLevel.Categories) {
-                        TextButton(onClick = {
+                        IconButton(onClick = {
                             val leavesItems = level is HomeLevel.Items
                             level = level.parent()
                             if (leavesItems) {
@@ -629,7 +644,10 @@ fun HomeScreen(
                                 }
                             }
                         }) {
-                            Text("←", style = MaterialTheme.typography.titleLarge)
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = null,
+                            )
                         }
                     }
                 },
@@ -645,11 +663,41 @@ fun HomeScreen(
                             )
                         }
                     }
-                    if (notes != null) {
-                        Box {
-                            TextButton(onClick = { menuOpen = true }) {
-                                Text("⋮", style = MaterialTheme.typography.titleLarge)
-                            }
+                    if (collection == null && level is HomeLevel.Groups) {
+                        IconButton(
+                            onClick = { },
+                            modifier = Modifier.padding(AppDimens.CategoryEditIconPadding),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Edit,
+                                contentDescription = null,
+                            )
+                        }
+                    } else {
+                        if (collection == null &&
+                            level == HomeLevel.Categories &&
+                            services.account != null &&
+                            accountState !is AccountUiState.Ready
+                        ) {
+                            SyncPillButton(onClick = { accountFlowOpen = true })
+                        }
+                        if (notes != null &&
+                            collection != HomeCollection.Search &&
+                            !(collection == null && level is HomeLevel.Items)
+                        ) {
+                            SearchActionButton(
+                                contentDescription = stringResource(Res.string.searchNotesTooltip),
+                                onClick = { collection = HomeCollection.Search },
+                            )
+                        }
+                        if (notes != null || settings != null || services.account != null) {
+                            Box {
+                                MoreOptionsActionButton(
+                                    showPlanWarningDot = !(collection == null && level is HomeLevel.Items) &&
+                                        services.account != null &&
+                                        accountState !is AccountUiState.Ready,
+                                    onClick = { menuOpen = true },
+                                )
                             DropdownMenu(
                                 expanded = menuOpen,
                                 onDismissRequest = { menuOpen = false },
@@ -807,14 +855,17 @@ fun HomeScreen(
                             }
                         }
                     }
+                    }
                 },
             )
         },
         floatingActionButton = {
             if (notes != null &&
-                (collection == null || collection == HomeCollection.Dnd)
+                (collection == HomeCollection.Dnd || (collection == null && level !is HomeLevel.Items))
             ) {
-                FloatingActionButton(
+                HomeCategoriesGroupsFab(
+                    reordering = reordering,
+                    contentDescription = stringResource(Res.string.addNoteTooltip),
                     onClick = {
                         if (collection == HomeCollection.Dnd) {
                             dialog = HomeDialog.DndGroup
@@ -828,12 +879,7 @@ fun HomeScreen(
                             }
                         }
                     },
-                ) {
-                    Text(
-                        if (reordering) "\u2713" else "+",
-                        style = MaterialTheme.typography.headlineSmall,
-                    )
-                }
+                )
             }
         },
     ) { padding ->
@@ -857,7 +903,7 @@ fun HomeScreen(
                     onClick = { editing = it },
                 )
                 HomeCollection.Dnd -> GroupList(
-                    groups = dndGroups,
+                    entries = dndGroups.map { NotesStore.HomeEntry.GroupEntry(it) },
                     onClick = { group ->
                         act {
                             val category = it.dndCategory()
@@ -931,79 +977,90 @@ fun HomeScreen(
                         },
                     )
                     is HomeLevel.Groups -> GroupList(
-                        groups = groups,
+                        entries = groups,
                         onClick = { group ->
                             level = HomeLevel.Items(current.category, group)
                         },
                         onLongClick = { group -> editingGroup = group },
                         reordering = reordering,
                         onReorderFinished = { ordered ->
-                            act { it.saveGroupOrder(ordered.mapNotNull { group -> group.id }) }
+                            act { it.saveGroupOrder(ordered.mapNotNull { entry -> entry.group.id }) }
                         },
                     )
-                    is HomeLevel.Items -> Column(Modifier.fillMaxSize()) {
-                        if (notes != null) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.End,
-                            ) {
-                                TextButton(onClick = { startRecording() }) {
-                                    Text(stringResource(Res.string.noteTypeAudio))
-                                }
-                                TextButton(
-                                    onClick = {
-                                        attach {
-                                            services.integrations.filePicker
-                                                .pickFiles(IMAGE_EXTENSIONS)
-                                                .map { it.path }
+                    is HomeLevel.Items -> {
+                        var draftNoteText by remember(current.group.id) { mutableStateOf("") }
+                        var attachmentsOpen by remember { mutableStateOf(false) }
+                        Column(Modifier.fillMaxSize()) {
+                            NoteList(
+                                items = items,
+                                sections = itemSections,
+                                showDateTime = showDateTime,
+                                noteBorder = showNoteBorder,
+                                timeFormat = settings?.timeFormat ?: AppSettings.H12,
+                                reverseLayout = true,
+                                modifier = Modifier.weight(1f),
+                                listState = itemsListState,
+                                onClick = { editing = it },
+                                onToggleCompleted = { item, completed ->
+                                    act { it.setItemCompleted(item.id!!, completed) }
+                                },
+                                onOpenMedia = ::openMedia,
+                                onDownload = { item ->
+                                    val sync = services.sync
+                                    if (sync != null) {
+                                        scope.launch {
+                                            runCatching { sync.downloadMedia(item.id!!) }
+                                                .onSuccess { if (!it) error = fileNotAvailable }
+                                                .onFailure { error = it.message ?: it.toString() }
+                                        }
+                                    }
+                                },
+                            )
+                            if (notes != null) {
+                                GroupItemsBottomBar(
+                                    text = draftNoteText,
+                                    isTaskMode = creatingTask,
+                                    onTextChange = { draftNoteText = it },
+                                    onSend = {
+                                        val text = draftNoteText.trim()
+                                        if (text.isNotEmpty()) {
+                                            draftNoteText = ""
+                                            act {
+                                                it.createItem(
+                                                    groupId = current.group.id!!,
+                                                    text = text,
+                                                    type = if (creatingTask) ItemType.TASK else ItemType.TEXT,
+                                                )
+                                            }
                                         }
                                     },
-                                ) {
-                                    Text(stringResource(Res.string.imagesAttachmentLabel))
-                                }
-                                TextButton(
-                                    onClick = {
-                                        attach {
-                                            services.integrations.filePicker
-                                                .pickFiles()
-                                                .map { it.path }
-                                        }
-                                    },
-                                ) {
-                                    Text(stringResource(Res.string.filesAttachmentLabel))
-                                }
-                                TextButton(onClick = { locationDialog = true }) {
-                                    Text(stringResource(Res.string.locationAttachmentLabel))
-                                }
-                                TextButton(onClick = { contactDialog = true }) {
-                                    Text(stringResource(Res.string.contactAttachmentLabel))
-                                }
+                                    onAttachClick = { attachmentsOpen = true },
+                                    onMicClick = { startRecording() },
+                                )
                             }
                         }
-                        NoteList(
-                            items = items,
-                            sections = itemSections,
-                            showDateTime = showDateTime,
-                            noteBorder = showNoteBorder,
-                            listState = itemsListState,
-                            onClick = { editing = it },
-                            onToggleCompleted = { item, completed ->
-                                act { it.setItemCompleted(item.id!!, completed) }
-                            },
-                            onOpenMedia = ::openMedia,
-                            onDownload = { item ->
-                                val sync = services.sync
-                                if (sync != null) {
-                                    scope.launch {
-                                        runCatching { sync.downloadMedia(item.id!!) }
-                                            .onSuccess { if (!it) error = fileNotAvailable }
-                                            .onFailure { error = it.message ?: it.toString() }
+                        if (attachmentsOpen) {
+                            GroupAttachmentsSheet(
+                                onDismiss = { attachmentsOpen = false },
+                                onAudio = { startRecording() },
+                                onImages = {
+                                    attach {
+                                        services.integrations.filePicker
+                                            .pickFiles(IMAGE_EXTENSIONS)
+                                            .map { it.path }
                                     }
-                                }
-                            },
-                        )
+                                },
+                                onFiles = {
+                                    attach {
+                                        services.integrations.filePicker
+                                            .pickFiles()
+                                            .map { it.path }
+                                    }
+                                },
+                                onLocation = { locationDialog = true },
+                                onContact = { contactDialog = true },
+                            )
+                        }
                     }
                 }
             }
@@ -1032,36 +1089,66 @@ fun HomeScreen(
         )
         HomeDialog.Group -> {
             val category = (level as? HomeLevel.Groups)?.category
-            if (category != null) {
-                GroupCreationDialog(
+            val store = notes
+            if (category != null && store != null) {
+                GroupAddEditDialog(
+                    group = null,
+                    initialCategoryId = category.id,
+                    initialColor = category.color,
+                    notes = store,
                     onDismiss = { dialog = null },
-                    onConfirm = { title, showDateTime ->
-                        mutate { it.createGroup(category.id!!, title, showDateTime) }
+                    onSave = { title, color, targetCategoryId, showDateTime, noteBorder ->
+                        dialog = null
+                        scope.launch {
+                            runCatching {
+                                store.createGroup(
+                                    categoryId = targetCategoryId,
+                                    title = title,
+                                    showDateTime = showDateTime,
+                                    color = color,
+                                    noteBorder = noteBorder,
+                                )
+                            }.onSuccess { created ->
+                                error = null
+                                level = HomeLevel.Items(category, created)
+                            }.onFailure { error = it.message ?: it.toString() }
+                        }
                     },
                 )
             }
         }
-        HomeDialog.DndGroup -> GroupCreationDialog(
-            onDismiss = { dialog = null },
-            onConfirm = { title, showDateTime ->
-                dialog = null
-                val store = notes
-                if (store != null) {
-                    scope.launch {
-                        runCatching {
-                            val category = store.dndCategory()
-                            category to store.createGroup(category.id!!, title, showDateTime)
-                        }
-                            .onSuccess { (category, group) ->
+        HomeDialog.DndGroup -> {
+            val store = notes
+            if (store != null) {
+                GroupAddEditDialog(
+                    group = null,
+                    initialCategoryId = "",
+                    initialColor = "#00BCD4",
+                    notes = store,
+                    onDismiss = { dialog = null },
+                    onSave = { title, color, targetCategoryId, showDateTime, noteBorder ->
+                        dialog = null
+                        scope.launch {
+                            runCatching {
+                                val category = store.dndCategory()
+                                val cid = targetCategoryId.ifEmpty { category.id }
+                                category to store.createGroup(
+                                    categoryId = cid,
+                                    title = title,
+                                    showDateTime = showDateTime,
+                                    color = color,
+                                    noteBorder = noteBorder,
+                                )
+                            }.onSuccess { (category, group) ->
                                 error = null
                                 collection = null
                                 level = HomeLevel.Items(category, group)
-                            }
-                            .onFailure { error = it.message ?: it.toString() }
-                    }
-                }
-            },
-        )
+                            }.onFailure { error = it.message ?: it.toString() }
+                        }
+                    },
+                )
+            }
+        }
         HomeDialog.Item -> {
             val group = (level as? HomeLevel.Items)?.group
             if (group != null) {
@@ -1304,11 +1391,13 @@ fun HomeScreen(
     editingGroup?.let { group ->
         val store = notes
         if (store != null) {
-            GroupEditDialog(
+            GroupAddEditDialog(
                 group = group,
+                initialCategoryId = group.categoryId,
+                initialColor = group.color,
                 notes = store,
                 onDismiss = { editingGroup = null },
-                onSave = { title, color, categoryId, data ->
+                onSave = { title, color, categoryId, showDateTime, noteBorder ->
                     editingGroup = null
                     mutate {
                         it.updateGroup(
@@ -1316,7 +1405,7 @@ fun HomeScreen(
                             title = title,
                             categoryId = categoryId,
                             color = color,
-                            data = data,
+                            data = GroupData.setSettings(group.data, showDateTime, noteBorder),
                         )
                     }
                 },
@@ -1343,7 +1432,7 @@ private fun HomeList(
     onReorderFinished: (List<NotesStore.HomeEntry>) -> Unit = {},
 ) {
     if (entries.isEmpty()) {
-        EmptyHome()
+        HomeCategoriesGroupsEmptyState()
         return
     }
     if (reordering) {
@@ -1352,29 +1441,32 @@ private fun HomeList(
             key = { it.id.ifEmpty { it.title } },
             onReorderFinished = onReorderFinished,
         ) { entry ->
-            Card { HomeEntryRow(entry) }
+            WidgetCategoryGroupRow(
+                entry = entry,
+                color = colorOf(entry.color),
+                showSummary = true,
+                showCategorySign = false,
+            )
         }
         return
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(entries, key = { it.id.ifEmpty { it.title } }) { entry ->
-            Card(
-                modifier = Modifier.combinedClickable(
-                    onClick = {
-                        when (entry) {
-                            is NotesStore.HomeEntry.CategoryEntry -> onCategory(entry.category)
-                            is NotesStore.HomeEntry.GroupEntry -> onGroup(entry.group)
-                        }
-                    },
-                    onLongClick = { onLongClick(entry) },
-                ),
-            ) {
-                HomeEntryRow(entry)
-            }
+            WidgetCategoryGroupRow(
+                entry = entry,
+                color = colorOf(entry.color),
+                showSummary = true,
+                showCategorySign = true,
+                onClick = {
+                    when (entry) {
+                        is NotesStore.HomeEntry.CategoryEntry -> onCategory(entry.category)
+                        is NotesStore.HomeEntry.GroupEntry -> onGroup(entry.group)
+                    }
+                },
+                onLongClick = { onLongClick(entry) },
+            )
         }
     }
 }
@@ -1393,36 +1485,41 @@ private fun HomeEntryRow(entry: NotesStore.HomeEntry) {
 
 @Composable
 private fun GroupList(
-    groups: List<Group>,
+    entries: List<NotesStore.HomeEntry.GroupEntry>,
     onClick: (Group) -> Unit,
     onLongClick: ((Group) -> Unit)? = null,
     reordering: Boolean = false,
-    onReorderFinished: (List<Group>) -> Unit = {},
+    onReorderFinished: (List<NotesStore.HomeEntry.GroupEntry>) -> Unit = {},
 ) {
     if (reordering) {
         ReorderableList(
-            items = groups,
-            key = { it.id ?: it.title },
+            items = entries,
+            key = { it.id.ifEmpty { it.title } },
             onReorderFinished = onReorderFinished,
-        ) { group ->
-            Card { GroupRow(group) }
+        ) { entry ->
+            WidgetCategoryGroupRow(
+                entry = entry,
+                color = colorOf(entry.color),
+                showSummary = true,
+                showCategorySign = false,
+            )
         }
         return
     }
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(top = AppDimens.CategoryGroupsTopPadding),
     ) {
-        items(groups, key = { it.id ?: it.title }) { group ->
-            Card(
-                modifier = Modifier.combinedClickable(
-                    onClick = { onClick(group) },
-                    onLongClick = { onLongClick?.invoke(group) },
-                ),
-            ) {
-                GroupRow(group)
-            }
+        items(entries, key = { it.id.ifEmpty { it.title } }) { entry ->
+            WidgetCategoryGroupRow(
+                entry = entry,
+                color = colorOf(entry.color),
+                showSummary = true,
+                showCategorySign = false,
+                onClick = { onClick(entry.group) },
+                onLongClick = { onLongClick?.invoke(entry.group) },
+            )
         }
     }
 }
@@ -1542,18 +1639,27 @@ private fun DateHeader(date: LocalDate) {
         }
         else -> formatFullDate(date.year, date.monthNumber, date.dayOfMonth)
     }
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Text(
-            label,
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = AppDimens.DateHeaderVerticalMargin),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
             modifier = Modifier
                 .background(
-                    MaterialTheme.colorScheme.surfaceVariant,
-                    RoundedCornerShape(18.dp),
+                    MaterialTheme.colorScheme.surface,
+                    RoundedCornerShape(AppDimens.DateHeaderRadius),
                 )
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+                .padding(AppDimens.DateHeaderPadding),
+        ) {
+            Text(
+                label,
+                modifier = Modifier.alpha(AppDimens.DateHeaderAlpha),
+                fontSize = AppDimens.DateHeaderFontSize,
+                fontWeight = FontWeight.Bold,
+            )
+        }
     }
 }
 
@@ -1568,19 +1674,29 @@ private fun NoteList(
     onOpenMedia: (Item) -> Unit = {},
     onDownload: (Item) -> Unit = {},
     noteBorder: Boolean = true,
+    timeFormat: String = AppSettings.H12,
+    reverseLayout: Boolean = false,
+    modifier: Modifier = Modifier.fillMaxSize(),
 ) {
-    val rows: List<Any> = remember(items, sections, showDateTime) {
-        if (showDateTime) sections.flatMap { section ->
-            listOf(section.date) + section.notes
+    val rows: List<Any> = remember(items, sections, showDateTime, reverseLayout) {
+        if (showDateTime) {
+            if (reverseLayout) {
+                sections.flatMap { section ->
+                    section.notes + listOf(section.date)
+                }
+            } else {
+                sections.flatMap { section ->
+                    listOf(section.date) + section.notes
+                }
+            }
         } else {
             items
         }
     }
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        reverseLayout = reverseLayout,
+        modifier = modifier.fillMaxWidth(),
     ) {
         items(
             rows,
@@ -1616,48 +1732,66 @@ private fun NoteList(
             }
             val title = info?.title ?: item.text
             val downloadable = item.state == SyncState.DOWNLOADABLE.value
-            Card(
-                modifier = Modifier.combinedClickable(
-                    onClick = {
-                        when {
-                            downloadable -> onDownload(item)
-                            image || video || audio || document || location ->
-                                onOpenMedia(item)
-                            else -> onClick(item)
-                        }
-                    },
-                    onLongClick = { onClick(item) },
-                ),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        onClick = {
+                            when {
+                                downloadable -> onDownload(item)
+                                image || video || audio || document || location ->
+                                    onOpenMedia(item)
+                                else -> onClick(item)
+                            }
+                        },
+                        onLongClick = { onClick(item) },
+                    ),
+                contentAlignment = Alignment.CenterEnd,
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                Box(
+                    modifier = Modifier
+                        .padding(
+                            horizontal = AppDimens.NoteBubbleMarginHorizontal,
+                            vertical = AppDimens.NoteBubbleMarginVertical,
+                        )
+                        .background(
+                            if (noteBorder) {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            } else {
+                                Color.Transparent
+                            },
+                            RoundedCornerShape(AppDimens.NoteBubbleRadius),
+                        )
+                        .padding(AppDimens.NoteBubblePadding),
                 ) {
-                    if (task) {
-                        Checkbox(
-                            checked = completed,
-                            onCheckedChange = { onToggleCompleted(item, it) },
-                        )
-                    }
-                    if ((image || contact) && thumbnail != null) {
-                        Image(
-                            bitmap = thumbnail,
-                            contentDescription = title,
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(CircleShape),
-                            contentScale = ContentScale.Crop,
-                        )
-                    }
-                    if (video && thumbnail != null) {
-                        Box(contentAlignment = Alignment.Center) {
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(AppDimens.NoteTextStartGap),
+                    ) {
+                        if (task) {
+                            Checkbox(
+                                checked = completed,
+                                onCheckedChange = { onToggleCompleted(item, it) },
+                            )
+                        }
+                        if ((image || contact) && thumbnail != null) {
                             Image(
                                 bitmap = thumbnail,
-                                contentDescription = stringResource(
-                                    Res.string.noteTypeVideo,
-                                ),
+                                contentDescription = title,
                                 modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(CircleShape),
+                                contentScale = ContentScale.Crop,
+                            )
+                        }
+                        if (video && thumbnail != null) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Image(
+                                    bitmap = thumbnail,
+                                    contentDescription = stringResource(
+                                        Res.string.noteTypeVideo,
+                                    ),
+                                    modifier = Modifier
                                     .size(56.dp)
                                     .clip(RoundedCornerShape(8.dp)),
                                 contentScale = ContentScale.Crop,
@@ -1665,20 +1799,11 @@ private fun NoteList(
                             Text("\u25B6", color = Color.White, fontSize = 18.sp)
                         }
                     }
-                    Box(
+                    Column(
                         modifier = Modifier
-                            .weight(1f)
-                            .background(
-                                if (noteBorder) {
-                                    MaterialTheme.colorScheme.surfaceContainerLow
-                                } else {
-                                    Color.Transparent
-                                },
-                                RoundedCornerShape(20.dp),
-                            )
-                            .padding(8.dp),
+                            .weight(1f, fill = false)
+                            .padding(start = AppDimens.NoteTextStartGap),
                     ) {
-                    Column(Modifier.fillMaxWidth()) {
                         if (downloadable) {
                             Text(
                                 stringResource(Res.string.downloadTooltip),
@@ -1788,31 +1913,53 @@ private fun NoteList(
                                 },
                             )
                         }
-                        if (item.starred == 1 || item.pinned == 1) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                if (item.pinned == 1) {
-                                    Text(
-                                        "\uD83D\uDCCC",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontSize = 11.sp,
-                                    )
-                                }
-                                if (item.starred == 1) {
-                                    Text(
-                                        "\u2605",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                            }
-                        }
                     }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.alpha(AppDimens.NoteMetaAlpha),
+                    ) {
+                        if (item.pinned == 1) {
+                            Icon(
+                                imageVector = Icons.Filled.PushPin,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.inversePrimary,
+                                modifier = Modifier.size(AppDimens.NoteMetaIconSize),
+                            )
+                            Spacer(Modifier.width(AppDimens.NoteMetaIconGap))
+                        }
+                        if (item.starred == 1) {
+                            Icon(
+                                imageVector = Icons.Filled.Star,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.inversePrimary,
+                                modifier = Modifier.size(AppDimens.NoteMetaIconSize),
+                            )
+                            Spacer(Modifier.width(AppDimens.NoteMetaIconGap))
+                        }
+                        if (item.state == SyncState.UPLOADED.value ||
+                            item.state == SyncState.DOWNLOADED.value ||
+                            item.state == SyncState.DOWNLOADABLE.value
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(AppDimens.NoteMetaIconSize),
+                            )
+                            Spacer(Modifier.width(AppDimens.NoteMetaTimeGap))
+                        }
+                        if (showDateTime && item.at > 0L) {
+                            Text(
+                                text = formatTime(item.at, timeFormat),
+                                fontSize = AppDimens.NoteMetaTimeFontSize,
+                            )
+                        }
                     }
                 }
             }
-            }
         }
     }
+}
+}
 }
 
 @Composable
@@ -2256,7 +2403,7 @@ private fun GroupEditDialog(
 }
 
 @Composable
-private fun ColorPickerDialog(
+internal fun ColorPickerDialog(
     initial: String,
     onDismiss: () -> Unit,
     onPick: (String) -> Unit,
@@ -3134,7 +3281,7 @@ private fun colorToHex(color: Color): String {
     return "#" + rgb.toString(16).padStart(6, '0').uppercase()
 }
 
-private fun colorOf(hex: String): Color {
+internal fun colorOf(hex: String): Color {
     val cleaned = hex.removePrefix("#")
     val argb = when (cleaned.length) {
         6 -> runCatching { 0xFF000000L or cleaned.toLong(16) }.getOrNull()

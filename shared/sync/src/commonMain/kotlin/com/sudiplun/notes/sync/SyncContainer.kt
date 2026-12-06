@@ -139,6 +139,9 @@ class SyncContainer(
 
     private var fileSteps: FileService? = null
 
+    private val _notesFlow = MutableStateFlow<NotesStore?>(null)
+    val notesFlow: StateFlow<NotesStore?> = _notesFlow.asStateFlow()
+
     var notes: NotesStore? = null
         private set
 
@@ -209,7 +212,7 @@ class SyncContainer(
                     documentsDir = documentsDir,
                 )
             }
-            notes = NotesStore(
+            val builtNotes = NotesStore(
                 database = database,
                 changes = ChangeQueue(database),
                 enqueuer = ChangeEnqueuer(crypto),
@@ -222,6 +225,8 @@ class SyncContainer(
                 mediaPaths = paths,
                 files = fileSystem,
             )
+            notes = builtNotes
+            _notesFlow.value = builtNotes
         }
         ensureEngine()
     }

@@ -77,14 +77,20 @@ class NotesStore(
         val color: String
         val position: Int
 
-        data class CategoryEntry(val category: CategoryModel) : HomeEntry {
+        data class CategoryEntry(
+            val category: CategoryModel,
+            val groupCount: Int = 0,
+        ) : HomeEntry {
             override val id: String get() = category.id ?: ""
             override val title: String get() = category.title
             override val color: String get() = category.color
             override val position: Int get() = category.position
         }
 
-        data class GroupEntry(val group: GroupModel) : HomeEntry {
+        data class GroupEntry(
+            val group: GroupModel,
+            val lastItem: ItemModel? = null,
+        ) : HomeEntry {
             override val id: String get() = group.id ?: ""
             override val title: String get() = group.title
             override val color: String get() = group.color
@@ -93,17 +99,27 @@ class NotesStore(
     }
 
     suspend fun homeEntries(): List<HomeEntry> =
-        (categories().map { HomeEntry.CategoryEntry(it) } +
-            dndGroups().map { HomeEntry.GroupEntry(it) })
-            .sortedBy { it.position }
+        (categories().map { cat ->
+            val count = cat.id?.let { queries.selectGroupsInCategory(it).executeAsList().size } ?: 0
+            HomeEntry.CategoryEntry(cat, count)
+        } + dndGroups().map { grp ->
+            val last = grp.id?.let { queries.selectItemsInGroup(it).executeAsList().firstOrNull()?.toModel() }
+            HomeEntry.GroupEntry(grp, last)
+        }).sortedBy { it.position }
 
     fun homeEntriesFlow(): Flow<List<HomeEntry>> = combine(
         categoriesFlow(),
         dndGroupsFlow(),
     ) { categories, groups ->
-        (categories.map { HomeEntry.CategoryEntry(it) } +
-            groups.map { HomeEntry.GroupEntry(it) })
-            .sortedBy { it.position }
+        withContext(queryDispatcher) {
+            (categories.map { cat ->
+                val count = cat.id?.let { queries.selectGroupsInCategory(it).executeAsList().size } ?: 0
+                HomeEntry.CategoryEntry(cat, count)
+            } + groups.map { grp ->
+                val last = grp.id?.let { queries.selectItemsInGroup(it).executeAsList().firstOrNull()?.toModel() }
+                HomeEntry.GroupEntry(grp, last)
+            }).sortedBy { it.position }
+        }
     }
 
     fun recentItems(): List<ItemModel> =
@@ -137,6 +153,16 @@ class NotesStore(
     fun groupsFlow(categoryId: String): Flow<List<GroupModel>> =
         queries.selectGroupsInCategory(categoryId).asFlow().mapToList(queryDispatcher)
             .map(::groupModels)
+
+    fun groupEntriesFlow(categoryId: String): Flow<List<HomeEntry.GroupEntry>> =
+        groupsFlow(categoryId).map { groups ->
+            withContext(queryDispatcher) {
+                groups.map { grp ->
+                    val last = grp.id?.let { queries.selectItemsInGroup(it).executeAsList().firstOrNull()?.toModel() }
+                    HomeEntry.GroupEntry(grp, last)
+                }
+            }
+        }
 
     fun activeGroupsFlow(): Flow<List<GroupModel>> =
         queries.selectAllGroups().asFlow().mapToList(queryDispatcher)
@@ -371,16 +397,22 @@ class NotesStore(
         categoryId: String,
         title: String,
         showDateTime: Boolean = true,
+        color: String? = null,
+        noteBorder: Boolean = true,
     ): GroupModel {
         val count = queries.selectGroupsInCategoryAll(categoryId).executeAsList().size
         val at = now()
-        val data = if (showDateTime) null else GroupData.setShowDateTime(null, false)
+        val data = if (showDateTime && noteBorder) {
+            null
+        } else {
+            GroupData.setSettings(null, showDateTime, noteBorder)
+        }
         val group = GroupModel(
             id = randomId(),
             categoryId = categoryId,
             title = title,
             position = count * 1000,
-            color = colorFor(count),
+            color = color ?: colorFor(count),
             at = at,
             updatedAt = at,
             data = data,

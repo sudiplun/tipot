@@ -19,6 +19,9 @@ actual fun formatDateTime(epochMillis: Long, timeFormat: String): String {
 }
 
 actual fun formatTime(epochMillis: Long, timeFormat: String): String {
-    val pattern = if (timeFormat == "24") "HH:mm" else "h:mm a"
+    val pattern = if (timeFormat == "24") "HH:mm" else "hh:mm a"
     return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(epochMillis))
 }
+
+actual fun formatGroupDateTitle(): String =
+    SimpleDateFormat("MMM dd, EEEE", Locale.getDefault()).format(Date())

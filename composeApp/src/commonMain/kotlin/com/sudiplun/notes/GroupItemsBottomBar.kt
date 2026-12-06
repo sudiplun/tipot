@@ -1,0 +1,211 @@
+package com.sudiplun.notes
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Contacts
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import com.sudiplun.notes.resources.Res
+import com.sudiplun.notes.resources.addNoteHint
+import com.sudiplun.notes.resources.attachTooltip
+import com.sudiplun.notes.resources.contactAttachmentLabel
+import com.sudiplun.notes.resources.createTaskHint
+import com.sudiplun.notes.resources.filesAttachmentLabel
+import com.sudiplun.notes.resources.imagesAttachmentLabel
+import com.sudiplun.notes.resources.locationAttachmentLabel
+import com.sudiplun.notes.resources.noteTypeAudio
+import com.sudiplun.notes.theme.AppDimens
+import org.jetbrains.compose.resources.stringResource
+
+@Composable
+fun GroupItemsBottomBar(
+    text: String,
+    isTaskMode: Boolean,
+    onTextChange: (String) -> Unit,
+    onSend: () -> Unit,
+    onAttachClick: () -> Unit,
+    onMicClick: () -> Unit,
+) {
+    val isTyping = text.trim().isNotEmpty()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(AppDimens.BottomInputBarPadding)
+            .heightIn(min = AppDimens.BottomInputMinHeight),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .border(
+                    width = AppDimens.BottomInputBorderWidth,
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    shape = RoundedCornerShape(AppDimens.BottomInputRadius),
+                )
+                .clip(RoundedCornerShape(AppDimens.BottomInputRadius))
+                .padding(
+                    start = AppDimens.BottomInputPaddingHorizontal,
+                    end = AppDimens.BottomActionOuterPadding,
+                    top = AppDimens.BottomInputPaddingVertical,
+                    bottom = AppDimens.BottomInputPaddingVertical,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                if (text.isEmpty()) {
+                    Text(
+                        text = stringResource(
+                            if (isTaskMode) Res.string.createTaskHint else Res.string.addNoteHint,
+                        ),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        fontWeight = FontWeight.Normal,
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+                BasicTextField(
+                    value = text,
+                    onValueChange = onTextChange,
+                    maxLines = 10,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                        imeAction = ImeAction.Send,
+                    ),
+                    keyboardActions = KeyboardActions(onSend = { if (isTyping) onSend() }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (!isTyping) {
+                IconButton(
+                    onClick = onAttachClick,
+                    modifier = Modifier.size(AppDimens.BottomActionButtonSize - AppDimens.BottomInputPaddingVertical),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = stringResource(Res.string.attachTooltip),
+                        tint = MaterialTheme.colorScheme.outline,
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.width(AppDimens.BottomActionOuterPadding))
+        Box(
+            modifier = Modifier
+                .padding(AppDimens.BottomActionOuterPadding)
+                .size(AppDimens.BottomActionButtonSize)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer)
+                .clickable {
+                    if (isTyping) onSend() else onMicClick()
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = when {
+                    isTyping && isTaskMode -> Icons.Filled.Check
+                    isTyping -> Icons.AutoMirrored.Filled.Send
+                    else -> Icons.Filled.Mic
+                },
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GroupAttachmentsSheet(
+    onDismiss: () -> Unit,
+    onAudio: () -> Unit,
+    onImages: () -> Unit,
+    onFiles: () -> Unit,
+    onLocation: () -> Unit,
+    onContact: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.fillMaxWidth().padding(bottom = AppDimens.EmptyStateInnerPadding)) {
+            ListItem(
+                leadingContent = { Icon(Icons.Filled.Mic, null) },
+                headlineContent = { Text(stringResource(Res.string.noteTypeAudio)) },
+                modifier = Modifier.clickable {
+                    onDismiss()
+                    onAudio()
+                },
+            )
+            ListItem(
+                leadingContent = { Icon(Icons.Filled.Image, null) },
+                headlineContent = { Text(stringResource(Res.string.imagesAttachmentLabel)) },
+                modifier = Modifier.clickable {
+                    onDismiss()
+                    onImages()
+                },
+            )
+            ListItem(
+                leadingContent = { Icon(Icons.Filled.Folder, null) },
+                headlineContent = { Text(stringResource(Res.string.filesAttachmentLabel)) },
+                modifier = Modifier.clickable {
+                    onDismiss()
+                    onFiles()
+                },
+            )
+            ListItem(
+                leadingContent = { Icon(Icons.Filled.LocationOn, null) },
+                headlineContent = { Text(stringResource(Res.string.locationAttachmentLabel)) },
+                modifier = Modifier.clickable {
+                    onDismiss()
+                    onLocation()
+                },
+            )
+            ListItem(
+                leadingContent = { Icon(Icons.Filled.Contacts, null) },
+                headlineContent = { Text(stringResource(Res.string.contactAttachmentLabel)) },
+                modifier = Modifier.clickable {
+                    onDismiss()
+                    onContact()
+                },
+            )
+        }
+    }
+}
