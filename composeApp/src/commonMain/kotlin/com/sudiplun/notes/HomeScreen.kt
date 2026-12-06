@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.ui.draw.alpha
 import com.sudiplun.notes.core.formatTime
@@ -61,6 +63,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Slider
@@ -91,12 +94,15 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -115,6 +121,7 @@ import com.sudiplun.notes.core.GeoPosition
 import com.sudiplun.notes.core.LocationResult
 import com.sudiplun.notes.core.MediaData
 import com.sudiplun.notes.core.SecureStorageDefaults
+import com.sudiplun.notes.core.ShareContent
 import com.sudiplun.notes.core.SyncState
 import com.sudiplun.notes.core.WaveformSamples
 import com.sudiplun.notes.core.formatFullDate
@@ -990,6 +997,21 @@ fun HomeScreen(
                     is HomeLevel.Items -> {
                         var draftNoteText by remember(current.group.id) { mutableStateOf("") }
                         var attachmentsOpen by remember { mutableStateOf(false) }
+                        var selectedItemIds by remember(current.group.id) { mutableStateOf(emptySet<String>()) }
+                        val selectedItems = remember(items, selectedItemIds) {
+                            items.filter { it.id != null && it.id in selectedItemIds }
+                        }
+                        val clipboard = LocalClipboardManager.current
+                        val toggleSelection = { item: Item ->
+                            val id = item.id
+                            if (id != null) {
+                                selectedItemIds = if (id in selectedItemIds) {
+                                    selectedItemIds - id
+                                } else {
+                                    selectedItemIds + id
+                                }
+                            }
+                        }
                         Column(Modifier.fillMaxSize()) {
                             NoteList(
                                 items = items,
@@ -998,9 +1020,19 @@ fun HomeScreen(
                                 noteBorder = showNoteBorder,
                                 timeFormat = settings?.timeFormat ?: AppSettings.H12,
                                 reverseLayout = true,
+                                selectedItemIds = selectedItemIds,
                                 modifier = Modifier.weight(1f),
                                 listState = itemsListState,
-                                onClick = { editing = it },
+                                onClick = { item ->
+                                    when {
+                                        selectedItemIds.isNotEmpty() -> toggleSelection(item)
+                                        item.type == ItemType.TEXT -> toggleSelection(item)
+                                        item.type == ItemType.TASK || item.type == ItemType.COMPLETED_TASK ->
+                                            act { it.setItemCompleted(item.id!!, item.type == ItemType.TASK) }
+                                        else -> editing = item
+                                    }
+                                },
+                                onLongClick = toggleSelection,
                                 onToggleCompleted = { item, completed ->
                                     act { it.setItemCompleted(item.id!!, completed) }
                                 },
@@ -1016,7 +1048,86 @@ fun HomeScreen(
                                     }
                                 },
                             )
-                            if (notes != null) {
+                            if (selectedItems.isNotEmpty()) {
+                                GroupSelectionBar(
+                                    selectedItems = selectedItems,
+                                    onClear = { selectedItemIds = emptySet() },
+                                    onCopy = {
+                                        val textToCopy = selectedItems
+                                            .filter {
+                                                it.type == ItemType.TEXT ||
+                                                    it.type == ItemType.TASK ||
+                                                    it.type == ItemType.COMPLETED_TASK
+                                            }
+                                            .reversed()
+                                            .joinToString("\n") { it.text }
+                                        clipboard.setText(AnnotatedString(textToCopy))
+                                        selectedItemIds = emptySet()
+                                    },
+                                    onToggleTaskType = {
+                                        val allTasks = selectedItems.all {
+                                            it.type == ItemType.TASK || it.type == ItemType.COMPLETED_TASK
+                                        }
+                                        val targetType = if (allTasks) ItemType.TEXT else ItemType.TASK
+                                        val toUpdate = selectedItems.mapNotNull { it.id }
+                                        selectedItemIds = emptySet()
+                                        act { store ->
+                                            for (id in toUpdate) {
+                                                store.setItemType(id, targetType)
+                                            }
+                                        }
+                                    },
+                                    onShare = {
+                                        val shareText = selectedItems
+                                            .mapNotNull { it.text.takeIf(String::isNotBlank) }
+                                            .joinToString("\n")
+                                        selectedItemIds = emptySet()
+                                        if (shareText.isNotEmpty()) {
+                                            scope.launch {
+                                                runCatching {
+                                                    services.integrations.share.share(ShareContent(text = shareText))
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onEdit = {
+                                        val target = selectedItems.singleOrNull()
+                                        selectedItemIds = emptySet()
+                                        if (target != null) {
+                                            editing = target
+                                        }
+                                    },
+                                    onToggleStar = {
+                                        val targetStarred = !selectedItems.all { it.starred == 1 }
+                                        val toUpdate = selectedItems.mapNotNull { it.id }
+                                        selectedItemIds = emptySet()
+                                        act { store ->
+                                            for (id in toUpdate) {
+                                                store.setItemStarred(id, targetStarred)
+                                            }
+                                        }
+                                    },
+                                    onDelete = {
+                                        val toArchive = selectedItems.mapNotNull { it.id }
+                                        selectedItemIds = emptySet()
+                                        act { store ->
+                                            for (id in toArchive) {
+                                                store.archiveItem(id)
+                                            }
+                                        }
+                                    },
+                                    onTogglePin = {
+                                        val targetPinned = !selectedItems.all { it.pinned == 1 }
+                                        val toUpdate = selectedItems.mapNotNull { it.id }
+                                        selectedItemIds = emptySet()
+                                        act { store ->
+                                            for (id in toUpdate) {
+                                                store.setItemPinned(id, targetPinned)
+                                            }
+                                        }
+                                    },
+                                )
+                            } else if (notes != null) {
                                 GroupItemsBottomBar(
                                     text = draftNoteText,
                                     isTaskMode = creatingTask,
@@ -1676,6 +1787,8 @@ private fun NoteList(
     noteBorder: Boolean = true,
     timeFormat: String = AppSettings.H12,
     reverseLayout: Boolean = false,
+    selectedItemIds: Set<String> = emptySet(),
+    onLongClick: (Item) -> Unit = onClick,
     modifier: Modifier = Modifier.fillMaxSize(),
 ) {
     val rows: List<Any> = remember(items, sections, showDateTime, reverseLayout) {
@@ -1732,19 +1845,28 @@ private fun NoteList(
             }
             val title = info?.title ?: item.text
             val downloadable = item.state == SyncState.DOWNLOADABLE.value
+            val selected = item.id != null && item.id in selectedItemIds
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .background(
+                        if (selected) {
+                            MaterialTheme.colorScheme.inversePrimary
+                        } else {
+                            Color.Transparent
+                        },
+                    )
                     .combinedClickable(
                         onClick = {
                             when {
+                                selectedItemIds.isNotEmpty() -> onLongClick(item)
                                 downloadable -> onDownload(item)
                                 image || video || audio || document || location ->
                                     onOpenMedia(item)
                                 else -> onClick(item)
                             }
                         },
-                        onLongClick = { onClick(item) },
+                        onLongClick = { onLongClick(item) },
                     ),
                 contentAlignment = Alignment.CenterEnd,
             ) {
@@ -2022,19 +2144,13 @@ private fun SearchPage(
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = { Text(stringResource(Res.string.searchHint)) },
-        )
         error?.let { message ->
             Text(message, color = MaterialTheme.colorScheme.error)
         }
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            reverseLayout = true,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -2056,6 +2172,18 @@ private fun SearchPage(
                 }
             }
         }
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            shape = RoundedCornerShape(25.dp),
+            leadingIcon = {
+                Icon(Icons.Filled.Search, contentDescription = null)
+            },
+            placeholder = { Text(stringResource(Res.string.searchHint)) },
+        )
     }
 }
 
@@ -2065,8 +2193,17 @@ private fun SearchResultRow(
     separator: String,
     onClick: () -> Unit,
 ) {
-    Card(Modifier.clickable(enabled = !hit.isTrashed, onClick = onClick)) {
-        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                MaterialTheme.colorScheme.surfaceContainerLow,
+                RoundedCornerShape(AppDimens.NoteBubbleRadius),
+            )
+            .clickable(enabled = !hit.isTrashed, onClick = onClick)
+            .padding(AppDimens.NoteBubblePadding),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -2074,7 +2211,8 @@ private fun SearchResultRow(
                 Text(
                     hit.header(separator),
                     modifier = Modifier.weight(1f, fill = false),
-                    style = MaterialTheme.typography.titleSmall,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -2088,7 +2226,7 @@ private fun SearchResultRow(
             }
             Text(
                 hit.item.text,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -2127,10 +2265,23 @@ private fun CollectionList(
                 DateHeader(row)
             } else {
             val item = row as Item
-            Card(
-                modifier = Modifier.clickable { onClick(item) },
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.CenterEnd,
             ) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Box(
+                    modifier = Modifier
+                        .padding(
+                            horizontal = AppDimens.NoteBubbleMarginHorizontal,
+                            vertical = AppDimens.NoteBubbleMarginVertical,
+                        )
+                        .background(
+                            MaterialTheme.colorScheme.surfaceContainerLow,
+                            RoundedCornerShape(AppDimens.NoteBubbleRadius),
+                        )
+                        .clickable { onClick(item) }
+                        .padding(AppDimens.NoteBubblePadding),
+                ) {
                     Text(
                         item.text.ifEmpty { stringResource(Res.string.noteTypeEmpty) },
                         style = MaterialTheme.typography.bodyLarge,
@@ -2174,29 +2325,29 @@ private fun TrashList(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(rows, key = { it.id }) { row ->
-            Card(
-                modifier = Modifier.combinedClickable(
-                    onClick = { onToggle(row.id) },
-                    onLongClick = { onToggle(row.id) },
-                ),
+            val selected = row.id in selection
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.inversePrimary else Color.Transparent,
+                    )
+                    .combinedClickable(
+                        onClick = { onToggle(row.id) },
+                        onLongClick = { onToggle(row.id) },
+                    )
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Checkbox(
-                        checked = row.id in selection,
-                        onCheckedChange = { onToggle(row.id) },
-                    )
-                    row.color?.let { Dot(it) }
-                    Text(
-                        row.title.ifEmpty {
-                            stringResource(Res.string.noteTypeEmpty)
-                        },
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                }
+                row.color?.let { Dot(it) }
+                Text(
+                    row.title.ifEmpty {
+                        stringResource(Res.string.noteTypeEmpty)
+                    },
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
             }
         }
     }
@@ -2567,6 +2718,7 @@ private fun TextInputDialog(
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NoteEditorDialog(
     item: Item,
@@ -2639,6 +2791,55 @@ private fun NoteEditorDialog(
             }
         }
         onDismiss()
+    }
+
+    if (!media && !location && !contact) {
+        Dialog(
+            onDismissRequest = ::close,
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Scaffold(
+                topBar = {
+                    TopAppBar(
+                        navigationIcon = {
+                            IconButton(onClick = ::close) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                            }
+                        },
+                        title = {
+                            Text(
+                                stringResource(Res.string.editNoteTooltip),
+                                fontSize = 18.sp,
+                            )
+                        },
+                    )
+                },
+                floatingActionButton = {
+                    SmallFloatingActionButton(onClick = ::close) {
+                        Icon(Icons.Filled.Check, contentDescription = null)
+                    }
+                },
+            ) { padding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .padding(16.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    BasicTextField(
+                        value = value,
+                        onValueChange = { value = it },
+                        modifier = Modifier.fillMaxWidth().padding(5.dp),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    )
+                }
+            }
+        }
+        return
     }
 
     AlertDialog(

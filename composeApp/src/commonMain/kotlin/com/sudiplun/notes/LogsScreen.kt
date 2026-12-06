@@ -9,16 +9,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -100,14 +106,15 @@ fun LogsDialog(
                 TopAppBar(
                     title = { Text(stringResource(Res.string.logsMenuItemLabel)) },
                     navigationIcon = {
-                        TextButton(onClick = onDismiss) {
-                            Text("←")
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                         }
                     },
                     actions = {
                         Box {
                             OutlinedButton(onClick = { filterMenuOpen = true }) {
                                 Text(filterLabel(filter))
+                                Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
                             }
                             DropdownMenu(
                                 expanded = filterMenuOpen,
@@ -124,10 +131,10 @@ fun LogsDialog(
                                 }
                             }
                         }
-                        TextButton(onClick = ::reload) {
-                            Text("↻")
+                        IconButton(onClick = ::reload) {
+                            Icon(Icons.Filled.Refresh, contentDescription = null)
                         }
-                        TextButton(
+                        IconButton(
                             onClick = {
                                 scope.launch {
                                     withContext(Dispatchers.IO) { logFile.clear() }
@@ -135,7 +142,7 @@ fun LogsDialog(
                                 }
                             },
                         ) {
-                            Text(stringResource(Res.string.clearSelectionTooltip))
+                            Icon(Icons.Filled.Delete, contentDescription = null)
                         }
                     },
                 )

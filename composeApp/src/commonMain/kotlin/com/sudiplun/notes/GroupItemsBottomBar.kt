@@ -3,6 +3,7 @@ package com.sudiplun.notes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,11 +23,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Contacts
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarOutline
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +53,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import com.sudiplun.notes.core.ItemType
+import com.sudiplun.notes.core.model.Item
 import com.sudiplun.notes.resources.Res
 import com.sudiplun.notes.resources.addNoteHint
 import com.sudiplun.notes.resources.attachTooltip
@@ -205,6 +219,79 @@ fun GroupAttachmentsSheet(
                     onDismiss()
                     onContact()
                 },
+            )
+        }
+    }
+}
+
+@Composable
+fun GroupSelectionBar(
+    selectedItems: List<Item>,
+    onClear: () -> Unit,
+    onCopy: () -> Unit,
+    onToggleTaskType: () -> Unit,
+    onShare: () -> Unit,
+    onEdit: () -> Unit,
+    onToggleStar: () -> Unit,
+    onDelete: () -> Unit,
+    onTogglePin: () -> Unit,
+) {
+    val allStarred = selectedItems.isNotEmpty() && selectedItems.all { it.starred == 1 }
+    val allPinned = selectedItems.isNotEmpty() && selectedItems.all { it.pinned == 1 }
+    val onlyTaskItems = selectedItems.isNotEmpty() && selectedItems.all {
+        it.type == ItemType.TASK || it.type == ItemType.COMPLETED_TASK
+    }
+    val onlyTextOrTaskItems = selectedItems.isNotEmpty() && selectedItems.all {
+        it.type == ItemType.TEXT || it.type == ItemType.TASK || it.type == ItemType.COMPLETED_TASK
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(vertical = 8.dp)
+            .heightIn(min = 55.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onClear) {
+            Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(20.dp))
+        }
+        if (onlyTextOrTaskItems) {
+            IconButton(onClick = onCopy) {
+                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(20.dp))
+            }
+            IconButton(onClick = onToggleTaskType) {
+                Icon(
+                    imageVector = if (onlyTaskItems) Icons.Filled.TextFields else Icons.Filled.CheckCircle,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        IconButton(onClick = onShare) {
+            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(20.dp))
+        }
+        if (onlyTextOrTaskItems && selectedItems.size == 1) {
+            IconButton(onClick = onEdit) {
+                Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(20.dp))
+            }
+        }
+        IconButton(onClick = onToggleStar) {
+            Icon(
+                imageVector = if (allStarred) Icons.Filled.StarOutline else Icons.Filled.Star,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        IconButton(onClick = onDelete) {
+            Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(20.dp))
+        }
+        IconButton(onClick = onTogglePin) {
+            Icon(
+                imageVector = Icons.Filled.PushPin,
+                contentDescription = null,
+                tint = if (allPinned) MaterialTheme.colorScheme.inversePrimary else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(20.dp),
             )
         }
     }

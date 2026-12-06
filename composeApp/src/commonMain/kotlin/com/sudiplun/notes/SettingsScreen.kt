@@ -5,23 +5,46 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Brightness6
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,18 +54,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.sudiplun.notes.core.SecureStorageDefaults
 import com.sudiplun.notes.core.ShareContent
 import com.sudiplun.notes.resources.Res
 import com.sudiplun.notes.resources.autoOpenGroupLabel
 import com.sudiplun.notes.resources.backupLabel
-import com.sudiplun.notes.resources.closeTooltip
 import com.sudiplun.notes.resources.couldNotCreate
 import com.sudiplun.notes.resources.couldNotShareFile
-import com.sudiplun.notes.resources.desktopAppLinkLabel
 import com.sudiplun.notes.resources.errorTitle
 import com.sudiplun.notes.resources.fontSizeLabel
 import com.sudiplun.notes.resources.h12Label
@@ -70,26 +92,23 @@ import com.sudiplun.notes.resources.languageThai
 import com.sudiplun.notes.resources.languageTurkish
 import com.sudiplun.notes.resources.languageUkrainian
 import com.sudiplun.notes.resources.languageVietnamese
-import com.sudiplun.notes.resources.leaveAReviewLabel
-import com.sudiplun.notes.resources.loadingLabel
 import com.sudiplun.notes.resources.lockLabel
-import com.sudiplun.notes.resources.loggingLabel
 import com.sudiplun.notes.resources.okButtonLabel
 import com.sudiplun.notes.resources.pleaseAuthenticate
 import com.sudiplun.notes.resources.restoreLabel
 import com.sudiplun.notes.resources.selectGroupTitle
 import com.sudiplun.notes.resources.selectLanguageTitle
 import com.sudiplun.notes.resources.settingsTitle
-import com.sudiplun.notes.resources.shareAppMessage
-import com.sudiplun.notes.resources.shareLabel
 import com.sudiplun.notes.resources.themeLabel
 import com.sudiplun.notes.resources.timeFormatLabel
-import com.sudiplun.notes.resources.versionLabel
 import com.sudiplun.notes.core.model.Group as GroupModel
 import com.sudiplun.notes.sync.BackupResult
+import com.sudiplun.notes.theme.AppColors
+import com.sudiplun.notes.theme.AppDimens
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     services: AppServices,
@@ -106,10 +125,6 @@ fun SettingsScreen(
     var groupPicker by remember { mutableStateOf(false) }
     var languagePicker by remember { mutableStateOf(false) }
     var groups by remember { mutableStateOf(emptyList<GroupModel>()) }
-    var appName by remember { mutableStateOf("") }
-
-    val reviewUrl = "https://play.google.com/store/apps/details?id=com.sudiplun.notes"
-    val desktopUrl = "https://github.com/jeerovan/ntsapp/releases"
 
     val languages = listOf(
         "ar" to stringResource(Res.string.languageArabic),
@@ -144,17 +159,6 @@ fun SettingsScreen(
     LaunchedEffect(notes) {
         groups = notes?.let { runCatching { it.activeGroups() }.getOrDefault(emptyList()) }
             ?: emptyList()
-    }
-
-    LaunchedEffect(services) {
-        appName = services.secureStorage.read(SecureStorageDefaults.APP_NAME) ?: ""
-    }
-
-    val shareMessage = stringResource(Res.string.shareAppMessage, appName, reviewUrl)
-    val versionText = if (services.appVersion.isEmpty()) {
-        stringResource(Res.string.loadingLabel)
-    } else {
-        stringResource(Res.string.versionLabel, services.appVersion)
     }
 
     fun createBackup() {
@@ -213,41 +217,39 @@ fun SettingsScreen(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(Res.string.closeTooltip))
-                    }
-                    Text(
-                        stringResource(Res.string.settingsTitle),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(Res.string.okButtonLabel))
-                    }
-                }
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                        }
+                    },
+                    title = { Text(stringResource(Res.string.settingsTitle)) },
+                )
+            },
+        ) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding)) {
                 if (busy) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                     SettingsRow(
+                        icon = Icons.Filled.Brightness6,
                         label = stringResource(Res.string.themeLabel),
                         trailing = {
-                            Switch(
-                                checked = darkMode,
-                                onCheckedChange = {
-                                    scope.launch { settings.toggleTheme(darkMode) }
-                                },
-                            )
+                            IconButton(onClick = { scope.launch { settings.toggleTheme(darkMode) } }) {
+                                Icon(
+                                    imageVector = if (darkMode) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                                    contentDescription = null,
+                                    tint = if (darkMode) Color(0xFFFF9800) else Color.Black,
+                                )
+                            }
                         },
                         onClick = { scope.launch { settings.toggleTheme(darkMode) } },
                     )
                     SettingsRow(
+                        icon = Icons.Filled.Lock,
                         label = stringResource(Res.string.lockLabel),
                         trailing = {
                             Switch(
@@ -268,16 +270,20 @@ fun SettingsScreen(
                     )
                     Box {
                         SettingsRow(
+                            icon = Icons.Filled.Timer,
                             label = stringResource(Res.string.timeFormatLabel),
                             onClick = { timeFormatMenu = true },
                             trailing = {
-                                Text(
-                                    if (settings.timeFormat == AppSettings.H24) {
-                                        stringResource(Res.string.h24Label)
-                                    } else {
-                                        stringResource(Res.string.h12Label)
-                                    },
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        if (settings.timeFormat == AppSettings.H24) {
+                                            stringResource(Res.string.h24Label)
+                                        } else {
+                                            stringResource(Res.string.h12Label)
+                                        },
+                                    )
+                                    Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+                                }
                             },
                         )
                         DropdownMenu(
@@ -301,28 +307,29 @@ fun SettingsScreen(
                         }
                     }
                     SettingsRow(
+                        icon = Icons.Filled.TextFields,
                         label = stringResource(Res.string.fontSizeLabel),
                         trailing = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(
+                                IconButton(
                                     onClick = {
                                         scope.launch { settings.decreaseFontScale() }
                                     },
                                 ) {
-                                    Text("\u2212")
+                                    Icon(Icons.Filled.Remove, contentDescription = null)
                                 }
-                                Text("${(settings.fontScale * 100).toInt()}%")
-                                TextButton(
+                                IconButton(
                                     onClick = {
                                         scope.launch { settings.increaseFontScale() }
                                     },
                                 ) {
-                                    Text("+")
+                                    Icon(Icons.Filled.Add, contentDescription = null)
                                 }
                             }
                         },
                     )
                     SettingsRow(
+                        icon = Icons.Filled.Translate,
                         label = stringResource(Res.string.languageLabel),
                         subtitle = settings.locale?.let { code ->
                             languages.firstOrNull { it.first == code }?.second
@@ -331,18 +338,19 @@ fun SettingsScreen(
                             null
                         } else {
                             {
-                                TextButton(
+                                IconButton(
                                     onClick = {
                                         scope.launch { settings.setLocale(null) }
                                     },
                                 ) {
-                                    Text("\u21BA")
+                                    Icon(Icons.Filled.Refresh, contentDescription = null)
                                 }
                             }
                         },
                         onClick = { languagePicker = true },
                     )
                     SettingsRow(
+                        icon = Icons.Filled.FolderOpen,
                         label = stringResource(Res.string.autoOpenGroupLabel),
                         subtitle = groups
                             .firstOrNull { it.id == settings.autoOpenGroupId }
@@ -351,12 +359,12 @@ fun SettingsScreen(
                             null
                         } else {
                             {
-                                TextButton(
+                                IconButton(
                                     onClick = {
                                         scope.launch { settings.setAutoOpenGroup(null) }
                                     },
                                 ) {
-                                    Text("\u00D7")
+                                    Icon(Icons.Filled.Close, contentDescription = null)
                                 }
                             }
                         },
@@ -365,47 +373,15 @@ fun SettingsScreen(
                         },
                     )
                     SettingsRow(
+                        icon = Icons.Filled.Backup,
                         label = stringResource(Res.string.backupLabel),
                         onClick = if (backup != null) ({ createBackup() }) else null,
                     )
                     SettingsRow(
+                        icon = Icons.Filled.Restore,
                         label = stringResource(Res.string.restoreLabel),
                         onClick = if (backup != null) ({ restoreBackup() }) else null,
                     )
-                    SettingsRow(
-                        label = stringResource(Res.string.leaveAReviewLabel),
-                        onClick = {
-                            scope.launch { services.integrations.urlLauncher.launch(reviewUrl) }
-                        },
-                    )
-                    SettingsRow(
-                        label = stringResource(Res.string.shareLabel),
-                        onClick = {
-                            scope.launch {
-                                services.integrations.share.share(ShareContent(text = shareMessage))
-                            }
-                        },
-                    )
-                    if (services.isAndroid) {
-                        SettingsRow(
-                            label = stringResource(Res.string.desktopAppLinkLabel),
-                            onClick = {
-                                scope.launch { services.integrations.urlLauncher.launch(desktopUrl) }
-                            },
-                        )
-                    }
-                    SettingsRow(
-                        label = stringResource(Res.string.loggingLabel),
-                        trailing = {
-                            Switch(
-                                checked = settings.loggingEnabled,
-                                onCheckedChange = { enabled ->
-                                    scope.launch { settings.setLogging(enabled) }
-                                },
-                            )
-                        },
-                    )
-                    SettingsRow(label = versionText)
                 }
             }
         }
@@ -518,21 +494,31 @@ private fun LanguagePickerDialog(
 
 @Composable
 private fun SettingsRow(
+    icon: ImageVector,
     label: String,
     subtitle: String? = null,
     trailing: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
 ) {
-    HorizontalDivider()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(
+                start = AppDimens.ListTileContentStartPadding,
+                end = AppDimens.ListTileContentEndPadding,
+                top = AppDimens.ListTileMinVerticalPadding,
+                bottom = AppDimens.ListTileMinVerticalPadding,
+            ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(Modifier.padding(end = 12.dp)) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = AppColors.SubtitleGrey,
+        )
+        Spacer(Modifier.width(24.dp))
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(label, style = MaterialTheme.typography.bodyLarge)
             if (subtitle != null) {
                 Text(
