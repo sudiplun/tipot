@@ -14,12 +14,12 @@ actual fun formatFullDate(year: Int, month: Int, day: Int): String {
 }
 
 actual fun formatDateTime(epochMillis: Long, timeFormat: String): String {
-    val pattern = if (timeFormat == "24") "MMM d, yyyy HH:mm" else "MMM d, yyyy h:mm a"
+    val pattern = if (is24HourFormat(timeFormat)) "MMM d, yyyy HH:mm" else "MMM d, yyyy h:mm a"
     return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(epochMillis))
 }
 
 actual fun formatTime(epochMillis: Long, timeFormat: String): String {
-    val pattern = if (timeFormat == "24") "HH:mm" else "h:mm a"
+    val pattern = if (is24HourFormat(timeFormat)) "HH:mm" else "h:mm a"
     return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(epochMillis))
 }
 

@@ -44,6 +44,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PushPin
@@ -64,6 +65,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -730,6 +732,19 @@ fun HomeScreen(
                                 onClick = { collection = HomeCollection.Search },
                             )
                         }
+                        if (collection == null && level is HomeLevel.Items) {
+                            IconButton(onClick = { toggleTaskMode() }) {
+                                Icon(
+                                    imageVector = Icons.Filled.Checklist,
+                                    contentDescription = stringResource(Res.string.checklistAttachmentLabel),
+                                    tint = if (creatingTask) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        LocalContentColor.current
+                                    },
+                                )
+                            }
+                        }
                         if (notes != null || settings != null || services.account != null) {
                             Box {
                                 MoreOptionsActionButton(
@@ -805,78 +820,80 @@ fun HomeScreen(
                                         },
                                     )
                                 }
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(stringResource(Res.string.recentNotesMenuItemLabel))
-                                    },
-                                    onClick = {
-                                        collection = HomeCollection.Recent
-                                        menuOpen = false
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(stringResource(Res.string.starredNotesMenuItemLabel))
-                                    },
-                                    onClick = {
-                                        collection = HomeCollection.Starred
-                                        menuOpen = false
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(Res.string.trashMenuItemLabel)) },
-                                    onClick = {
-                                        collection = HomeCollection.Trash
-                                        menuOpen = false
-                                    },
-                                )
-                                if (services.account != null) {
+                                if (collection != null || level !is HomeLevel.Items) {
                                     DropdownMenuItem(
                                         text = {
-                                            Text(stringResource(Res.string.syncMenuItemLabel))
+                                            Text(stringResource(Res.string.recentNotesMenuItemLabel))
                                         },
                                         onClick = {
-                                            menuOpen = false
-                                            if (accountState is AccountUiState.Ready) {
-                                                scope.launch { services.sync?.triggerSync() }
-                                            } else {
-                                                accountFlowOpen = true
-                                            }
-                                        },
-                                    )
-                                }
-                                if (settings != null) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(stringResource(Res.string.settingsTitle))
-                                        },
-                                        onClick = {
-                                            settingsOpen = true
+                                            collection = HomeCollection.Recent
                                             menuOpen = false
                                         },
                                     )
-                                }
-                                if (services.account != null && accountState is AccountUiState.Ready) {
                                     DropdownMenuItem(
                                         text = {
-                                            Text(stringResource(Res.string.accountMenuItemLabel))
+                                            Text(stringResource(Res.string.starredNotesMenuItemLabel))
                                         },
                                         onClick = {
-                                            accountOpen = true
+                                            collection = HomeCollection.Starred
                                             menuOpen = false
                                         },
                                     )
-                                }
-                                if (services.logFile != null && settings?.loggingEnabled == true) {
                                     DropdownMenuItem(
-                                        text = {
-                                            Text(stringResource(Res.string.logsMenuItemLabel))
-                                        },
+                                        text = { Text(stringResource(Res.string.trashMenuItemLabel)) },
                                         onClick = {
-                                            logsOpen = true
+                                            collection = HomeCollection.Trash
                                             menuOpen = false
                                         },
                                     )
+                                    if (services.account != null) {
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(stringResource(Res.string.syncMenuItemLabel))
+                                            },
+                                            onClick = {
+                                                menuOpen = false
+                                                if (accountState is AccountUiState.Ready) {
+                                                    scope.launch { services.sync?.triggerSync() }
+                                                } else {
+                                                    accountFlowOpen = true
+                                                }
+                                            },
+                                        )
+                                    }
+                                    if (settings != null) {
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(stringResource(Res.string.settingsTitle))
+                                            },
+                                            onClick = {
+                                                settingsOpen = true
+                                                menuOpen = false
+                                            },
+                                        )
+                                    }
+                                    if (services.account != null && accountState is AccountUiState.Ready) {
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(stringResource(Res.string.accountMenuItemLabel))
+                                            },
+                                            onClick = {
+                                                accountOpen = true
+                                                menuOpen = false
+                                            },
+                                        )
+                                    }
+                                    if (services.logFile != null && settings?.loggingEnabled == true) {
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(stringResource(Res.string.logsMenuItemLabel))
+                                            },
+                                            onClick = {
+                                                logsOpen = true
+                                                menuOpen = false
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }
