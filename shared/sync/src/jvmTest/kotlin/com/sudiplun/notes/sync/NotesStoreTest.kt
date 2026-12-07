@@ -294,7 +294,36 @@ class NotesStoreTest {
         assertEquals(NotesStore.COLORS[0], first.color)
         assertEquals(NotesStore.COLORS[1], second.color)
         assertEquals(0, first.position)
-        assertEquals(1_000, second.position)
+        assertEquals(-1_000, second.position)
+    }
+
+    @Test
+    fun newerCategoriesAndDndGroupsAppearAtTopOfHomeEntries() = runTest {
+        val notes = store()
+        val first = notes.createCategory("First")
+        val dnd = notes.dndCategory()
+        val dndGroup = notes.createGroup(dnd.id!!, "Quick")
+        val second = notes.createCategory("Second")
+
+        assertEquals(listOf(second.id, dndGroup.id, first.id), notes.homeEntries().map { it.id })
+    }
+
+    @Test
+    fun createItemWithReplyStoresReplyMetadata() = runTest {
+        val notes = store()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Notes")
+        val original = notes.createItem(group.id!!, "Original note")
+        val reply =
+            notes.createItem(
+                group.id!!,
+                "Follow up",
+                replyTo = com.sudiplun.notes.core.model.ReplyData(original.id!!, original.text),
+            )
+
+        val parsed = com.sudiplun.notes.core.model.ReplyData.parse(reply.data)
+        assertEquals(original.id, parsed?.id)
+        assertEquals("Original note", parsed?.text)
     }
 
     @Test
@@ -1122,10 +1151,10 @@ class NotesStoreTest {
 
         notes.saveHomeOrder(notes.homeEntries().reversed())
 
-        assertEquals(listOf("Second", "First"), notes.categories().map { it.title })
-        assertEquals(0, plaintext(second.id!!)["position"]!!.jsonPrimitive.int)
-        assertEquals(1, plaintext(first.id!!)["position"]!!.jsonPrimitive.int)
-        assertEquals("category", plaintext(second.id!!)["table"]!!.jsonPrimitive.content)
+        assertEquals(listOf("First", "Second"), notes.categories().map { it.title })
+        assertEquals(0, plaintext(first.id!!)["position"]!!.jsonPrimitive.int)
+        assertEquals(1, plaintext(second.id!!)["position"]!!.jsonPrimitive.int)
+        assertEquals("category", plaintext(first.id!!)["table"]!!.jsonPrimitive.content)
     }
 
     @Test

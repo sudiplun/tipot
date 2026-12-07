@@ -112,6 +112,7 @@ class MapSyncService(
                 throw e
             }
         var applied = 0
+        var maxServerAt: String? = null
         val failed = mutableListOf<Pair<String, EncryptedChangeRow>>()
 
         for (table in SYNC_TABLES) {
@@ -119,6 +120,13 @@ class MapSyncService(
             for (element in rows) {
                 val row =
                     runCatching { EncryptedChangeRow.fromJson(element) }.getOrNull() ?: continue
+                row.serverAt
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let { serverAt ->
+                        if (maxServerAt == null || serverAt > maxServerAt!!) {
+                            maxServerAt = serverAt
+                        }
+                    }
                 try {
                     if (applyRow(table, row, key)) applied++
                 } catch (t: Throwable) {
@@ -136,8 +144,11 @@ class MapSyncService(
             }
         }
 
-        if (response.isNotEmpty()) {
-            preferences.put(SyncPreferenceKeys.LAST_CHANGES_FETCHED_AT, cursorBeforeFetch)
+        if (response.isNotEmpty() && stillFailing == 0) {
+            preferences.put(
+                SyncPreferenceKeys.LAST_CHANGES_FETCHED_AT,
+                maxServerAt ?: cursorBeforeFetch,
+            )
         }
         preferences.put(SyncPreferenceKeys.HAS_VALID_PLAN, "yes")
         return FetchResult(applied, stillFailing)

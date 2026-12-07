@@ -2,28 +2,33 @@
 
 package com.sudiplun.notes
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,6 +47,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Delete
@@ -108,11 +114,13 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -140,6 +148,7 @@ import com.sudiplun.notes.core.model.DateSections
 import com.sudiplun.notes.core.model.Group
 import com.sudiplun.notes.core.model.GroupData
 import com.sudiplun.notes.core.model.Item
+import com.sudiplun.notes.core.model.ReplyData
 import com.sudiplun.notes.core.model.SearchHit
 import com.sudiplun.notes.resources.Res
 import com.sudiplun.notes.resources.accountMenuItemLabel
@@ -232,6 +241,7 @@ import com.sudiplun.notes.sync.SyncContainer
 import com.sudiplun.notes.sync.SyncStatus
 import com.sudiplun.notes.theme.AppColors
 import com.sudiplun.notes.theme.AppDimens
+import kotlin.math.roundToInt
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.delay
@@ -361,6 +371,20 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val syncStatusState = services.sync?.status?.collectAsState(SyncStatus())
     val syncStatus = syncStatusState?.value
+    var manualSyncing by remember { mutableStateOf(false) }
+
+    fun triggerManualSync() {
+        val sync = services.sync ?: return
+        if (manualSyncing) return
+        manualSyncing = true
+        scope.launch {
+            try {
+                sync.triggerSync()
+            } finally {
+                manualSyncing = false
+            }
+        }
+    }
     val itemsListState = rememberLazyListState()
     val collectionListState = rememberLazyListState()
     val datePickerState = rememberDatePickerState()
@@ -401,6 +425,7 @@ fun HomeScreen(
     val microphonePermissionRequired = stringResource(Res.string.microphonePermissionRequired)
 
     var dateTimeOverride by remember(groupId) { mutableStateOf<Boolean?>(null) }
+    var replyingToItem by remember(groupId) { mutableStateOf<Item?>(null) }
     val showDateTime =
         dateTimeOverride
             ?: (level as? HomeLevel.Items)?.group?.let { GroupData.showDateTime(it.data) }
@@ -503,11 +528,13 @@ fun HomeScreen(
         val intake = services.sync?.mediaIntake ?: return
         val store = notes ?: return
         val group = (level as? HomeLevel.Items)?.group ?: return
+        val reply = replyingToItem?.let(ReplyData::fromItem)
+        replyingToItem = null
         scope.launch {
             runCatching {
                     pick()
                         .mapNotNull { intake.prepare(it) }
-                        .forEach { store.createMediaItem(group.id!!, it) }
+                        .forEach { store.createMediaItem(group.id!!, it, replyTo = reply) }
                 }
                 .onSuccess { error = null }
                 .onFailure { error = it.message ?: it.toString() }
@@ -531,10 +558,12 @@ fun HomeScreen(
         val store = notes
         val group = (level as? HomeLevel.Items)?.group
         if (intake == null || store == null || group == null) return
+        val reply = replyingToItem?.let(ReplyData::fromItem)
+        replyingToItem = null
         scope.launch {
             runCatching {
                     val prepared = intake.prepare(path) ?: error(fileNotAvailable)
-                    store.createMediaItem(group.id!!, prepared)
+                    store.createMediaItem(group.id!!, prepared, replyTo = reply)
                 }
                 .onSuccess { error = null }
                 .onFailure { error = it.message ?: it.toString() }
@@ -847,9 +876,7 @@ fun HomeScreen(
                                                 onClick = {
                                                     menuOpen = false
                                                     if (accountState is AccountUiState.Ready) {
-                                                        scope.launch {
-                                                            services.sync?.triggerSync()
-                                                        }
+                                                        triggerManualSync()
                                                     } else {
                                                         accountFlowOpen = true
                                                     }
@@ -937,7 +964,7 @@ fun HomeScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
-            if (syncStatus?.running == true) {
+            if (manualSyncing) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             }
             (error ?: syncStatus?.error)?.let { message ->
@@ -958,10 +985,10 @@ fun HomeScreen(
                 HomeCollection.Search -> SearchPage(notes = notes, onClick = { editing = it })
                 HomeCollection.Dnd ->
                     PullToRefreshBox(
-                        isRefreshing = syncStatus?.running == true,
+                        isRefreshing = manualSyncing,
                         onRefresh = {
                             if (accountState is AccountUiState.Ready) {
-                                scope.launch { services.sync?.triggerSync() }
+                                triggerManualSync()
                             }
                         },
                         modifier = Modifier.fillMaxSize(),
@@ -1025,10 +1052,10 @@ fun HomeScreen(
                     when (val current = level) {
                         HomeLevel.Categories ->
                             PullToRefreshBox(
-                                isRefreshing = syncStatus?.running == true,
+                                isRefreshing = manualSyncing,
                                 onRefresh = {
                                     if (accountState is AccountUiState.Ready) {
-                                        scope.launch { services.sync?.triggerSync() }
+                                        triggerManualSync()
                                     }
                                 },
                                 modifier = Modifier.fillMaxSize(),
@@ -1055,10 +1082,10 @@ fun HomeScreen(
                             }
                         is HomeLevel.Groups ->
                             PullToRefreshBox(
-                                isRefreshing = syncStatus?.running == true,
+                                isRefreshing = manualSyncing,
                                 onRefresh = {
                                     if (accountState is AccountUiState.Ready) {
-                                        scope.launch { services.sync?.triggerSync() }
+                                        triggerManualSync()
                                     }
                                 },
                                 modifier = Modifier.fillMaxSize(),
@@ -1109,7 +1136,7 @@ fun HomeScreen(
                                     showDateTime = showDateTime,
                                     noteBorder = showNoteBorder,
                                     timeFormat = settings?.timeFormat ?: AppSettings.H12,
-                                    reverseLayout = false,
+                                    reverseLayout = true,
                                     selectedItemIds = selectedItemIds,
                                     modifier = Modifier.weight(1f),
                                     listState = itemsListState,
@@ -1129,6 +1156,26 @@ fun HomeScreen(
                                         }
                                     },
                                     onLongClick = toggleSelection,
+                                    onReply = { item -> replyingToItem = item },
+                                    onJumpToReply = { targetId ->
+                                        val rows =
+                                            if (showDateTime) {
+                                                itemSections.flatMap { section ->
+                                                    section.notes + listOf(section.date)
+                                                }
+                                            } else {
+                                                items
+                                            }
+                                        val targetIndex =
+                                            rows.indexOfFirst { row ->
+                                                row is Item && row.id == targetId
+                                            }
+                                        if (targetIndex >= 0) {
+                                            scope.launch {
+                                                itemsListState.animateScrollToItem(targetIndex)
+                                            }
+                                        }
+                                    },
                                     onToggleCompleted = { item, completed ->
                                         act { it.setItemCompleted(item.id!!, completed) }
                                     },
@@ -1150,6 +1197,10 @@ fun HomeScreen(
                                     GroupSelectionBar(
                                         selectedItems = selectedItems,
                                         onClear = { selectedItemIds = emptySet() },
+                                        onReply = {
+                                            replyingToItem = selectedItems.firstOrNull()
+                                            selectedItemIds = emptySet()
+                                        },
                                         onCopy = {
                                             val textToCopy =
                                                 selectedItems
@@ -1239,11 +1290,15 @@ fun HomeScreen(
                                     GroupItemsBottomBar(
                                         text = draftNoteText,
                                         isTaskMode = creatingTask,
+                                        replyingTo = replyingToItem?.let(ReplyData::fromItem),
+                                        onCancelReply = { replyingToItem = null },
                                         onTextChange = { draftNoteText = it },
                                         onSend = {
                                             val text = draftNoteText.trim()
                                             if (text.isNotEmpty()) {
+                                                val reply = replyingToItem?.let(ReplyData::fromItem)
                                                 draftNoteText = ""
+                                                replyingToItem = null
                                                 act {
                                                     it.createItem(
                                                         groupId = current.group.id!!,
@@ -1251,6 +1306,7 @@ fun HomeScreen(
                                                         type =
                                                             if (creatingTask) ItemType.TASK
                                                             else ItemType.TEXT,
+                                                        replyTo = reply,
                                                     )
                                                 }
                                             }
@@ -1495,7 +1551,9 @@ fun HomeScreen(
             onDismiss = { locationDialog = false },
             onPick = { latitude, longitude ->
                 locationDialog = false
-                mutate { it.createLocationItem(activeGroup.id!!, latitude, longitude) }
+                val reply = replyingToItem?.let(ReplyData::fromItem)
+                replyingToItem = null
+                mutate { it.createLocationItem(activeGroup.id!!, latitude, longitude, reply) }
             },
         )
     }
@@ -1503,7 +1561,11 @@ fun HomeScreen(
         ContactPickerDialog(
             services = services,
             onDismiss = { contactDialog = false },
-            onPick = { contact -> mutate { it.createContactItem(activeGroup.id!!, contact) } },
+            onPick = { contact ->
+                val reply = replyingToItem?.let(ReplyData::fromItem)
+                replyingToItem = null
+                mutate { it.createContactItem(activeGroup.id!!, contact, reply) }
+            },
         )
     }
 
@@ -1947,6 +2009,8 @@ private fun NoteList(
     reverseLayout: Boolean = false,
     selectedItemIds: Set<String> = emptySet(),
     onLongClick: (Item) -> Unit = onClick,
+    onReply: ((Item) -> Unit)? = null,
+    onJumpToReply: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier.fillMaxSize(),
 ) {
     val rows: List<Any> =
@@ -1999,6 +2063,12 @@ private fun NoteList(
                 val title = info?.title ?: item.text
                 val downloadable = item.state == SyncState.DOWNLOADABLE.value
                 val selected = item.id != null && item.id in selectedItemIds
+                val replyData = remember(item.data) { ReplyData.parse(item.data) }
+                val density = LocalDensity.current
+                val maxSwipePx = with(density) { 64.dp.toPx() }
+                val triggerSwipePx = with(density) { 44.dp.toPx() }
+                val swipeOffset = remember(item.id) { Animatable(0f) }
+                val swipeScope = rememberCoroutineScope()
                 Box(
                     modifier =
                         Modifier.fillMaxWidth()
@@ -2007,6 +2077,34 @@ private fun NoteList(
                                     MaterialTheme.colorScheme.inversePrimary
                                 } else {
                                     Color.Transparent
+                                }
+                            )
+                            .then(
+                                if (onReply != null) {
+                                    Modifier.pointerInput(item.id) {
+                                        var triggered = false
+                                        detectHorizontalDragGestures(
+                                            onDragStart = { triggered = false },
+                                            onDragEnd = {
+                                                if (triggered) onReply(item)
+                                                swipeScope.launch { swipeOffset.animateTo(0f) }
+                                            },
+                                            onDragCancel = {
+                                                swipeScope.launch { swipeOffset.animateTo(0f) }
+                                            },
+                                            onHorizontalDrag = { _, dragAmount ->
+                                                val next =
+                                                    (swipeOffset.value + dragAmount).coerceIn(
+                                                        0f,
+                                                        maxSwipePx,
+                                                    )
+                                                if (next >= triggerSwipePx) triggered = true
+                                                swipeScope.launch { swipeOffset.snapTo(next) }
+                                            },
+                                        )
+                                    }
+                                } else {
+                                    Modifier
                                 }
                             )
                             .combinedClickable(
@@ -2023,9 +2121,24 @@ private fun NoteList(
                             ),
                     contentAlignment = Alignment.CenterEnd,
                 ) {
+                    if (swipeOffset.value > 4f) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Reply,
+                            contentDescription = null,
+                            tint =
+                                MaterialTheme.colorScheme.primary.copy(
+                                    alpha = (swipeOffset.value / triggerSwipePx).coerceIn(0f, 1f)
+                                ),
+                            modifier =
+                                Modifier.align(Alignment.CenterStart)
+                                    .padding(start = 16.dp)
+                                    .size(20.dp),
+                        )
+                    }
                     Box(
                         modifier =
-                            Modifier.padding(
+                            Modifier.offset { IntOffset(swipeOffset.value.roundToInt(), 0) }
+                                .padding(
                                     horizontal = AppDimens.NoteBubbleMarginHorizontal,
                                     vertical = AppDimens.NoteBubbleMarginVertical,
                                 )
@@ -2075,6 +2188,40 @@ private fun NoteList(
                                     Modifier.weight(1f, fill = false)
                                         .padding(start = AppDimens.NoteTextStartGap)
                             ) {
+                                if (replyData != null) {
+                                    Row(
+                                        modifier =
+                                            Modifier.padding(bottom = 4.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(
+                                                    MaterialTheme.colorScheme
+                                                        .surfaceContainerHighest
+                                                        .copy(alpha = 0.75f)
+                                                )
+                                                .clickable(enabled = onJumpToReply != null) {
+                                                    onJumpToReply?.invoke(replyData.id)
+                                                }
+                                                .height(IntrinsicSize.Min)
+                                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Box(
+                                            modifier =
+                                                Modifier.width(3.dp)
+                                                    .fillMaxHeight()
+                                                    .clip(RoundedCornerShape(2.dp))
+                                                    .background(MaterialTheme.colorScheme.primary)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = replyData.text.ifBlank { "..." },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
                                 if (downloadable) {
                                     Text(
                                         stringResource(Res.string.downloadTooltip),

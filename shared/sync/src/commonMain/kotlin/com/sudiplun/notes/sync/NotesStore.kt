@@ -9,10 +9,12 @@ import com.sudiplun.notes.core.FtsBackend
 import com.sudiplun.notes.core.ItemType
 import com.sudiplun.notes.core.MapCodec
 import com.sudiplun.notes.core.MediaData
+import com.sudiplun.notes.core.SyncChangeTask
 import com.sudiplun.notes.core.model.Category as CategoryModel
 import com.sudiplun.notes.core.model.Group as GroupModel
 import com.sudiplun.notes.core.model.GroupData
 import com.sudiplun.notes.core.model.Item as ItemModel
+import com.sudiplun.notes.core.model.ReplyData
 import com.sudiplun.notes.core.model.SearchHit
 import com.sudiplun.notes.database.Category as CategoryRow
 import com.sudiplun.notes.database.ChangeQueue
@@ -235,6 +237,19 @@ class NotesStore(
     fun dndGroupsFlow(): Flow<List<GroupModel>> =
         queries.selectDndGroups().asFlow().mapToList(queryDispatcher).map(::groupModels)
 
+    private fun nextTopHomePosition(): Int {
+        val minCat =
+            queries
+                .selectAllCategories()
+                .executeAsList()
+                .filter { it.title != DND }
+                .minOfOrNull { (it.position ?: 0L).toInt() }
+        val minDnd =
+            queries.selectDndGroups().executeAsList().minOfOrNull { (it.position ?: 0L).toInt() }
+        val minPos = listOfNotNull(minCat, minDnd).minOrNull()
+        return if (minPos == null) 0 else minPos - 1000
+    }
+
     private suspend fun dndCategoryId(): String =
         withContext(queryDispatcher) {
             queries.selectCategoryByTitle(DND).executeAsOneOrNull()?.id
@@ -412,7 +427,7 @@ class NotesStore(
                 id = randomId(),
                 title = title,
                 color = colorFor(count),
-                position = count * 1000,
+                position = nextTopHomePosition(),
                 at = at,
                 updatedAt = at,
             )
@@ -440,6 +455,8 @@ class NotesStore(
         noteBorder: Boolean = true,
     ): GroupModel {
         val count = queries.selectGroupsInCategoryAll(categoryId).executeAsList().size
+        val isDnd = queries.selectCategoryById(categoryId).executeAsOneOrNull()?.title == DND
+        val position = if (isDnd) nextTopHomePosition() else count * 1000
         val at = now()
         val data =
             if (showDateTime && noteBorder) {
@@ -452,7 +469,7 @@ class NotesStore(
                 id = randomId(),
                 categoryId = categoryId,
                 title = title,
-                position = count * 1000,
+                position = position,
                 color = color ?: colorFor(count),
                 at = at,
                 updatedAt = at,
@@ -620,16 +637,18 @@ class NotesStore(
         text: String,
         type: ItemType = ItemType.TEXT,
         data: String? = null,
+        replyTo: ReplyData? = null,
     ): ItemModel {
         require(text.isNotBlank()) { "a note needs text" }
         val at = now()
+        val itemData = ReplyData.attach(data, replyTo)
         val item =
             ItemModel(
                 id = randomId(),
                 groupId = groupId,
                 text = text,
                 type = type,
-                data = data,
+                data = itemData,
                 at = at,
                 updatedAt = at,
             )
@@ -651,7 +670,11 @@ class NotesStore(
         return item
     }
 
-    suspend fun createMediaItem(groupId: String, media: PreparedMedia): ItemModel {
+    suspend fun createMediaItem(
+        groupId: String,
+        media: PreparedMedia,
+        replyTo: ReplyData? = null,
+    ): ItemModel {
         val at = now()
         val kind =
             when (media.type) {
@@ -660,7 +683,7 @@ class NotesStore(
                 ItemType.AUDIO -> "audio"
                 else -> "document"
             }
-        val data =
+        val rawData =
             JsonObject(
                     buildMap<String, JsonElement> {
                         put("path", JsonPrimitive(media.path))
@@ -675,6 +698,7 @@ class NotesStore(
                     }
                 )
                 .toString()
+        val data = ReplyData.attach(rawData, replyTo) ?: rawData
         val item =
             ItemModel(
                 id = randomId(),
@@ -711,6 +735,7 @@ class NotesStore(
         groupId: String,
         latitude: Double,
         longitude: Double,
+        replyTo: ReplyData? = null,
     ): ItemModel =
         createRichItem(
             groupId = groupId,
@@ -718,13 +743,23 @@ class NotesStore(
             type = ItemType.LOCATION,
             thumbnail = null,
             data =
-                JsonObject(
-                        mapOf("lat" to JsonPrimitive(latitude), "lng" to JsonPrimitive(longitude))
-                    )
-                    .toString(),
+                ReplyData.attach(
+                    JsonObject(
+                            mapOf(
+                                "lat" to JsonPrimitive(latitude),
+                                "lng" to JsonPrimitive(longitude),
+                            )
+                        )
+                        .toString(),
+                    replyTo,
+                )!!,
         )
 
-    suspend fun createContactItem(groupId: String, contact: ContactEntry): ItemModel {
+    suspend fun createContactItem(
+        groupId: String,
+        contact: ContactEntry,
+        replyTo: ReplyData? = null,
+    ): ItemModel {
         val info =
             ContactInfo(
                 name = contact.displayName.orEmpty(),
@@ -739,7 +774,7 @@ class NotesStore(
             text = ContactData.encodeText(info),
             type = ItemType.CONTACT,
             thumbnail = contact.photoThumbnail,
-            data = ContactData.encode(info),
+            data = ReplyData.attach(ContactData.encode(info), replyTo)!!,
         )
     }
 
@@ -897,13 +932,24 @@ class NotesStore(
             if (session() == null) return@withContext false
             preferences.put(SyncPreferenceKeys.HAS_ENCRYPTION_KEYS, "yes")
             queries.selectAllCategories().executeAsList().forEach {
-                queueChange(TABLE_CATEGORY, it.toModel().toMap())
+                queueChange(
+                    TABLE_CATEGORY,
+                    it.toModel().toMap(),
+                    mediaChanges = it.thumbnail != null,
+                )
             }
             queries.selectAllGroups().executeAsList().forEach {
-                queueChange(TABLE_GROUP, it.toModel().toMap())
+                queueChange(TABLE_GROUP, it.toModel().toMap(), mediaChanges = it.thumbnail != null)
             }
             queries.selectAllItems().executeAsList().forEach {
-                queueChange(TABLE_ITEM, it.toModel().toMap())
+                val itemType = ItemType.fromValue(it.type?.toInt())
+                val hasMedia =
+                    it.thumbnail != null ||
+                        itemType == ItemType.IMAGE ||
+                        itemType == ItemType.VIDEO ||
+                        itemType == ItemType.AUDIO ||
+                        itemType == ItemType.DOCUMENT
+                queueChange(TABLE_ITEM, it.toModel().toMap(), mediaChanges = hasMedia)
             }
             preferences.put(SyncPreferenceKeys.PUSHED_LOCAL_CONTENT_FOR_SYNC, "yes")
             onChanged()
@@ -917,6 +963,10 @@ class NotesStore(
         mediaChanges: Boolean = false,
     ) {
         if (preferences.get(SyncPreferenceKeys.HAS_ENCRYPTION_KEYS) != "yes") return
+        if (session() == null) {
+            preferences.delete(SyncPreferenceKeys.PUSHED_LOCAL_CONTENT_FOR_SYNC)
+            return
+        }
         queueChange(table, map, deleteTask, mediaChanges)
     }
 
@@ -927,6 +977,11 @@ class NotesStore(
         mediaChanges: Boolean = false,
     ) {
         val active = session() ?: return
+        val rowId = map["id"] as? String
+        val pending =
+            rowId?.let { id ->
+                changes.get("${active.userId}|$id")?.let { SyncChangeTask.fromValue(it.type) }
+            }
         val enqueued =
             enqueuer.build(
                 row = JsonObject(map.mapValues { (_, value) -> value.toJsonElement() }),
@@ -936,6 +991,7 @@ class NotesStore(
                 deviceId = active.deviceId,
                 deleteTask = deleteTask,
                 mediaChanges = mediaChanges,
+                pending = pending,
             )
         changes.upcert(enqueued.change)
         onChanged()

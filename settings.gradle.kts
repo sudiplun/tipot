@@ -14,7 +14,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ntsapp-kmp"
+rootProject.name = "tipot"
 
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 

@@ -393,7 +393,12 @@ class AccountController(
     }
 
     fun signOut() {
-        withService { service -> if (service.signOut()) showStep(service.step()) }
+        withService { service ->
+            if (service.signOut()) {
+                container?.stop()
+                showStep(service.step())
+            }
+        }
     }
 
     suspend fun signOutNow() {
@@ -402,6 +407,7 @@ class AccountController(
         val accountService = service ?: buildService(container)
         try {
             accountService.signOut()
+            container.stop()
             showStep(accountService.step())
         } catch (t: Throwable) {
             _error.value = AccountError.SomethingWentWrong
