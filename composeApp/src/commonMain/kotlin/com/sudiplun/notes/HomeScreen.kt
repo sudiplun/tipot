@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Reorder
 import androidx.compose.material.icons.filled.Search
@@ -1140,6 +1141,7 @@ fun HomeScreen(
                                 NoteList(
                                     items = items,
                                     sections = itemSections,
+                                    sync = services.sync,
                                     showDateTime = showDateTime,
                                     noteBorder = showNoteBorder,
                                     timeFormat = settings?.timeFormat ?: AppSettings.H12,
@@ -1299,33 +1301,46 @@ fun HomeScreen(
                                         },
                                     )
                                 } else if (notes != null) {
-                                    GroupItemsBottomBar(
-                                        text = draftNoteText,
-                                        isTaskMode = creatingTask,
-                                        replyingTo = replyingToItem?.let(ReplyData::fromItem),
-                                        onCancelReply = { replyingToItem = null },
-                                        onTextChange = { draftNoteText = it },
-                                        onSend = {
-                                            val text = draftNoteText.trim()
-                                            if (text.isNotEmpty()) {
-                                                val reply = replyingToItem?.let(ReplyData::fromItem)
-                                                draftNoteText = ""
-                                                replyingToItem = null
-                                                act {
-                                                    it.createItem(
-                                                        groupId = current.group.id!!,
-                                                        text = text,
-                                                        type =
-                                                            if (creatingTask) ItemType.TASK
-                                                            else ItemType.TEXT,
-                                                        replyTo = reply,
-                                                    )
+                                    val intake = services.sync?.mediaIntake
+                                    if (recordingDialog && intake != null) {
+                                        AudioRecorderBar(
+                                            intake = intake,
+                                            onDismiss = { recordingDialog = false },
+                                            onSaved = { path ->
+                                                recordingDialog = false
+                                                saveRecording(path)
+                                            },
+                                        )
+                                    } else {
+                                        GroupItemsBottomBar(
+                                            text = draftNoteText,
+                                            isTaskMode = creatingTask,
+                                            replyingTo = replyingToItem?.let(ReplyData::fromItem),
+                                            onCancelReply = { replyingToItem = null },
+                                            onTextChange = { draftNoteText = it },
+                                            onSend = {
+                                                val text = draftNoteText.trim()
+                                                if (text.isNotEmpty()) {
+                                                    val reply =
+                                                        replyingToItem?.let(ReplyData::fromItem)
+                                                    draftNoteText = ""
+                                                    replyingToItem = null
+                                                    act {
+                                                        it.createItem(
+                                                            groupId = current.group.id!!,
+                                                            text = text,
+                                                            type =
+                                                                if (creatingTask) ItemType.TASK
+                                                                else ItemType.TEXT,
+                                                            replyTo = reply,
+                                                        )
+                                                    }
                                                 }
-                                            }
-                                        },
-                                        onAttachClick = { attachmentsOpen = true },
-                                        onMicClick = { startRecording() },
-                                    )
+                                            },
+                                            onAttachClick = { attachmentsOpen = true },
+                                            onMicClick = { startRecording() },
+                                        )
+                                    }
                                 }
                             }
                             if (attachmentsOpen) {
@@ -1353,19 +1368,6 @@ fun HomeScreen(
                         }
                     }
             }
-        }
-    }
-
-    if (recordingDialog) {
-        services.sync?.mediaIntake?.let { intake ->
-            AudioRecordingDialog(
-                intake = intake,
-                onDismiss = { recordingDialog = false },
-                onSaved = { path ->
-                    recordingDialog = false
-                    saveRecording(path)
-                },
-            )
         }
     }
 
@@ -2037,6 +2039,7 @@ private fun NoteList(
     onLongClick: (Item) -> Unit = onClick,
     onReply: ((Item) -> Unit)? = null,
     onJumpToReply: ((String) -> Unit)? = null,
+    sync: SyncContainer? = null,
     modifier: Modifier = Modifier.fillMaxSize(),
 ) {
     val rows: List<Any> =
@@ -2090,6 +2093,11 @@ private fun NoteList(
                 val downloadable = item.state == SyncState.DOWNLOADABLE.value
                 val selected = item.id != null && item.id in selectedItemIds
                 val replyData = remember(item.data) { ReplyData.parse(item.data) }
+                val audioSamples =
+                    rememberAudioSamples(
+                        if (audio && !downloadable) info?.path else null,
+                        sync,
+                    )
                 val density = LocalDensity.current
                 val maxSwipePx = with(density) { 64.dp.toPx() }
                 val triggerSwipePx = with(density) { 44.dp.toPx() }
@@ -2286,21 +2294,45 @@ private fun NoteList(
                                         }
                                     }
                                     audio -> {
-                                        Text(
-                                            stringResource(Res.string.noteTypeAudio),
-                                            style = MaterialTheme.typography.bodyLarge,
-                                        )
-                                        Text(
-                                            readableFileSize(info?.size),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                        info?.duration?.let { duration ->
-                                            Text(
-                                                duration,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement =
+                                                Arrangement.spacedBy(
+                                                    AppDimens.NoteTextStartGap
+                                                ),
+                                        ) {
+                                            Box(
+                                                modifier =
+                                                    Modifier.size(32.dp)
+                                                        .background(
+                                                            MaterialTheme.colorScheme.primary,
+                                                            CircleShape,
+                                                        ),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.PlayArrow,
+                                                    contentDescription =
+                                                        stringResource(Res.string.noteTypeAudio),
+                                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                            }
+                                            WaveBars(
+                                                samples = audioSamples ?: EMPTY_SAMPLES,
+                                                height = 28.dp,
+                                                modifier = Modifier.weight(1f),
                                             )
+                                            (info?.duration ?: readableFileSize(info?.size)).let {
+                                                duration ->
+                                                Text(
+                                                    duration,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color =
+                                                        MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
                                         }
                                     }
                                     contact -> {
@@ -3701,6 +3733,8 @@ private fun ZoomableImage(image: ImageBitmap, description: String) {
                 },
     )
 }
+
+private val EMPTY_SAMPLES = FloatArray(0)
 
 private const val MEDIA_VIEWER_MAX_ZOOM = 3.5f
 
