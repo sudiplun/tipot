@@ -26,11 +26,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
@@ -52,6 +54,21 @@ fun AccountFlow(controller: AccountController, onClose: (() -> Unit)? = null) {
     val error by controller.error.collectAsState()
     val errorDetail by controller.errorDetail.collectAsState()
 
+    CompositionLocalProvider(LocalAccountErrorDetail provides errorDetail) {
+        AccountFlowContent(controller, state, busy, error, onClose)
+    }
+}
+
+private val LocalAccountErrorDetail = staticCompositionLocalOf<String?> { null }
+
+@Composable
+private fun AccountFlowContent(
+    controller: AccountController,
+    state: AccountUiState,
+    busy: Boolean,
+    error: AccountError?,
+    onClose: (() -> Unit)?,
+) {
     when (val current = state) {
         AccountUiState.Loading ->
             AccountMessage(stringResource(Res.string.processingMessage), onClose)
@@ -62,7 +79,7 @@ fun AccountFlow(controller: AccountController, onClose: (() -> Unit)? = null) {
         is AccountUiState.EnterOtp ->
             EnterOtpScreen(controller, current.email, current.purpose, busy, error)
         AccountUiState.ResetPassword -> ResetPasswordScreen(controller, busy, error)
-        AccountUiState.RegisterDevice -> RegisterDeviceScreen(controller, busy, error, errorDetail)
+        AccountUiState.RegisterDevice -> RegisterDeviceScreen(controller, busy, error)
         AccountUiState.ManageDevices ->
             RegisteredDevicesScreen(controller, onBack = controller::backToRegisterDevice)
         AccountUiState.ChooseKeyType -> KeyTypeScreen(controller, error)
@@ -133,7 +150,15 @@ private fun AccountScaffold(
 @Composable
 private fun ErrorText(error: AccountError?) {
     val message = error?.let { accountErrorText(it) } ?: return
+    val detail = LocalAccountErrorDetail.current
     Text(message, color = MaterialTheme.colorScheme.error)
+    if (!detail.isNullOrBlank()) {
+        Text(
+            detail,
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
 }
 
 @Composable
@@ -387,7 +412,6 @@ private fun RegisterDeviceScreen(
     controller: AccountController,
     busy: Boolean,
     error: AccountError?,
-    errorDetail: String? = null,
 ) {
     AccountScaffold(stringResource(Res.string.registerDeviceTitle)) {
         Text(
@@ -408,15 +432,6 @@ private fun RegisterDeviceScreen(
             textAlign = TextAlign.Center,
         )
         ErrorText(error)
-        if (errorDetail != null) {
-            Text(
-                errorDetail,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
         Button(
             onClick = {
                 controller.dismissError()

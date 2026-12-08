@@ -110,6 +110,11 @@ class AccountController(
         _errorDetail.value = null
     }
 
+    private fun fail(error: AccountError, detail: String? = null) {
+        _errorDetail.value = detail
+        _error.value = error
+    }
+
     fun refresh() {
         withService { showStep(it.step()) }
     }
@@ -123,15 +128,15 @@ class AccountController(
         val trimmedEmail = email.trim()
         val trimmedPassword = password.trim()
         if (trimmedEmail.isEmpty() || !trimmedEmail.contains("@")) {
-            _error.value = AccountError.InvalidEmail
+            fail(AccountError.InvalidEmail)
             return
         }
         if (trimmedPassword.length < 8) {
-            _error.value = AccountError.PasswordTooShort
+            fail(AccountError.PasswordTooShort)
             return
         }
         if (createAccount && confirmPassword != password) {
-            _error.value = AccountError.PasswordsDoNotMatch
+            fail(AccountError.PasswordsDoNotMatch)
             return
         }
         withService { service ->
@@ -143,15 +148,16 @@ class AccountController(
                 }
             when (outcome) {
                 AuthOutcome.Success -> showStep(service.step())
-                AuthOutcome.EmailInUse -> _error.value = AccountError.AccountExists
-                AuthOutcome.WeakPassword -> _error.value = AccountError.PasswordTooShort
-                AuthOutcome.InvalidCredentials -> _error.value = AccountError.InvalidCredentials
-                AuthOutcome.TooManyAttempts -> _error.value = AccountError.TooManyAttempts
+                AuthOutcome.EmailInUse -> fail(AccountError.AccountExists)
+                AuthOutcome.WeakPassword -> fail(AccountError.PasswordTooShort)
+                AuthOutcome.InvalidCredentials -> fail(AccountError.InvalidCredentials)
+                AuthOutcome.TooManyAttempts -> fail(AccountError.TooManyAttempts)
                 AuthOutcome.ConfirmationRequired -> {
                     _error.value = null
+                    _errorDetail.value = null
                     _state.value = AccountUiState.EnterOtp(trimmedEmail, OtpPurpose.SIGN_UP)
                 }
-                is AuthOutcome.Failed -> _error.value = AccountError.SomethingWentWrong
+                is AuthOutcome.Failed -> fail(AccountError.SomethingWentWrong, outcome.reason)
             }
         }
     }
@@ -169,17 +175,20 @@ class AccountController(
     fun sendPasswordResetOtp(email: String) {
         val trimmedEmail = email.trim()
         if (trimmedEmail.isEmpty() || !trimmedEmail.contains("@")) {
-            _error.value = AccountError.InvalidEmail
+            fail(AccountError.InvalidEmail)
             return
         }
         withService { service ->
-            when (service.sendPasswordResetOtp(trimmedEmail)) {
+            when (val outcome = service.sendPasswordResetOtp(trimmedEmail)) {
                 AuthOutcome.Success -> {
                     _error.value = null
+                    _errorDetail.value = null
                     _state.value = AccountUiState.EnterOtp(trimmedEmail, OtpPurpose.PASSWORD_RESET)
                 }
-                AuthOutcome.TooManyAttempts -> _error.value = AccountError.TooManyAttempts
-                else -> _error.value = AccountError.SomethingWentWrong
+                AuthOutcome.TooManyAttempts -> fail(AccountError.TooManyAttempts)
+                is AuthOutcome.Failed ->
+                    fail(AccountError.SomethingWentWrong, outcome.reason)
+                else -> fail(AccountError.SomethingWentWrong)
             }
         }
     }
@@ -187,31 +196,39 @@ class AccountController(
     fun verifyOtp(email: String, token: String, purpose: OtpPurpose) {
         val trimmedToken = token.trim()
         if (trimmedToken.isEmpty()) {
-            _error.value = AccountError.ConfirmationRequired
+            fail(AccountError.ConfirmationRequired)
             return
         }
         withService { service ->
-            when (service.verifyOtp(email, trimmedToken, purpose)) {
+            when (val outcome = service.verifyOtp(email, trimmedToken, purpose)) {
                 AuthOutcome.Success -> {
                     _error.value = null
+                    _errorDetail.value = null
                     if (purpose == OtpPurpose.PASSWORD_RESET) {
                         _state.value = AccountUiState.ResetPassword
                     } else {
                         showStep(service.step())
                     }
                 }
-                AuthOutcome.TooManyAttempts -> _error.value = AccountError.TooManyAttempts
-                else -> _error.value = AccountError.ConfirmationRequired
+                AuthOutcome.TooManyAttempts -> fail(AccountError.TooManyAttempts)
+                is AuthOutcome.Failed ->
+                    fail(AccountError.ConfirmationRequired, outcome.reason)
+                else -> fail(AccountError.ConfirmationRequired)
             }
         }
     }
 
     fun resendSignUpOtp(email: String) {
         withService { service ->
-            when (service.resendSignUpOtp(email)) {
-                AuthOutcome.Success -> _error.value = null
-                AuthOutcome.TooManyAttempts -> _error.value = AccountError.TooManyAttempts
-                else -> _error.value = AccountError.SomethingWentWrong
+            when (val outcome = service.resendSignUpOtp(email)) {
+                AuthOutcome.Success -> {
+                    _error.value = null
+                    _errorDetail.value = null
+                }
+                AuthOutcome.TooManyAttempts -> fail(AccountError.TooManyAttempts)
+                is AuthOutcome.Failed ->
+                    fail(AccountError.SomethingWentWrong, outcome.reason)
+                else -> fail(AccountError.SomethingWentWrong)
             }
         }
     }
@@ -227,10 +244,12 @@ class AccountController(
             return
         }
         withService { service ->
-            when (service.updateAccountPassword(trimmedPassword)) {
+            when (val outcome = service.updateAccountPassword(trimmedPassword)) {
                 AuthOutcome.Success -> showStep(service.step())
-                AuthOutcome.WeakPassword -> _error.value = AccountError.PasswordTooShort
-                else -> _error.value = AccountError.SomethingWentWrong
+                AuthOutcome.WeakPassword -> fail(AccountError.PasswordTooShort)
+                is AuthOutcome.Failed ->
+                    fail(AccountError.SomethingWentWrong, outcome.reason)
+                else -> fail(AccountError.SomethingWentWrong)
             }
         }
     }
@@ -299,10 +318,8 @@ class AccountController(
                 RegisterOutcome.Success -> showStep(service.step())
                 RegisterOutcome.DeviceLimitExceeded ->
                     _error.value = AccountError.DeviceLimitExceeded
-                is RegisterOutcome.Failed -> {
-                    _errorDetail.value = outcome.reason
-                    _error.value = AccountError.SomethingWentWrong
-                }
+                is RegisterOutcome.Failed ->
+                    fail(AccountError.SomethingWentWrong, outcome.reason)
             }
         }
     }
