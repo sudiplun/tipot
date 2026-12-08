@@ -116,6 +116,8 @@ class BackupServiceTest {
         media.parentFile!!.mkdirs()
         media.writeBytes(byteArrayOf(1, 2, 3))
         val zipPath = service.createBackup().path!!
+        val preferences = SqlDelightSyncPreferences(database)
+        preferences.put(SyncPreferenceKeys.PUSHED_LOCAL_CONTENT_FOR_SYNC, "yes")
 
         val queries = database.notesQueries
         driver.execute(null, "DELETE FROM item", 0)
@@ -137,6 +139,10 @@ class BackupServiceTest {
         assertEquals("buy milk", item.text)
         assertEquals(1L, item.starred)
         assertEquals(byteArrayOf(1, 2, 3).toList(), media.readBytes().toList())
+        assertNull(
+            preferences.get(SyncPreferenceKeys.PUSHED_LOCAL_CONTENT_FOR_SYNC),
+            "restored rows are queued again on the next sync",
+        )
     }
 }
 
