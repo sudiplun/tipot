@@ -6,7 +6,9 @@ import com.sudiplun.notes.core.SyncState
 import com.sudiplun.notes.core.SyncStateMachine
 import com.sudiplun.notes.core.model.Change
 import com.sudiplun.notes.crypto.CryptoService
+import com.sudiplun.notes.database.ChangeAdvance
 import com.sudiplun.notes.database.ChangeQueue
+import com.sudiplun.notes.database.RowStateUpdate
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -59,47 +61,37 @@ class MapSyncService(
 
         if (batches.isEmpty()) return PushResult(0, false)
 
-        for (change in queued) {
-            val rowId = change.id.substringAfter('|', "")
-            if (rowId.isNotEmpty()) {
-                store.setRowState(change.name, rowId, SyncState.UPLOADING)
+        val states =
+            queued.mapNotNull { change ->
+                val rowId = change.id.substringAfter('|', "")
+                if (rowId.isEmpty()) null else RowStateUpdate(change.name, rowId, SyncState.UPLOADING)
             }
-        }
+        changes.setRowStates(states)
         try {
             remote.pushChanges(deviceId, batches)
         } catch (e: RemoteSyncException) {
-            for (change in queued) {
-                val rowId = change.id.substringAfter('|', "")
-                if (rowId.isNotEmpty()) {
-                    store.setRowState(change.name, rowId, SyncState.INITIAL)
-                }
-            }
+            changes.setRowStates(states.map { it.copy(state = SyncState.INITIAL) })
             if (e.planExpired) preferences.put(SyncPreferenceKeys.HAS_VALID_PLAN, "no")
             throw e
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
-            for (change in queued) {
-                val rowId = change.id.substringAfter('|', "")
-                if (rowId.isNotEmpty()) {
-                    store.setRowState(change.name, rowId, SyncState.INITIAL)
-                }
-            }
+            changes.setRowStates(states.map { it.copy(state = SyncState.INITIAL) })
             throw t
         }
-        for (change in queued) {
-            val current = SyncChangeTask.fromValue(change.type) ?: continue
-            val rowId = change.id.substringAfter('|', "")
-            val nextState = SyncStateMachine.nextSyncState(current)
-            if (rowId.isNotEmpty()) {
-                store.setRowState(change.name, rowId, nextState)
+        // One transaction for the whole page instead of two statements per row.
+        val advances =
+            queued.mapNotNull { change ->
+                val current = SyncChangeTask.fromValue(change.type) ?: return@mapNotNull null
+                val next = SyncStateMachine.nextTaskType(current)
+                ChangeAdvance(
+                    id = change.id,
+                    table = change.name,
+                    rowId = change.id.substringAfter('|', ""),
+                    nextType = next.takeIf { it != SyncChangeTask.DELETE },
+                    nextState = SyncStateMachine.nextSyncState(current),
+                )
             }
-            val next = SyncStateMachine.nextTaskType(current)
-            if (next == SyncChangeTask.DELETE) {
-                changes.delete(change.id)
-            } else {
-                changes.updateType(change.id, next)
-            }
-        }
+        changes.advanceAll(advances)
         preferences.put(SyncPreferenceKeys.HAS_VALID_PLAN, "yes")
         return PushResult(queued.size, hasMore)
     }
@@ -119,6 +111,7 @@ class MapSyncService(
             }
         var applied = 0
         var maxServerAt: String? = null
+        val decoded = mutableListOf<DecodedRow>()
         val failed = mutableListOf<Pair<String, EncryptedChangeRow>>()
 
         for (table in SYNC_TABLES) {
@@ -134,13 +127,46 @@ class MapSyncService(
                         }
                     }
                 try {
-                    if (applyRow(table, row, key)) applied++
+                    decodeRow(table, row, key)?.let { decoded += it }
                 } catch (t: Throwable) {
                     if (t is CancellationException) throw t
                     failed += table to row
                 }
             }
         }
+
+        // Decrypt first, then write the whole page in one transaction.
+        val appliedRows = mutableListOf<DecodedRow>()
+        if (decoded.isNotEmpty()) {
+            try {
+                store.applyServerRows(decoded.map { it.toServerRow() })
+                appliedRows += decoded
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                // Retry row by row so one failing row cannot fail the page.
+                for (row in decoded) {
+                    try {
+                        store.applyServerRows(listOf(row.toServerRow()))
+                        appliedRows += row
+                    } catch (e: Throwable) {
+                        if (e is CancellationException) throw e
+                        failed += row.table to row.encrypted
+                    }
+                }
+            }
+        }
+
+        val tasks = mutableListOf<Change>()
+        for (row in appliedRows) {
+            try {
+                if (!row.deleted) fetchTaskFor(row)?.let { tasks += it }
+                applied++
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                failed += row.table to row.encrypted
+            }
+        }
+        changes.upcertAll(tasks)
 
         var stillFailing = 0
         for ((table, row) in failed) {
@@ -162,49 +188,71 @@ class MapSyncService(
         return FetchResult(applied, stillFailing)
     }
 
+    /** Retry path for a single change after the batch could not be applied. */
     private suspend fun applyRow(
         table: String,
         encrypted: EncryptedChangeRow,
         masterKey: ByteArray,
     ): Boolean {
+        val row = decodeRow(table, encrypted, masterKey) ?: return false
+        store.applyServerRows(listOf(row.toServerRow()))
+        if (!row.deleted) fetchTaskFor(row)?.let { changes.upcert(it) }
+        return true
+    }
+
+    private fun decodeRow(
+        table: String,
+        encrypted: EncryptedChangeRow,
+        masterKey: ByteArray,
+    ): DecodedRow? {
         val plain = crypto.decryptChange(encrypted.toChangeCipher(), masterKey)
-        val row = Json.parseToJsonElement(plain.decodeToString()) as? JsonObject ?: return false
-        val rowId = row["id"]?.let { (it as? JsonPrimitive)?.contentOrNull } ?: return false
+        val row = Json.parseToJsonElement(plain.decodeToString()) as? JsonObject ?: return null
+        val rowId = row["id"]?.let { (it as? JsonPrimitive)?.contentOrNull } ?: return null
         val deleted = row["deleted"]?.let { (it as? JsonPrimitive)?.intOrNull } ?: 0
         val hasThumbnail = (row["thumbnail"]?.let { (it as? JsonPrimitive)?.intOrNull } ?: 0) == 1
+        return DecodedRow(
+            table = table,
+            rowId = rowId,
+            changeId = encrypted.id,
+            deleted = deleted > 0,
+            clean = JsonObject(row.filterKeys { it != "deleted" && it != "thumbnail" }),
+            hasThumbnail = hasThumbnail,
+            encrypted = encrypted,
+        )
+    }
 
-        if (deleted > 0) {
-            store.deleteFromServer(table, rowId)
-            return true
-        }
-
-        val clean = JsonObject(row.filterKeys { it != "deleted" && it != "thumbnail" })
-        store.upsertFromServer(table, rowId, clean, hasThumbnail)
-
+    private suspend fun fetchTaskFor(row: DecodedRow): Change? {
         // A newer local copy means the upsert was rejected. Queueing a media
         // fetch now would overwrite the pending local push change for the
         // same id with a download task, losing the local edit.
-        val serverUpdatedAt = (clean["updated_at"] as? JsonPrimitive)?.longOrNull
+        val serverUpdatedAt = (row.clean["updated_at"] as? JsonPrimitive)?.longOrNull
         if (serverUpdatedAt != null) {
-            val localUpdatedAt = store.updatedAt(table, rowId)
-            if (localUpdatedAt != null && localUpdatedAt != serverUpdatedAt) return true
+            val localUpdatedAt = store.updatedAt(row.table, row.rowId)
+            if (localUpdatedAt != null && localUpdatedAt != serverUpdatedAt) return null
         }
 
-        val task = mediaTaskFor(table, clean, hasThumbnail)
-        if (task != null) {
-            val mediaData = store.localData(table, rowId) ?: decodeDataMap(clean["data"])
-            changes.upcert(
-                Change(
-                    id = encrypted.id,
-                    name = table,
-                    data = "",
-                    type = task.value,
-                    thumbnail = null,
-                    map = mediaData?.toString(),
-                )
-            )
-        }
-        return true
+        val task = mediaTaskFor(row.table, row.clean, row.hasThumbnail) ?: return null
+        val mediaData = store.localData(row.table, row.rowId) ?: decodeDataMap(row.clean["data"])
+        return Change(
+            id = row.changeId,
+            name = row.table,
+            data = "",
+            type = task.value,
+            thumbnail = null,
+            map = mediaData?.toString(),
+        )
+    }
+
+    private data class DecodedRow(
+        val table: String,
+        val rowId: String,
+        val changeId: String,
+        val deleted: Boolean,
+        val clean: JsonObject,
+        val hasThumbnail: Boolean,
+        val encrypted: EncryptedChangeRow,
+    ) {
+        fun toServerRow() = ServerRow(table, rowId, clean, hasThumbnail, deleted)
     }
 
     private fun Change.decodedData(): JsonObject? =

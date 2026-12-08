@@ -52,7 +52,7 @@ class SqlDelightLocalRowStore(
         when (table) {
             "category" -> upsertCategory(map)
             "itemgroup" -> upsertGroup(map)
-            "item" -> upsertItem(map)
+            "item" -> upsertItem(map, prepareMedia(map))
         }
     }
 
@@ -61,6 +61,48 @@ class SqlDelightLocalRowStore(
             "category" -> deleteCategoryCascade(rowId)
             "itemgroup" -> deleteGroupCascade(rowId)
             "item" -> deleteItemCascade(rowId)
+        }
+    }
+
+    override suspend fun applyServerRows(rows: List<ServerRow>) {
+        if (rows.isEmpty()) return
+        // Resolve media paths outside the transaction (the resolver is
+        // suspending), then write the whole page in one commit.
+        val prepared =
+            rows.map { row ->
+                if (row.deleted || row.table != "item") {
+                    PreparedRow(row, mutableMapOf(), null)
+                } else {
+                    val map = row.row.toDartMap().toMutableMap()
+                    map["id"] = row.rowId
+                    PreparedRow(row, map, prepareMedia(map))
+                }
+            }
+        database.transaction {
+            for (preparedRow in prepared) {
+                val row = preparedRow.row
+                when {
+                    row.deleted ->
+                        when (row.table) {
+                            "category" -> deleteCategoryCascade(row.rowId)
+                            "itemgroup" -> deleteGroupCascade(row.rowId)
+                            "item" -> deleteItemCascade(row.rowId)
+                        }
+
+                    row.table == "item" -> upsertItem(preparedRow.map, preparedRow.media)
+                    row.table == "category" -> {
+                        val map = row.row.toDartMap().toMutableMap()
+                        map["id"] = row.rowId
+                        upsertCategory(map)
+                    }
+
+                    row.table == "itemgroup" -> {
+                        val map = row.row.toDartMap().toMutableMap()
+                        map["id"] = row.rowId
+                        upsertGroup(map)
+                    }
+                }
+            }
         }
     }
 
@@ -185,10 +227,9 @@ class SqlDelightLocalRowStore(
             queries.deleteGroup(id)
         }
 
-    private suspend fun upsertItem(row: Map<String, Any?>) {
+    private fun upsertItem(row: Map<String, Any?>, media: MediaFile?) {
         ensureGroupExists(row["group_id"] as? String)
         val map = row.toMutableMap()
-        val media = rewriteMediaPath(map)
         val model = ItemModel.fromMap(map)
         val id = model.id ?: return
         val existing = queries.selectItemById(id).executeAsOneOrNull()
@@ -230,7 +271,7 @@ class SqlDelightLocalRowStore(
         registerItemFile(id, media)
     }
 
-    private suspend fun rewriteMediaPath(map: MutableMap<String, Any?>): MediaFile? {
+    private suspend fun prepareMedia(map: MutableMap<String, Any?>): MediaFile? {
         val resolver = mediaPaths ?: return null
         val data = parseJsonObject(map["data"]) ?: return null
         val path = data["path"]
@@ -242,17 +283,21 @@ class SqlDelightLocalRowStore(
         val localPath = resolver.filePath(mime.substringBefore('/'), fileName)
         val rewritten = JsonObject(data + ("path" to JsonPrimitive(localPath)))
         map["data"] = rewritten.toString()
-        return MediaFile(fileName, localPath)
+        return if (resolver.exists(localPath)) MediaFile(fileName, localPath) else null
     }
 
-    private suspend fun registerItemFile(itemId: String, media: MediaFile?) {
+    private fun registerItemFile(itemId: String, media: MediaFile?) {
         if (media == null) return
-        val resolver = mediaPaths ?: return
-        if (!resolver.exists(media.path)) return
         if (queries.selectItemFileById(itemId).executeAsOneOrNull() == null) {
             queries.insertItemFile(itemId, media.fileName)
         }
     }
+
+    private data class PreparedRow(
+        val row: ServerRow,
+        val map: MutableMap<String, Any?>,
+        val media: MediaFile?,
+    )
 
     private fun parseJsonObject(value: Any?): JsonObject? =
         when (value) {

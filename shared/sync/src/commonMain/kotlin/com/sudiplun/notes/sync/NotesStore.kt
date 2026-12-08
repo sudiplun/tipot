@@ -11,6 +11,7 @@ import com.sudiplun.notes.core.MapCodec
 import com.sudiplun.notes.core.MediaData
 import com.sudiplun.notes.core.SyncChangeTask
 import com.sudiplun.notes.core.model.Category as CategoryModel
+import com.sudiplun.notes.core.model.Change
 import com.sudiplun.notes.core.model.Group as GroupModel
 import com.sudiplun.notes.core.model.GroupData
 import com.sudiplun.notes.core.model.Item as ItemModel
@@ -931,15 +932,20 @@ class NotesStore(
             }
             if (session() == null) return@withContext false
             preferences.put(SyncPreferenceKeys.HAS_ENCRYPTION_KEYS, "yes")
+            // Build every change first, then write the batch in one
+            // transaction: committing per row made the first sync crawl.
+            val pending = mutableListOf<Change>()
             queries.selectAllCategories().executeAsList().forEach {
-                queueChange(
+                buildChange(
                     TABLE_CATEGORY,
                     it.toModel().toMap(),
                     mediaChanges = it.thumbnail != null,
                 )
+                    ?.let { change -> pending += change }
             }
             queries.selectAllGroups().executeAsList().forEach {
-                queueChange(TABLE_GROUP, it.toModel().toMap(), mediaChanges = it.thumbnail != null)
+                buildChange(TABLE_GROUP, it.toModel().toMap(), mediaChanges = it.thumbnail != null)
+                    ?.let { change -> pending += change }
             }
             queries.selectAllItems().executeAsList().forEach {
                 val itemType = ItemType.fromValue(it.type?.toInt())
@@ -949,8 +955,10 @@ class NotesStore(
                         itemType == ItemType.VIDEO ||
                         itemType == ItemType.AUDIO ||
                         itemType == ItemType.DOCUMENT
-                queueChange(TABLE_ITEM, it.toModel().toMap(), mediaChanges = hasMedia)
+                buildChange(TABLE_ITEM, it.toModel().toMap(), mediaChanges = hasMedia)
+                    ?.let { change -> pending += change }
             }
+            changes.upcertAll(pending)
             preferences.put(SyncPreferenceKeys.PUSHED_LOCAL_CONTENT_FOR_SYNC, "yes")
             onChanged()
             true
@@ -976,14 +984,25 @@ class NotesStore(
         deleteTask: Int = 0,
         mediaChanges: Boolean = false,
     ) {
-        val active = session() ?: return
+        val change = buildChange(table, map, deleteTask, mediaChanges) ?: return
+        changes.upcert(change)
+        onChanged()
+    }
+
+    private suspend fun buildChange(
+        table: String,
+        map: Map<String, Any?>,
+        deleteTask: Int = 0,
+        mediaChanges: Boolean = false,
+    ): Change? {
+        val active = session() ?: return null
         val rowId = map["id"] as? String
         val pending =
             rowId?.let { id ->
                 changes.get("${active.userId}|$id")?.let { SyncChangeTask.fromValue(it.type) }
             }
-        val enqueued =
-            enqueuer.build(
+        return enqueuer
+            .build(
                 row = JsonObject(map.mapValues { (_, value) -> value.toJsonElement() }),
                 table = table,
                 masterKey = active.masterKey,
@@ -993,8 +1012,7 @@ class NotesStore(
                 mediaChanges = mediaChanges,
                 pending = pending,
             )
-        changes.upcert(enqueued.change)
-        onChanged()
+            .change
     }
 
     private fun Any?.toJsonElement(): JsonElement =
