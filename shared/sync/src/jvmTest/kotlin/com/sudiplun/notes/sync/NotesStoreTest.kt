@@ -1203,6 +1203,38 @@ class NotesStoreTest {
     }
 
     @Test
+    fun mediaItemsIncludeRecordedAudioButNotOtherTypes() = runTest {
+        val notes = store()
+        val category = notes.createCategory("Work")
+        val group = notes.createGroup(category.id!!, "Voice")
+
+        fun item(id: String, type: Long, at: Long) =
+            database.notesQueries.insertItem(
+                id = id,
+                group_id = group.id!!,
+                text = id,
+                starred = 0,
+                pinned = 0,
+                archived_at = 0,
+                type = type,
+                data_ = null,
+                at = at,
+                updated_at = at,
+                thumbnail = null,
+                state = 0,
+            )
+        item("photo", type = 110000, at = 10)
+        item("clip", type = 120000, at = 20)
+        item("voice", type = 130000, at = 30)
+        item("file", type = 140000, at = 40)
+
+        assertEquals(
+            listOf("photo", "clip", "voice"),
+            notes.mediaItems(group.id!!).map { it.text },
+        )
+    }
+
+    @Test
     fun searchHitsCarryTheirCategoryAndGroupLabels() = runTest {
         val notes = store()
         val work = notes.createCategory("Work")

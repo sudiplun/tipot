@@ -3622,17 +3622,29 @@ private fun MediaViewer(
                     color = Color.White,
                 )
             } else {
-                val start = list.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
-                val pagerState = rememberPagerState(initialPage = start) { list.size }
+                val start = list.indexOfFirst { it.id == item.id }
+                // If the tapped item is not in the group's media list (e.g. it is still downloading),
+                // show just that item instead of jumping to an unrelated first page.
+                val pages = if (start < 0) listOf(item) else list
+                val pagerState =
+                    rememberPagerState(initialPage = start.coerceAtLeast(0)) { pages.size }
+                // The pager state is remembered across reopenings, so align it with the tapped item.
+                LaunchedEffect(item.id, pages.size) {
+                    val target = pages.indexOfFirst { it.id == item.id }
+                    if (target >= 0 && pagerState.currentPage != target) {
+                        pagerState.scrollToPage(target)
+                    }
+                }
                 VerticalPager(
                     state = pagerState,
                     modifier = Modifier.fillMaxSize(),
                     beyondViewportPageCount = 0,
+                    key = { page -> pages[page].id ?: "page-$page" },
                 ) { page ->
-                    MediaPage(list[page], notes, sync)
+                    MediaPage(pages[page], notes, sync)
                 }
                 Text(
-                    "${pagerState.currentPage + 1} / ${list.size}",
+                    "${pagerState.currentPage + 1} / ${pages.size}",
                     modifier = Modifier.align(Alignment.TopCenter).padding(16.dp),
                     color = Color.White,
                 )

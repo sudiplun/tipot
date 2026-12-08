@@ -293,7 +293,7 @@ searchItemsLike:
 SELECT * FROM item WHERE text LIKE ? ORDER BY at DESC LIMIT ? OFFSET ?;
 
 selectMediaItemsInGroup:
-SELECT * FROM item WHERE type > 100000 AND type < 130000 AND group_id = ? AND archived_at = 0 ORDER BY at ASC;
+SELECT * FROM item WHERE type IN (110000, 120000, 130000) AND group_id = ? AND archived_at = 0 ORDER BY at ASC;
 
 selectRecentItems:
 SELECT * FROM item WHERE archived_at = 0 ORDER BY updated_at DESC LIMIT 100;
