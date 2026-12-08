@@ -356,7 +356,7 @@
     <string name="seedCategoryTasks">Görevler</string>
     <string name="seedGroupNotes">Notlar</string>
     <string name="seedGroupFitness">Fitness</string>
-    <string name="seedItemWelcome">Note Safe\'e hoş geldiniz!\nFikirlerinizi, listelerinizi veya aklınızdaki her şeyi buraya kaydedebilirsiniz.\n\nSilme, düzenleme ve diğer seçenekler için bu notun üzerine basılı tutun.</string>
+    <string name="seedItemWelcome">Tipot\'e hoş geldiniz!\nFikirlerinizi, listelerinizi veya aklınızdaki her şeyi buraya kaydedebilirsiniz.\n\nSilme, düzenleme ve diğer seçenekler için bu notun üzerine basılı tutun.</string>
     <string name="seedItemMorningWorkout">Sabah antrenmanı</string>
     <string name="seedItemMeditation">10 dakika meditasyon</string>
     <string name="seedItemWater">Günde 2 litre su</string>

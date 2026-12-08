@@ -476,7 +476,7 @@ private fun KeyTypeScreen(controller: AccountController, error: AccountError?) {
     if (!welcomed) {
         AccountScaffold(stringResource(Res.string.helloTitle)) {
             Text(
-                stringResource(Res.string.welcomeToAppName, "Note Safe"),
+                stringResource(Res.string.welcomeToAppName, "Tipot"),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
                 style = MaterialTheme.typography.titleMedium,
@@ -660,7 +660,7 @@ private fun AccessKeyNoticeScreen(
     AccountScaffold(stringResource(Res.string.importantTitle)) {
         Text(stringResource(Res.string.accessKeyNoticeDescription1), textAlign = TextAlign.Center)
         Text(
-            stringResource(Res.string.accessKeyNoticeDescription2, "Note Safe"),
+            stringResource(Res.string.accessKeyNoticeDescription2, "Tipot"),
             textAlign = TextAlign.Center,
         )
         ErrorText(error)

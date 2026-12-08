@@ -356,7 +356,7 @@
     <string name="seedCategoryTasks">งานที่ต้องทำ</string>
     <string name="seedGroupNotes">บันทึก</string>
     <string name="seedGroupFitness">ออกกำลังกาย</string>
-    <string name="seedItemWelcome">ยินดีต้อนรับสู่ Note Safe!\nไม่ว่าจะเป็นไอเดีย รายการสิ่งที่ต้องทำ หรืออะไรก็ตามที่อยู่ในใจ เก็บไว้ที่นี่ได้เลย\n\nกดค้างที่บันทึกนี้เพื่อลบ แก้ไข หรือดูตัวเลือกอื่นๆ</string>
+    <string name="seedItemWelcome">ยินดีต้อนรับสู่ Tipot!\nไม่ว่าจะเป็นไอเดีย รายการสิ่งที่ต้องทำ หรืออะไรก็ตามที่อยู่ในใจ เก็บไว้ที่นี่ได้เลย\n\nกดค้างที่บันทึกนี้เพื่อลบ แก้ไข หรือดูตัวเลือกอื่นๆ</string>
     <string name="seedItemMorningWorkout">ออกกำลังกายตอนเช้า</string>
     <string name="seedItemMeditation">ทำสมาธิ 10 นาที</string>
     <string name="seedItemWater">ดื่มน้ำวันละ 2 ลิตร</string>

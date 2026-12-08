@@ -365,7 +365,7 @@
     <string name="seedCategoryTasks">Tasks</string>
     <string name="seedGroupNotes">Notes</string>
     <string name="seedGroupFitness">Fitness</string>
-    <string name="seedItemWelcome">Welcome to Note Safe!\nIdeas, lists or anything on your mind, put it all in here.\n\nLong press on this note for delete, edit and other options.</string>
+    <string name="seedItemWelcome">Welcome to Tipot!\nIdeas, lists or anything on your mind, put it all in here.\n\nLong press on this note for delete, edit and other options.</string>
     <string name="seedItemMorningWorkout">Morning workout</string>
     <string name="seedItemMeditation">10 minutes meditation</string>
     <string name="seedItemWater">2L of water a day</string>

@@ -356,7 +356,7 @@
     <string name="seedCategoryTasks">Tâches</string>
     <string name="seedGroupNotes">Notes</string>
     <string name="seedGroupFitness">Forme physique</string>
-    <string name="seedItemWelcome">Bienvenue dans Note Safe !\nIdées, listes ou tout ce qui vous passe par la tête, notez tout ici.\n\nAppuyez longuement sur cette note pour accéder aux options de suppression, de modification et autres.</string>
+    <string name="seedItemWelcome">Bienvenue dans Tipot !\nIdées, listes ou tout ce qui vous passe par la tête, notez tout ici.\n\nAppuyez longuement sur cette note pour accéder aux options de suppression, de modification et autres.</string>
     <string name="seedItemMorningWorkout">Entraînement du matin</string>
     <string name="seedItemMeditation">10 minutes de méditation</string>
     <string name="seedItemWater">2L d\'eau par jour</string>

@@ -356,7 +356,7 @@
     <string name="seedCategoryTasks">Задачи</string>
     <string name="seedGroupNotes">Заметки</string>
     <string name="seedGroupFitness">Фитнес</string>
-    <string name="seedItemWelcome">Добро пожаловать в Note Safe!\nЗаписывайте сюда любые идеи, списки и всё, что у вас на уме.\n\nУдерживайте заметку, чтобы удалить, изменить её или открыть другие параметры.</string>
+    <string name="seedItemWelcome">Добро пожаловать в Tipot!\nЗаписывайте сюда любые идеи, списки и всё, что у вас на уме.\n\nУдерживайте заметку, чтобы удалить, изменить её или открыть другие параметры.</string>
     <string name="seedItemMorningWorkout">Утренняя тренировка</string>
     <string name="seedItemMeditation">10 минут медитации</string>
     <string name="seedItemWater">2 л воды в день</string>

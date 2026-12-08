@@ -356,7 +356,7 @@
     <string name="seedCategoryTasks">タスク</string>
     <string name="seedGroupNotes">メモ</string>
     <string name="seedGroupFitness">フィットネス</string>
-    <string name="seedItemWelcome">Note Safeへようこそ！\nアイデアやリストなど、気になることを何でもここに書き留めておきましょう。\n\nこのメモを長押しすると、削除や編集などのオプションが表示されます。</string>
+    <string name="seedItemWelcome">Tipotへようこそ！\nアイデアやリストなど、気になることを何でもここに書き留めておきましょう。\n\nこのメモを長押しすると、削除や編集などのオプションが表示されます。</string>
     <string name="seedItemMorningWorkout">朝のワークアウト</string>
     <string name="seedItemMeditation">10分間の瞑想</string>
     <string name="seedItemWater">1日2リットルの水分補給</string>
