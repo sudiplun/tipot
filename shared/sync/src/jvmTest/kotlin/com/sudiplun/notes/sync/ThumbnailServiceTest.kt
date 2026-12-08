@@ -3,6 +3,7 @@ package com.sudiplun.notes.sync
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.sudiplun.notes.core.MapCodec
 import com.sudiplun.notes.core.SyncChangeTask
+import com.sudiplun.notes.core.SyncState
 import com.sudiplun.notes.core.model.Change
 import com.sudiplun.notes.crypto.CryptoService
 import com.sudiplun.notes.database.ChangeQueue
@@ -81,6 +82,12 @@ class ThumbnailServiceTest {
         assertEquals("cat1", upload.second)
         assertEquals(0L, queue.count())
 
+        assertEquals(
+            SyncState.UPLOADED.value,
+            database.notesQueries.selectCategoryById("cat1").executeAsOne().state?.toInt(),
+            "the row leaves the uploading state once its thumbnail is pushed",
+        )
+
         val keys = assertNotNull(remote.storedKeys)
         val plain =
             crypto.decryptChange(
@@ -116,16 +123,55 @@ class ThumbnailServiceTest {
 
         assertEquals(1, service().fetch())
         assertContentEquals(thumbnail, local.getThumbnail("category", "cat1"))
+        assertEquals(
+            SyncState.DOWNLOADED.value,
+            database.notesQueries.selectCategoryById("cat1").executeAsOne().state?.toInt(),
+        )
         assertEquals(0L, queue.count())
     }
 
     @Test
-    fun missingRemoteKeysAdvancesThumbnailFileFetchToFile() = runTest {
-        enqueue(SyncChangeTask.FETCH_THUMBNAIL_FILE, table = "item")
+    fun missingRemoteKeysKeepsTheThumbnailFetchQueued() = runTest {
+        database.notesQueries.insertItem(
+            id = "item1",
+            group_id = "group-1",
+            text = "hello",
+            starred = 0,
+            pinned = 0,
+            archived_at = 0,
+            type = 110_000,
+            data_ = null,
+            at = 1,
+            updated_at = 1,
+            thumbnail = null,
+            state = 0,
+        )
+        enqueue(SyncChangeTask.FETCH_THUMBNAIL_FILE, id = "user-1|item1", table = "item")
         remote.keys = null
 
         assertEquals(0, service().fetch())
-        assertEquals(SyncChangeTask.FETCH_FILE.value, queue.all().single().type)
+        assertEquals(
+            SyncChangeTask.FETCH_THUMBNAIL_FILE.value,
+            queue.all().single().type,
+            "the key row is written after the object, so retry instead of dropping it",
+        )
+    }
+
+    @Test
+    fun pushingTheThumbnailMovesTheRowFromUploadingToUploaded() = runTest {
+        database.notesQueries.updateCategoryState(
+            SyncState.UPLOADING.value.toLong(),
+            "cat1",
+        )
+        enqueue(SyncChangeTask.PUSH_THUMBNAIL)
+
+        assertEquals(1, service().push())
+
+        assertEquals(0L, queue.count())
+        assertEquals(
+            SyncState.UPLOADED.value,
+            database.notesQueries.selectCategoryById("cat1").executeAsOne().state?.toInt(),
+        )
     }
 
     @Test

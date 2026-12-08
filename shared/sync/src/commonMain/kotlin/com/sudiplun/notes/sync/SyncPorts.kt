@@ -43,5 +43,8 @@ interface LocalRowStore {
 
     suspend fun localData(table: String, rowId: String): JsonObject? = null
 
+    /** The row's stored `updated_at`, used to detect a local write that won. */
+    suspend fun updatedAt(table: String, rowId: String): Long? = null
+
     suspend fun setRowState(table: String, rowId: String, state: SyncState) {}
 }

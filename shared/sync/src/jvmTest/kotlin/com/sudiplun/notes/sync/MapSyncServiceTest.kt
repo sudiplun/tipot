@@ -2,6 +2,7 @@ package com.sudiplun.notes.sync
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.sudiplun.notes.core.SyncChangeTask
+import com.sudiplun.notes.core.model.Change
 import com.sudiplun.notes.crypto.CryptoService
 import com.sudiplun.notes.database.ChangeQueue
 import com.sudiplun.notes.database.NoteSafeDatabase
@@ -140,6 +141,48 @@ class MapSyncServiceTest {
 
         assertEquals(1L, queue.count())
         assertEquals(SyncChangeTask.PUSH_THUMBNAIL_FILE.value, queue.all().single().type)
+    }
+
+    @Test
+    fun pushKeepsUndecodableChangesQueuedInsteadOfDroppingThem() = runTest {
+        enqueue(categoryRow(), "category")
+        queue.upcert(
+            Change(
+                id = "$userId|broken",
+                name = "category",
+                data = "not json",
+                type = SyncChangeTask.PUSH_MAP.value,
+            )
+        )
+
+        val result = service().push()
+
+        assertEquals(1, result.pushed)
+        assertEquals(1, remote.pushed.single().changes.size)
+        val remaining = queue.all().single()
+        assertEquals("$userId|broken", remaining.id)
+        assertEquals(SyncChangeTask.PUSH_MAP.value, remaining.type)
+    }
+
+    @Test
+    fun fetchDoesNotReplaceANewerPendingLocalEditWithADownloadTask() = runTest {
+        queue.upcert(
+            Change(
+                id = "$userId|item1",
+                name = "item",
+                data = "",
+                type = SyncChangeTask.PUSH_MAP.value,
+            )
+        )
+        store.localUpdatedAt = 5
+        val encrypted = enqueuer.build(itemRow(), "item", masterKey, userId, deviceId).change
+        remote.response =
+            mapOf("item" to listOf(Json.parseToJsonElement(encrypted.data) as JsonObject))
+
+        assertEquals(1, service().fetch().applied)
+
+        val queued = queue.all().single()
+        assertEquals(SyncChangeTask.PUSH_MAP.value, queued.type, "the local push survives")
     }
 
     @Test
@@ -353,6 +396,9 @@ class MapSyncServiceTest {
         val deletes = mutableListOf<Pair<String, String>>()
         var failFirstUpsert = false
         var upsertAttempts = 0
+        var localUpdatedAt: Long? = null
+
+        override suspend fun updatedAt(table: String, rowId: String): Long? = localUpdatedAt
 
         override suspend fun upsertFromServer(
             table: String,

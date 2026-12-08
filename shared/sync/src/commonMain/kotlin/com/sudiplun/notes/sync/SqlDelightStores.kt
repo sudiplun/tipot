@@ -73,6 +73,14 @@ class SqlDelightLocalRowStore(
         }
     }
 
+    override suspend fun updatedAt(table: String, rowId: String): Long? =
+        when (table) {
+            "category" -> queries.selectCategoryById(rowId).executeAsOneOrNull()?.updated_at
+            "itemgroup" -> queries.selectGroupById(rowId).executeAsOneOrNull()?.updated_at
+            "item" -> queries.selectItemById(rowId).executeAsOneOrNull()?.updated_at
+            else -> null
+        }
+
     override suspend fun localData(table: String, rowId: String): JsonObject? {
         val data =
             when (table) {
@@ -332,6 +340,15 @@ class SqlDelightThumbnailStore(private val database: NoteSafeDatabase) : LocalTh
             "item" -> queries.selectItemById(rowId).executeAsOneOrNull() != null
             else -> false
         }
+
+    override suspend fun setRowState(table: String, rowId: String, state: SyncState) {
+        val value = state.value.toLong()
+        when (table) {
+            "category" -> queries.updateCategoryState(value, rowId)
+            "itemgroup" -> queries.updateGroupState(value, rowId)
+            "item" -> queries.updateItemState(value, rowId)
+        }
+    }
 }
 
 class SqlDelightFileStore(private val database: NoteSafeDatabase) : LocalFileStore {

@@ -1,6 +1,7 @@
 package com.sudiplun.notes.sync
 
 import com.sudiplun.notes.core.SyncChangeTask
+import com.sudiplun.notes.core.SyncState
 import com.sudiplun.notes.core.SyncStateMachine
 import com.sudiplun.notes.core.model.Change
 import com.sudiplun.notes.crypto.ChangeCipher
@@ -26,6 +27,8 @@ interface LocalThumbnailStore {
     suspend fun saveThumbnail(table: String, rowId: String, thumbnail: ByteArray)
 
     suspend fun rowExists(table: String, rowId: String): Boolean
+
+    suspend fun setRowState(table: String, rowId: String, state: SyncState) {}
 }
 
 interface RemoteThumbnailApi {
@@ -141,11 +144,11 @@ class ThumbnailService(
             return false
         }
 
-        val keys = remote.fetchKeys(change.id)
-        if (keys == null) {
-            advance(change)
-            return false
-        }
+        // The uploading device writes the object before the key row, so a
+        // missing key row means the upload is still in flight. Keep the
+        // change queued and retry on the next cycle instead of dropping the
+        // thumbnail (and with it the only chance to ever fetch it).
+        val keys = remote.fetchKeys(change.id) ?: return false
 
         val cipher =
             try {
@@ -175,9 +178,13 @@ class ThumbnailService(
         return true
     }
 
-    private fun advance(change: Change) {
+    private suspend fun advance(change: Change) {
         val current = SyncChangeTask.fromValue(change.type) ?: return
         val next = SyncStateMachine.nextTaskType(current)
+        val rowId = change.id.substringAfter('|', "")
+        if (rowId.isNotEmpty()) {
+            local.setRowState(change.name, rowId, SyncStateMachine.nextSyncState(current))
+        }
         if (next == SyncChangeTask.DELETE) {
             changes.delete(change.id)
         } else {

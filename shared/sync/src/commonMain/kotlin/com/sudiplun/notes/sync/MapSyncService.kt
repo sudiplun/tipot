@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 
 data class PushResult(val pushed: Int, val hasMore: Boolean)
 
@@ -46,10 +47,13 @@ class MapSyncService(
             val limit = if (table == "item") ITEM_BATCH_LIMIT.toLong() else Long.MAX_VALUE
             val rows = changes.forTableAndTypes(table, MAP_PUSH_TASKS, limit)
             if (rows.isEmpty()) continue
-            val payloads = rows.mapNotNull { it.decodedData() }
-            if (payloads.isEmpty()) continue
-            batches += TableChanges(table, payloads)
-            queued += rows
+            // Advance only the changes that actually made it into the batch:
+            // a row with unreadable envelope data must stay queued, otherwise
+            // it is silently dropped without ever reaching the server.
+            val sending = rows.mapNotNull { change -> change.decodedData()?.let { change to it } }
+            if (sending.isEmpty()) continue
+            batches += TableChanges(table, sending.map { it.second })
+            queued += sending.map { it.first }
             if (table == "item" && rows.size >= ITEM_BATCH_LIMIT) hasMore = true
         }
 
@@ -176,6 +180,15 @@ class MapSyncService(
 
         val clean = JsonObject(row.filterKeys { it != "deleted" && it != "thumbnail" })
         store.upsertFromServer(table, rowId, clean, hasThumbnail)
+
+        // A newer local copy means the upsert was rejected. Queueing a media
+        // fetch now would overwrite the pending local push change for the
+        // same id with a download task, losing the local edit.
+        val serverUpdatedAt = (clean["updated_at"] as? JsonPrimitive)?.longOrNull
+        if (serverUpdatedAt != null) {
+            val localUpdatedAt = store.updatedAt(table, rowId)
+            if (localUpdatedAt != null && localUpdatedAt != serverUpdatedAt) return true
+        }
 
         val task = mediaTaskFor(table, clean, hasThumbnail)
         if (task != null) {

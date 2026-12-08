@@ -49,6 +49,26 @@ class SyncStateMachineTest {
     }
 
     @Test
+    fun contactWithAPhotoUsesTheThumbnailPipeline() {
+        assertEquals(
+            SyncChangeTask.PUSH_MAP_THUMBNAIL,
+            SyncStateMachine.pushChangeTaskType(
+                "item",
+                thumbnailIsNull = false,
+                itemType = ItemType.CONTACT,
+            ),
+        )
+        assertEquals(
+            SyncChangeTask.PUSH_MAP,
+            SyncStateMachine.pushChangeTaskType(
+                "item",
+                thumbnailIsNull = true,
+                itemType = ItemType.CONTACT,
+            ),
+        )
+    }
+
+    @Test
     fun unknownTableFallsBackToPlainMapPush() {
         assertEquals(
             SyncChangeTask.PUSH_MAP,
