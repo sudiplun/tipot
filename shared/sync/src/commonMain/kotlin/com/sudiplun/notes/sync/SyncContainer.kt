@@ -40,10 +40,22 @@ import kotlinx.serialization.Serializable
 class SyncSession(val userId: String, val deviceId: String, val masterKey: ByteArray)
 
 fun interface DeviceStatusApi {
-    suspend fun status(deviceId: String): Int
+    /**
+     * The server-side status of the device, or `null` when it cannot be
+     * determined (the row is missing, not visible yet, or unreadable).
+     *
+     * Only an explicit [DEVICE_STATUS_REMOVED] value may wipe local data: a
+     * missing row is not proof that the user removed the device, and treating
+     * it as such deleted every local note on the first sync after an upgrade.
+     */
+    suspend fun status(deviceId: String): Int?
+
+    companion object {
+        const val DEVICE_STATUS_REMOVED = 0
+    }
 }
 
-@Serializable private data class DeviceStatusRow(val status: Int = 0)
+@Serializable private data class DeviceStatusRow(val status: Int? = null)
 
 private fun supabaseDeviceStatusApi(client: SupabaseClient): DeviceStatusApi =
     DeviceStatusApi { deviceId ->
@@ -51,7 +63,7 @@ private fun supabaseDeviceStatusApi(client: SupabaseClient): DeviceStatusApi =
             .from("devices")
             .select { filter { eq("id", deviceId) } }
             .decodeSingleOrNull<DeviceStatusRow>()
-            ?.status ?: 0
+            ?.status
     }
 
 interface SyncSessionProvider {
@@ -346,10 +358,21 @@ class SyncContainer(
 
     private suspend fun checkDeviceStatus(boot: Boot): Boolean {
         val deviceId = boot.preferences.get(SyncPreferenceKeys.DEVICE_ID) ?: return false
+        // A failed or empty lookup means "unknown", never "removed": wiping
+        // the local database on a transient outage (or right after an app
+        // upgrade) would destroy notes that are still perfectly valid.
         val status =
-            runCatching { deviceStatuses(boot.client).status(deviceId) }.getOrNull() ?: return false
-        if (status != 0) return false
-        boot.database.notesQueries.deleteAllCategories()
+            runCatching { deviceStatuses(boot.client).status(deviceId) }.getOrNull()
+                ?: return false
+        if (status != DeviceStatusApi.DEVICE_STATUS_REMOVED) return false
+        boot.database.transaction {
+            boot.database.notesQueries.deleteAllCategories()
+            // Changes queued for the removed device must not be uploaded by a
+            // later session; the files table cascades from change.
+            boot.database.notesQueries.selectAllChanges().executeAsList().forEach {
+                boot.database.notesQueries.deleteChange(it.id)
+            }
+        }
         onDeviceRemoved?.invoke()
         return true
     }

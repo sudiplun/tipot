@@ -140,6 +140,62 @@ class SyncContainerTest {
     }
 
     @Test
+    fun anUnknownDeviceStatusDoesNotWipeLocalRows() = runTest {
+        session = SyncSession("user-1", "device-1", ByteArray(32) { 7 })
+        var signedOut = 0
+        val container = backgroundScope.container(DeviceStatusApi { null })
+        container.onDeviceRemoved = { signedOut++ }
+
+        container.start()
+        container.preferences!!.put(SyncPreferenceKeys.DEVICE_ID, "device-1")
+        container.notes!!.createCategory("Work")
+
+        container.triggerSync()
+
+        assertEquals(0, signedOut, "a missing device row is not a removal")
+        assertEquals(
+            1,
+            container.database!!.notesQueries.selectAllCategories().executeAsList().size,
+            "local notes survive an unreadable device status",
+        )
+    }
+
+    @Test
+    fun aZeroVersionMarkerOnAnExistingFileKeepsTheNotes() = runTest {
+        JdbcSqliteDriver("jdbc:sqlite:$path").use { legacy ->
+            NoteSafeDatabase.Schema.create(legacy).value
+            NoteSafeDatabase(legacy)
+                .notesQueries
+                .insertCategory(
+                    id = "cat-1",
+                    profile_id = null,
+                    title = "Kept",
+                    color = "#112233",
+                    position = 0,
+                    archived_at = 0,
+                    at = 1,
+                    state = 0,
+                    updated_at = 1,
+                    thumbnail = null,
+                )
+            legacy.execute(null, "PRAGMA user_version = 0", 0)
+        }
+
+        val container = backgroundScope.container()
+        container.start()
+
+        val database = assertNotNull(container.database)
+        assertEquals(
+            listOf("Kept"),
+            database.notesQueries.selectAllCategories().executeAsList().map { it.title },
+            "opening an existing file must adopt it, not recreate it",
+        )
+        JdbcSqliteDriver("jdbc:sqlite:$path").use { reopened ->
+            assertEquals(NoteSafeDatabase.Schema.version, schemaVersion(reopened))
+        }
+    }
+
+    @Test
     fun aRemovedDeviceSignsOutAndWipesLocalRows() = runTest {
         session = SyncSession("user-1", "device-1", ByteArray(32) { 7 })
         var status = 1

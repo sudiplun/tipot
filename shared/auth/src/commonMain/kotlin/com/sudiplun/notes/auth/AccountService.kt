@@ -198,6 +198,7 @@ class AccountService(
         preferences.delete(SyncPreferenceKeys.LAST_CHANGES_FETCHED_AT)
         preferences.delete(SyncPreferenceKeys.PUSHED_LOCAL_CONTENT_FOR_SYNC)
         store.deleteAllCategories()
+        store.deleteAllChanges()
         return true
     }
 }
