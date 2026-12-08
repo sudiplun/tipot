@@ -604,8 +604,12 @@ class NotesStore(
         return updated
     }
 
-    suspend fun updateCategory(categoryId: String, title: String): CategoryModel? =
-        editCategory(categoryId, true) { it.copy(title = title.trim()) }
+    suspend fun updateCategory(
+        categoryId: String,
+        title: String,
+        color: String? = null,
+    ): CategoryModel? =
+        editCategory(categoryId, true) { it.copy(title = title.trim(), color = color ?: it.color) }
 
     private suspend fun editCategory(
         categoryId: String,

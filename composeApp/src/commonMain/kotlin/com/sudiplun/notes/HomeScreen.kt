@@ -50,6 +50,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PushPin
@@ -707,7 +708,9 @@ fun HomeScreen(
                     }
                     if (collection == null && level is HomeLevel.Groups) {
                         IconButton(
-                            onClick = {},
+                            onClick = {
+                                (level as? HomeLevel.Groups)?.let { editingCategory = it.category }
+                            },
                             modifier = Modifier.padding(AppDimens.CategoryEditIconPadding),
                         ) {
                             Icon(imageVector = Icons.Filled.Edit, contentDescription = null)
@@ -1190,6 +1193,11 @@ fun HomeScreen(
                                                         error = it.message ?: it.toString()
                                                     }
                                             }
+                                        }
+                                    },
+                                    onPush = {
+                                        services.sync?.let { sync ->
+                                            scope.launch { runCatching { sync.triggerSync() } }
                                         }
                                     },
                                 )
@@ -1707,14 +1715,28 @@ fun HomeScreen(
     }
 
     editingCategory?.let { category ->
-        TextInputDialog(
-            title = stringResource(Res.string.editGroupMenuItemLabel),
-            hint = stringResource(Res.string.categoryTitleHint),
-            initial = category.title,
+        CategoryAddEditDialog(
+            category = category,
             onDismiss = { editingCategory = null },
-            onConfirm = { title ->
+            onSave = { title, color ->
                 editingCategory = null
-                mutate { it.updateCategory(category.id!!, title) }
+                val store = notes
+                if (store != null) {
+                    scope.launch {
+                        runCatching { store.updateCategory(category.id!!, title, color) }
+                            .onSuccess { updated ->
+                                if (updated == null) return@onSuccess
+                                val current = level
+                                if (
+                                    current is HomeLevel.Groups &&
+                                        current.category.id == updated.id
+                                ) {
+                                    level = HomeLevel.Groups(updated)
+                                }
+                            }
+                            .onFailure { error = it.message ?: it.toString() }
+                    }
+                }
             },
         )
     }
@@ -2004,6 +2026,7 @@ private fun NoteList(
     onToggleCompleted: (Item, Boolean) -> Unit,
     onOpenMedia: (Item) -> Unit = {},
     onDownload: (Item) -> Unit = {},
+    onPush: (Item) -> Unit = {},
     noteBorder: Boolean = true,
     timeFormat: String = AppSettings.H12,
     reverseLayout: Boolean = false,
@@ -2358,10 +2381,20 @@ private fun NoteList(
                                     )
                                     Spacer(Modifier.width(AppDimens.NoteMetaIconGap))
                                 }
-                                if (
-                                    item.state == SyncState.UPLOADING.value ||
-                                        item.state == SyncState.DOWNLOADING.value
-                                ) {
+                                if (item.state == SyncState.UPLOADING.value) {
+                                    // A note waiting to be pushed shows a push button
+                                    // instead of an endless spinner.
+                                    Icon(
+                                        imageVector = Icons.Filled.CloudUpload,
+                                        contentDescription =
+                                            stringResource(Res.string.syncMenuItemLabel),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier =
+                                            Modifier.size(AppDimens.NoteMetaIconSize)
+                                                .clickable { onPush(item) },
+                                    )
+                                    Spacer(Modifier.width(AppDimens.NoteMetaTimeGap))
+                                } else if (item.state == SyncState.DOWNLOADING.value) {
                                     CircularProgressIndicator(
                                         strokeWidth = 1.5.dp,
                                         modifier = Modifier.size(AppDimens.NoteMetaIconSize),
