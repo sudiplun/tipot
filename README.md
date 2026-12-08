@@ -26,7 +26,6 @@ End-to-end encrypted, offline-first notes and tasks app built with **Kotlin Mult
 | `shared:database` | SQLDelight schema, platform drivers, change queue, and runtime FTS5/FTS4 manager |
 | `shared:auth` | Email/password auth, secure session storage, device registration, master-key setup/unlock, and sign-out |
 | `shared:sync` | `SyncEngine`, Supabase transports, thumbnail/file services, Realtime coordinator, and `NotesStore` |
-| `shared:presentation` | MVI view models consumed by the Compose UI |
 
 ## Prerequisites
 

@@ -31,5 +31,3 @@ include(":shared:database")
 include(":shared:sync")
 
 include(":shared:auth")
-
-include(":shared:presentation")

@@ -1,28 +1,5 @@
 package com.sudiplun.notes.core
 
-enum class PageType {
-    SETTINGS,
-    CATEGORIES,
-    ADD_EDIT_CATEGORY,
-    ADD_EDIT_GROUP,
-    ITEMS,
-    EDIT_NOTE,
-    ARCHIVE,
-    STARRED,
-    SEARCH,
-    MEDIA_VIEWER,
-    USER_TASK,
-    PLAN_STATUS,
-    SIGN_IN,
-    SELECT_KEY_TYPE,
-    ACCESS_KEY,
-    ACCESS_KEY_INPUT,
-    ACCESS_KEY_CREATE,
-    PASSWORD_INPUT,
-    PASSWORD_CREATE,
-    DEVICES,
-}
-
 enum class ItemType(val value: Int) {
     TEXT(100_000),
     IMAGE(110_000),
@@ -37,67 +14,6 @@ enum class ItemType(val value: Int) {
 
     companion object {
         fun fromValue(value: Int?): ItemType? = entries.firstOrNull { it.value == value }
-    }
-}
-
-enum class ExecutionStatus {
-    FAILURE,
-    SUCCESS,
-}
-
-enum class ExecutionMode(val string: String) {
-    APP_FOREGROUND("AppForground"),
-    APP_BACKGROUND("AppBackground"),
-    FCM_BACKGROUND("FcmBackground"),
-}
-
-enum class AppTask {
-    REGISTER_DEVICE,
-    CHECK_ENCRYPTION_KEYS,
-    PUSH_LOCAL_CONTENT,
-    CHECK_CLOUD_SYNC,
-    SIGN_OUT,
-}
-
-enum class AppString(val string: String) {
-    APP_NAME("app_name"),
-    DEVICE_ID("device_id"),
-    FCM_ID("fcm_id"),
-    LOCALE("app_locale"),
-    INSTALLED_AT("installed_at"),
-    REVIEW_DIALOG_SHOWN("review_dialog_shown"),
-    DEVICE_REGISTERED("device_registered"),
-    LOGGING_ENABLED("logging_enabled"),
-    DATA_SEEDING("data_seeded"),
-    TIME_FORMAT("time_format"),
-    SIMULATE_TESTING("simulate_testing"),
-    AUTO_OPEN_GROUP("auto_open_group"),
-    SUPABASE_INITIALIZED("supabase_initialized"),
-    HAS_VALID_PLAN("has_valid_plan"),
-    PLAN_STORAGE_FULL("rc_plan_full"),
-    PLAN_RC_ID("plan_rc_id"),
-    SIGNED_IN("signed_in"),
-    SIGNED_IN_EMAIL("signed_in_email"),
-    OTP_SENT_TO("otp_sent_to"),
-    OTP_SENT_AT("otp_sent_at"),
-    ENCRYPTION_KEY_TYPE("encryption_key_type"),
-    HAS_ENCRYPTION_KEYS("has_encryption_keys"),
-    SYNC_IN_PROGRESS("sync_in_progress"),
-    PUSHED_LOCAL_CONTENT_FOR_SYNC("pushed_local_content_for_sync"),
-    LAST_CHANGES_FETCHED_AT("last_changes_fetched_at"),
-    HIDE_SYNC_BUTTON("hide_sync_button"),
-    KEY("key"),
-    NONCE("nonce"),
-    ENCRYPTED("encrypted"),
-    DECRYPTED("decrypted"),
-    KEY_CIPHER("key_cipher"),
-    KEY_NONCE("key_nonce"),
-    CIPHER_TEXT("cipher_text"),
-    CIPHER_NONCE("cipher_nonce"),
-    DEBUG_CIPHER_DATA("debug_cipher_data");
-
-    companion object {
-        fun fromString(value: String?): AppString? = entries.firstOrNull { it.string == value }
     }
 }
 
@@ -134,17 +50,6 @@ enum class SyncState(val value: Int) {
     companion object {
         fun fromValue(value: Int?): SyncState? = entries.firstOrNull { it.value == value }
     }
-}
-
-enum class FtsTokenizer {
-    UNICODE61,
-    TRIGRAM,
-}
-
-enum class FtsModule {
-    FTS4,
-    FTS5,
-    NONE,
 }
 
 enum class FtsBackend {

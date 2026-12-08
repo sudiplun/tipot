@@ -65,7 +65,6 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation(projects.shared.core)
-            implementation(projects.shared.presentation)
             implementation(projects.shared.sync)
             implementation(projects.shared.database)
             implementation(projects.shared.auth)
