@@ -102,7 +102,11 @@ fun App(services: AppServices) {
                         LaunchedEffect(account) { account.start() }
                     }
                     SeedDefaults(services)
-                    HomeScreen(services, onSignOut = account?.let { it::signOut }, settings = settings)
+                    HomeScreen(
+                        services,
+                        onSignOut = account?.let { it::signOut },
+                        settings = settings,
+                    )
                 }
             }
         }

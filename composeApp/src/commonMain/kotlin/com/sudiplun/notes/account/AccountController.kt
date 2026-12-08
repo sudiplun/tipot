@@ -186,8 +186,7 @@ class AccountController(
                     _state.value = AccountUiState.EnterOtp(trimmedEmail, OtpPurpose.PASSWORD_RESET)
                 }
                 AuthOutcome.TooManyAttempts -> fail(AccountError.TooManyAttempts)
-                is AuthOutcome.Failed ->
-                    fail(AccountError.SomethingWentWrong, outcome.reason)
+                is AuthOutcome.Failed -> fail(AccountError.SomethingWentWrong, outcome.reason)
                 else -> fail(AccountError.SomethingWentWrong)
             }
         }
@@ -211,8 +210,7 @@ class AccountController(
                     }
                 }
                 AuthOutcome.TooManyAttempts -> fail(AccountError.TooManyAttempts)
-                is AuthOutcome.Failed ->
-                    fail(AccountError.ConfirmationRequired, outcome.reason)
+                is AuthOutcome.Failed -> fail(AccountError.ConfirmationRequired, outcome.reason)
                 else -> fail(AccountError.ConfirmationRequired)
             }
         }
@@ -226,8 +224,7 @@ class AccountController(
                     _errorDetail.value = null
                 }
                 AuthOutcome.TooManyAttempts -> fail(AccountError.TooManyAttempts)
-                is AuthOutcome.Failed ->
-                    fail(AccountError.SomethingWentWrong, outcome.reason)
+                is AuthOutcome.Failed -> fail(AccountError.SomethingWentWrong, outcome.reason)
                 else -> fail(AccountError.SomethingWentWrong)
             }
         }
@@ -247,8 +244,7 @@ class AccountController(
             when (val outcome = service.updateAccountPassword(trimmedPassword)) {
                 AuthOutcome.Success -> showStep(service.step())
                 AuthOutcome.WeakPassword -> fail(AccountError.PasswordTooShort)
-                is AuthOutcome.Failed ->
-                    fail(AccountError.SomethingWentWrong, outcome.reason)
+                is AuthOutcome.Failed -> fail(AccountError.SomethingWentWrong, outcome.reason)
                 else -> fail(AccountError.SomethingWentWrong)
             }
         }
@@ -318,8 +314,7 @@ class AccountController(
                 RegisterOutcome.Success -> showStep(service.step())
                 RegisterOutcome.DeviceLimitExceeded ->
                     _error.value = AccountError.DeviceLimitExceeded
-                is RegisterOutcome.Failed ->
-                    fail(AccountError.SomethingWentWrong, outcome.reason)
+                is RegisterOutcome.Failed -> fail(AccountError.SomethingWentWrong, outcome.reason)
             }
         }
     }

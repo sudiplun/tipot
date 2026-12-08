@@ -1228,10 +1228,7 @@ class NotesStoreTest {
         item("voice", type = 130000, at = 30)
         item("file", type = 140000, at = 40)
 
-        assertEquals(
-            listOf("photo", "clip", "voice"),
-            notes.mediaItems(group.id!!).map { it.text },
-        )
+        assertEquals(listOf("photo", "clip", "voice"), notes.mediaItems(group.id!!).map { it.text })
     }
 
     @Test

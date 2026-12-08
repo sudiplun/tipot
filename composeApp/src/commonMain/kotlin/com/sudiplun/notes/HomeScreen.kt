@@ -2094,10 +2094,7 @@ private fun NoteList(
                 val selected = item.id != null && item.id in selectedItemIds
                 val replyData = remember(item.data) { ReplyData.parse(item.data) }
                 val audioSamples =
-                    rememberAudioSamples(
-                        if (audio && !downloadable) info?.path else null,
-                        sync,
-                    )
+                    rememberAudioSamples(if (audio && !downloadable) info?.path else null, sync)
                 val density = LocalDensity.current
                 val maxSwipePx = with(density) { 64.dp.toPx() }
                 val triggerSwipePx = with(density) { 44.dp.toPx() }
@@ -2298,9 +2295,7 @@ private fun NoteList(
                                             modifier = Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement =
-                                                Arrangement.spacedBy(
-                                                    AppDimens.NoteTextStartGap
-                                                ),
+                                                Arrangement.spacedBy(AppDimens.NoteTextStartGap),
                                         ) {
                                             Box(
                                                 modifier =
@@ -3623,12 +3618,14 @@ private fun MediaViewer(
                 )
             } else {
                 val start = list.indexOfFirst { it.id == item.id }
-                // If the tapped item is not in the group's media list (e.g. it is still downloading),
+                // If the tapped item is not in the group's media list (e.g. it is still
+                // downloading),
                 // show just that item instead of jumping to an unrelated first page.
                 val pages = if (start < 0) listOf(item) else list
                 val pagerState =
                     rememberPagerState(initialPage = start.coerceAtLeast(0)) { pages.size }
-                // The pager state is remembered across reopenings, so align it with the tapped item.
+                // The pager state is remembered across reopenings, so align it with the tapped
+                // item.
                 LaunchedEffect(item.id, pages.size) {
                     val target = pages.indexOfFirst { it.id == item.id }
                     if (target >= 0 && pagerState.currentPage != target) {

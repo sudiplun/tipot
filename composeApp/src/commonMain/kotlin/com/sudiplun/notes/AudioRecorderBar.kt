@@ -26,7 +26,6 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,11 +63,7 @@ import org.jetbrains.compose.resources.stringResource
  * shown and is discarded if the composable leaves the composition.
  */
 @Composable
-fun AudioRecorderBar(
-    intake: MediaFileIntake,
-    onDismiss: () -> Unit,
-    onSaved: (String) -> Unit,
-) {
+fun AudioRecorderBar(intake: MediaFileIntake, onDismiss: () -> Unit, onSaved: (String) -> Unit) {
     val recorder = remember { Recorder.create() }
     val scope = rememberCoroutineScope()
     val state by recorder.state.collectAsState()
@@ -145,11 +140,12 @@ fun AudioRecorderBar(
     val recording = state is RecordingState.Recording
     val paused = state is RecordingState.Paused
     val recorderError = (state as? RecordingState.Error)?.cause?.message
-    val waveAlpha by animateFloatAsState(
-        targetValue = if (paused) 0.35f else 1f,
-        animationSpec = tween(250),
-        label = "waveformAlpha",
-    )
+    val waveAlpha by
+        animateFloatAsState(
+            targetValue = if (paused) 0.35f else 1f,
+            animationSpec = tween(250),
+            label = "waveformAlpha",
+        )
 
     Column(modifier = Modifier.fillMaxWidth()) {
         (failure ?: recorderError)?.let { message ->
@@ -187,8 +183,9 @@ fun AudioRecorderBar(
             Spacer(Modifier.width(AppDimens.BottomActionOuterPadding))
             Box(
                 modifier =
-                    Modifier.size(AppDimens.BottomActionButtonSize)
-                        .clickable(enabled = !saving) { cancel() },
+                    Modifier.size(AppDimens.BottomActionButtonSize).clickable(enabled = !saving) {
+                        cancel()
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
