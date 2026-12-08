@@ -64,7 +64,8 @@ class MapSyncService(
         val states =
             queued.mapNotNull { change ->
                 val rowId = change.id.substringAfter('|', "")
-                if (rowId.isEmpty()) null else RowStateUpdate(change.name, rowId, SyncState.UPLOADING)
+                if (rowId.isEmpty()) null
+                else RowStateUpdate(change.name, rowId, SyncState.UPLOADING)
             }
         changes.setRowStates(states)
         try {

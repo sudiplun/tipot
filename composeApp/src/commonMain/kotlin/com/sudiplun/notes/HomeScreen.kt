@@ -1728,8 +1728,7 @@ fun HomeScreen(
                                 if (updated == null) return@onSuccess
                                 val current = level
                                 if (
-                                    current is HomeLevel.Groups &&
-                                        current.category.id == updated.id
+                                    current is HomeLevel.Groups && current.category.id == updated.id
                                 ) {
                                     level = HomeLevel.Groups(updated)
                                 }
@@ -2390,8 +2389,9 @@ private fun NoteList(
                                             stringResource(Res.string.syncMenuItemLabel),
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier =
-                                            Modifier.size(AppDimens.NoteMetaIconSize)
-                                                .clickable { onPush(item) },
+                                            Modifier.size(AppDimens.NoteMetaIconSize).clickable {
+                                                onPush(item)
+                                            },
                                     )
                                     Spacer(Modifier.width(AppDimens.NoteMetaTimeGap))
                                 } else if (item.state == SyncState.DOWNLOADING.value) {

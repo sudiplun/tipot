@@ -58,9 +58,8 @@ interface LocalRowStore {
     suspend fun setRowState(table: String, rowId: String, state: SyncState) {}
 
     /**
-     * Writes a fetched batch. Implementations backed by a database should wrap
-     * the whole batch in one transaction: a commit per row is what made a
-     * large sync take seconds.
+     * Writes a fetched batch. Implementations backed by a database should wrap the whole batch in
+     * one transaction: a commit per row is what made a large sync take seconds.
      */
     suspend fun applyServerRows(rows: List<ServerRow>) {
         for (row in rows) {

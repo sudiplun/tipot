@@ -41,12 +41,12 @@ class SyncSession(val userId: String, val deviceId: String, val masterKey: ByteA
 
 fun interface DeviceStatusApi {
     /**
-     * The server-side status of the device, or `null` when it cannot be
-     * determined (the row is missing, not visible yet, or unreadable).
+     * The server-side status of the device, or `null` when it cannot be determined (the row is
+     * missing, not visible yet, or unreadable).
      *
-     * Only an explicit [DEVICE_STATUS_REMOVED] value may wipe local data: a
-     * missing row is not proof that the user removed the device, and treating
-     * it as such deleted every local note on the first sync after an upgrade.
+     * Only an explicit [DEVICE_STATUS_REMOVED] value may wipe local data: a missing row is not
+     * proof that the user removed the device, and treating it as such deleted every local note on
+     * the first sync after an upgrade.
      */
     suspend fun status(deviceId: String): Int?
 
@@ -362,8 +362,7 @@ class SyncContainer(
         // the local database on a transient outage (or right after an app
         // upgrade) would destroy notes that are still perfectly valid.
         val status =
-            runCatching { deviceStatuses(boot.client).status(deviceId) }.getOrNull()
-                ?: return false
+            runCatching { deviceStatuses(boot.client).status(deviceId) }.getOrNull() ?: return false
         if (status != DeviceStatusApi.DEVICE_STATUS_REMOVED) return false
         boot.database.transaction {
             boot.database.notesQueries.deleteAllCategories()

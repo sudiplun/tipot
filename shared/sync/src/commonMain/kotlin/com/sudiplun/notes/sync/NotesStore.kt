@@ -941,10 +941,10 @@ class NotesStore(
             val pending = mutableListOf<Change>()
             queries.selectAllCategories().executeAsList().forEach {
                 buildChange(
-                    TABLE_CATEGORY,
-                    it.toModel().toMap(),
-                    mediaChanges = it.thumbnail != null,
-                )
+                        TABLE_CATEGORY,
+                        it.toModel().toMap(),
+                        mediaChanges = it.thumbnail != null,
+                    )
                     ?.let { change -> pending += change }
             }
             queries.selectAllGroups().executeAsList().forEach {
@@ -959,8 +959,10 @@ class NotesStore(
                         itemType == ItemType.VIDEO ||
                         itemType == ItemType.AUDIO ||
                         itemType == ItemType.DOCUMENT
-                buildChange(TABLE_ITEM, it.toModel().toMap(), mediaChanges = hasMedia)
-                    ?.let { change -> pending += change }
+                buildChange(TABLE_ITEM, it.toModel().toMap(), mediaChanges = hasMedia)?.let { change
+                    ->
+                    pending += change
+                }
             }
             changes.upcertAll(pending)
             preferences.put(SyncPreferenceKeys.PUSHED_LOCAL_CONTENT_FOR_SYNC, "yes")

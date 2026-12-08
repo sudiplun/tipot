@@ -159,10 +159,7 @@ class ThumbnailServiceTest {
 
     @Test
     fun pushingTheThumbnailMovesTheRowFromUploadingToUploaded() = runTest {
-        database.notesQueries.updateCategoryState(
-            SyncState.UPLOADING.value.toLong(),
-            "cat1",
-        )
+        database.notesQueries.updateCategoryState(SyncState.UPLOADING.value.toLong(), "cat1")
         enqueue(SyncChangeTask.PUSH_THUMBNAIL)
 
         assertEquals(1, service().push())
