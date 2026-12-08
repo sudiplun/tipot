@@ -6,15 +6,17 @@ import com.sudiplun.notes.core.FtsBackend
 
 class FtsManager(private val driver: SqlDriver) {
     fun ensureBackend(): FtsBackend {
-        if (supports("fts5")) {
-            createFts5()
+        // Probe the full definition, not just the module: SQLite builds that
+        // ship fts5 without the trigram tokenizer (older Android system
+        // SQLite) would otherwise throw while the database is being opened.
+        if (supports("fts5", "x, tokenize=trigram") && runCatching { createFts5() }.isSuccess) {
             return FtsBackend.FTS5
         }
-        if (supports("fts4")) {
-            createFts4()
+        if (supports("fts4", "x, tokenize=unicode61") && runCatching { createFts4() }.isSuccess) {
             return FtsBackend.FTS4
         }
-        dropAll()
+        // Search must never stop the notes from opening.
+        runCatching { dropAll() }
         return FtsBackend.PLAIN
     }
 
@@ -62,10 +64,10 @@ class FtsManager(private val driver: SqlDriver) {
             FtsBackend.PLAIN -> "%${tokens.joinToString(" ")}%"
         }
 
-    private fun supports(module: String): Boolean {
+    private fun supports(module: String, definition: String = "x"): Boolean {
         val probe = "temp.__${module}_probe"
         return try {
-            driver.execute(null, "CREATE VIRTUAL TABLE $probe USING $module(x)", 0)
+            driver.execute(null, "CREATE VIRTUAL TABLE $probe USING $module($definition)", 0)
             driver.execute(null, "DROP TABLE IF EXISTS $probe", 0)
             true
         } catch (t: Throwable) {
