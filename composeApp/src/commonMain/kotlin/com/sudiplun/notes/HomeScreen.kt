@@ -720,6 +720,8 @@ fun HomeScreen(
                             collection == null &&
                                 level == HomeLevel.Categories &&
                                 services.account != null &&
+                                accountState != null &&
+                                accountState != AccountUiState.Loading &&
                                 accountState !is AccountUiState.Ready
                         ) {
                             SyncPillButton(onClick = { accountFlowOpen = true })
@@ -755,6 +757,8 @@ fun HomeScreen(
                                     showPlanWarningDot =
                                         !(collection == null && level is HomeLevel.Items) &&
                                             services.account != null &&
+                                            accountState != null &&
+                                            accountState != AccountUiState.Loading &&
                                             accountState !is AccountUiState.Ready,
                                     onClick = { menuOpen = true },
                                 )

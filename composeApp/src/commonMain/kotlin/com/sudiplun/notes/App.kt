@@ -1,10 +1,20 @@
 package com.sudiplun.notes
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import com.sudiplun.notes.resources.Res
@@ -47,16 +57,32 @@ private fun SeedDefaults(services: AppServices) {
 }
 
 @Composable
+private fun StartupScreen() {
+    Box(
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.Center,
+    ) {
+        CircularProgressIndicator()
+    }
+}
+
+@Composable
 fun App(services: AppServices) {
     val settings = remember(services) { AppSettings() }
+    // Compose the home screen only once the stored settings are loaded: rendering it with the
+    // defaults first made the font size and theme visibly jump a moment after launch.
+    var ready by remember(services) { mutableStateOf(false) }
     LaunchedEffect(services) { services.start() }
     LaunchedEffect(services) {
-        val container = services.sync ?: return@LaunchedEffect
-        runCatching { container.start() }
-        settings.load(container.settings)
+        val container = services.sync
+        if (container != null) {
+            runCatching { container.start() }
+            settings.load(container.settings)
+        }
         if (settings.loggingEnabled) {
             services.logFile?.appendLine("NoteSafe [App] [INFO] App started")
         }
+        ready = true
     }
 
     val dark = settings.darkMode ?: isSystemInDarkTheme()
@@ -68,12 +94,16 @@ fun App(services: AppServices) {
     ) {
         AppLocale(settings.locale) {
             NoteSafeTheme(darkTheme = dark, amoledDark = settings.amoledDark) {
-                val account = services.account
-                if (account != null) {
-                    LaunchedEffect(account) { account.start() }
+                if (!ready) {
+                    StartupScreen()
+                } else {
+                    val account = services.account
+                    if (account != null) {
+                        LaunchedEffect(account) { account.start() }
+                    }
+                    SeedDefaults(services)
+                    HomeScreen(services, onSignOut = account?.let { it::signOut }, settings = settings)
                 }
-                SeedDefaults(services)
-                HomeScreen(services, onSignOut = account?.let { it::signOut }, settings = settings)
             }
         }
     }
