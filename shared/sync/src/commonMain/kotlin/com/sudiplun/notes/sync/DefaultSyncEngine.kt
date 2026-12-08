@@ -2,6 +2,7 @@ package com.sudiplun.notes.sync
 
 import com.sudiplun.notes.database.ChangeQueue
 import kotlin.time.Clock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -45,6 +46,10 @@ class DefaultSyncEngine(
     }
 
     override fun scheduleSync() {
+        if (syncing) {
+            syncAgain = true
+            return
+        }
         debounceJob?.cancel()
         debounceJob =
             scope.launch {
@@ -111,6 +116,8 @@ class DefaultSyncEngine(
                 }
             }
             success = true
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: RemoteSyncException) {
             _status.value = _status.value.copy(error = e.remoteError)
             _events.tryEmit(SyncEvent.Failed(e.remoteError))

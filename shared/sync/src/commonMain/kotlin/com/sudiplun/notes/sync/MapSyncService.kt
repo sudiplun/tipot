@@ -7,6 +7,7 @@ import com.sudiplun.notes.core.SyncStateMachine
 import com.sudiplun.notes.core.model.Change
 import com.sudiplun.notes.crypto.CryptoService
 import com.sudiplun.notes.database.ChangeQueue
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -72,6 +73,7 @@ class MapSyncService(
             if (e.planExpired) preferences.put(SyncPreferenceKeys.HAS_VALID_PLAN, "no")
             throw e
         } catch (t: Throwable) {
+            if (t is CancellationException) throw t
             for (change in queued) {
                 val rowId = change.id.substringAfter('|', "")
                 if (rowId.isNotEmpty()) {
@@ -130,6 +132,7 @@ class MapSyncService(
                 try {
                     if (applyRow(table, row, key)) applied++
                 } catch (t: Throwable) {
+                    if (t is CancellationException) throw t
                     failed += table to row
                 }
             }
@@ -140,6 +143,7 @@ class MapSyncService(
             try {
                 if (applyRow(table, row, key)) applied++ else stillFailing++
             } catch (t: Throwable) {
+                if (t is CancellationException) throw t
                 stillFailing++
             }
         }

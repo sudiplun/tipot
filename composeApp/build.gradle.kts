@@ -100,6 +100,11 @@ kotlin {
         }
         jvmMain {
             kotlin.srcDir(desktopConfigDir)
+            kotlin.srcDir(
+                layout.buildDirectory.dir(
+                    "generated/compose/resourceGenerator/kotlin/jvmMainResourceAccessors"
+                )
+            )
             dependencies {
                 implementation(compose.desktop.currentOs)
                 implementation(libs.kotlinx.coroutines.swing)
@@ -117,6 +122,9 @@ compose.desktop {
             packageName = "tipot"
             packageVersion = "1.0.0"
             modules("java.sql")
+            linux {
+                iconFile.set(project.file("src/jvmMain/composeResources/drawable/tipot_icon.png"))
+            }
         }
     }
 }
@@ -127,7 +135,9 @@ compose.resources {
     generateResClass = always
 }
 
-tasks.named("compileKotlinJvm") { dependsOn(generateDesktopBuildConfig) }
+tasks.named("compileKotlinJvm") {
+    dependsOn(generateDesktopBuildConfig, "generateResourceAccessorsForJvmMain")
+}
 
 val packageLinuxAppImage by
     tasks.registering {
