@@ -25,8 +25,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CropLandscape
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -108,7 +106,7 @@ fun GroupAddEditDialog(
             mutableStateOf(if (group != null) GroupData.noteBorder(group.data) else true)
         }
     var colorPicker by remember { mutableStateOf(false) }
-    var categoryMenu by remember { mutableStateOf(false) }
+    var categoryPicker by remember { mutableStateOf(false) }
     var saving by remember(group?.id) { mutableStateOf(false) }
     var dndCategoryId by remember(notes) { mutableStateOf("") }
     val categoriesFlow = remember(notes) { notes.categoriesFlow() }
@@ -134,103 +132,106 @@ fun GroupAddEditDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text =
-                                stringResource(
-                                    if (isAdd) Res.string.addGroupTitle
-                                    else Res.string.editGroupTitle
-                                ),
-                            fontSize = AppDimens.AppBarTitleFontSize,
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onDismiss) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = null,
+        Box(Modifier.fillMaxSize()) {
+            Scaffold(
+                topBar = {
+                    TopAppBar(
+                        title = {
+                            Text(
+                                text =
+                                    stringResource(
+                                        if (isAdd) Res.string.addGroupTitle
+                                        else Res.string.editGroupTitle
+                                    ),
+                                fontSize = AppDimens.AppBarTitleFontSize,
                             )
-                        }
-                    },
-                )
-            },
-            floatingActionButton = {
-                FloatingActionButton(onClick = ::submit, shape = CircleShape) {
-                    Icon(
-                        imageVector =
-                            if (isAdd) Icons.AutoMirrored.Filled.ArrowForward
-                            else Icons.Filled.Check,
-                        contentDescription = null,
+                        },
+                        navigationIcon = {
+                            IconButton(onClick = onDismiss) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = null,
+                                )
+                            }
+                        },
                     )
-                }
-            },
-        ) { padding ->
-            Column(
-                modifier =
-                    Modifier.fillMaxSize().padding(padding).padding(AppDimens.GroupFormPadding),
-                horizontalAlignment = Alignment.Start,
-            ) {
-                Text(
-                    text = stringResource(Res.string.titleInputLabel),
-                    color = AppColors.SubtitleGrey,
-                )
-                Box(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                    if (title.isEmpty()) {
-                        Text(
-                            text = stringResource(Res.string.groupTitleHint),
-                            color = AppColors.SubtitleGrey,
-                            fontWeight = FontWeight.Normal,
+                },
+                floatingActionButton = {
+                    FloatingActionButton(onClick = ::submit, shape = CircleShape) {
+                        Icon(
+                            imageVector =
+                                if (isAdd) Icons.AutoMirrored.Filled.ArrowForward
+                                else Icons.Filled.Check,
+                            contentDescription = null,
                         )
                     }
-                    BasicTextField(
-                        value = title,
-                        onValueChange = { title = it },
-                        singleLine = true,
-                        textStyle =
-                            MaterialTheme.typography.bodyLarge.copy(
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        keyboardOptions =
-                            KeyboardOptions(
-                                capitalization = KeyboardCapitalization.Sentences,
-                                imeAction = ImeAction.Done,
-                            ),
-                        keyboardActions = KeyboardActions(onDone = { submit() }),
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                    )
-                }
-                HorizontalDivider(
-                    thickness = AppDimens.GroupFormUnderlineWidth,
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                )
-
-                Spacer(modifier = Modifier.height(AppDimens.GroupFormSectionGap))
-                Text(text = stringResource(Res.string.colorLabel), color = AppColors.SubtitleGrey)
-                Spacer(modifier = Modifier.height(AppDimens.GroupFormLabelGap))
-                Row(
-                    modifier = Modifier.fillMaxWidth().clickable { colorPicker = true },
-                    verticalAlignment = Alignment.CenterVertically,
+                },
+            ) { padding ->
+                Column(
+                    modifier =
+                        Modifier.fillMaxSize().padding(padding).padding(AppDimens.GroupFormPadding),
+                    horizontalAlignment = Alignment.Start,
                 ) {
-                    Box(
-                        modifier =
-                            Modifier.size(AppDimens.GroupFormColorDotSize)
-                                .background(colorOf(color), CircleShape)
+                    Text(
+                        text = stringResource(Res.string.titleInputLabel),
+                        color = AppColors.SubtitleGrey,
                     )
-                    Spacer(modifier = Modifier.width(AppDimens.GroupFormLabelGap))
-                    Text(stringResource(Res.string.changeColorLabel))
-                }
+                    Box(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        if (title.isEmpty()) {
+                            Text(
+                                text = stringResource(Res.string.groupTitleHint),
+                                color = AppColors.SubtitleGrey,
+                                fontWeight = FontWeight.Normal,
+                            )
+                        }
+                        BasicTextField(
+                            value = title,
+                            onValueChange = { title = it },
+                            singleLine = true,
+                            textStyle =
+                                MaterialTheme.typography.bodyLarge.copy(
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            keyboardOptions =
+                                KeyboardOptions(
+                                    capitalization = KeyboardCapitalization.Sentences,
+                                    imeAction = ImeAction.Done,
+                                ),
+                            keyboardActions = KeyboardActions(onDone = { submit() }),
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        )
+                    }
+                    HorizontalDivider(
+                        thickness = AppDimens.GroupFormUnderlineWidth,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
 
-                Spacer(modifier = Modifier.height(AppDimens.GroupFormSectionGap))
-                Text(
-                    text = stringResource(Res.string.categoryLabel),
-                    color = AppColors.SubtitleGrey,
-                )
-                Spacer(modifier = Modifier.height(AppDimens.GroupFormLabelGap))
-                Box {
+                    Spacer(modifier = Modifier.height(AppDimens.GroupFormSectionGap))
+                    Text(
+                        text = stringResource(Res.string.colorLabel),
+                        color = AppColors.SubtitleGrey,
+                    )
+                    Spacer(modifier = Modifier.height(AppDimens.GroupFormLabelGap))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { colorPicker = true },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier =
+                                Modifier.size(AppDimens.GroupFormColorDotSize)
+                                    .background(colorOf(color), CircleShape)
+                        )
+                        Spacer(modifier = Modifier.width(AppDimens.GroupFormLabelGap))
+                        Text(stringResource(Res.string.changeColorLabel))
+                    }
+
+                    Spacer(modifier = Modifier.height(AppDimens.GroupFormSectionGap))
+                    Text(
+                        text = stringResource(Res.string.categoryLabel),
+                        color = AppColors.SubtitleGrey,
+                    )
+                    Spacer(modifier = Modifier.height(AppDimens.GroupFormLabelGap))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -243,7 +244,7 @@ fun GroupAddEditDialog(
                                     selectedCategory!!.title
                                 },
                             color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f).clickable { categoryMenu = true },
+                            modifier = Modifier.weight(1f).clickable { categoryPicker = true },
                         )
                         Spacer(modifier = Modifier.width(AppDimens.GroupFormCategoryGap))
                         if (!isDnd) {
@@ -258,86 +259,76 @@ fun GroupAddEditDialog(
                             }
                         }
                     }
-                    DropdownMenu(
-                        expanded = categoryMenu,
-                        onDismissRequest = { categoryMenu = false },
-                    ) {
-                        if (dndCategoryId.isNotEmpty()) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(stringResource(Res.string.selectCategoryPlaceholder))
-                                },
-                                onClick = {
-                                    categoryId = dndCategoryId
-                                    categoryMenu = false
-                                },
-                            )
-                        }
-                        categories.forEach { category ->
-                            DropdownMenuItem(
-                                text = { Text(category.title) },
-                                onClick = {
-                                    categoryId = category.id
-                                    categoryMenu = false
-                                },
-                            )
-                        }
-                    }
-                }
 
-                Spacer(modifier = Modifier.height(AppDimens.GroupFormSectionGap))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(imageVector = Icons.Filled.Schedule, contentDescription = null)
-                        Spacer(modifier = Modifier.width(AppDimens.GroupFormRowIconGap))
-                        Text(stringResource(Res.string.dateTimeToggleLabel))
-                    }
-                    Switch(
-                        checked = showDateTime,
-                        onCheckedChange = { showDateTime = it },
-                        modifier = Modifier.scale(AppDimens.GroupFormSwitchScale),
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(imageVector = Icons.Filled.CropLandscape, contentDescription = null)
-                        Spacer(modifier = Modifier.width(AppDimens.GroupFormRowIconGap))
-                        Text(stringResource(Res.string.noteBorderToggleLabel))
-                    }
-                    Switch(
-                        checked = noteBorder,
-                        onCheckedChange = { noteBorder = it },
-                        modifier = Modifier.scale(AppDimens.GroupFormSwitchScale),
-                    )
-                }
-
-                if (!isAdd && onDelete != null) {
-                    Spacer(modifier = Modifier.height(AppDimens.GroupFormDeleteTopGap))
+                    Spacer(modifier = Modifier.height(AppDimens.GroupFormSectionGap))
                     Row(
-                        modifier = Modifier.clickable(onClick = onDelete),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Delete,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                        Spacer(modifier = Modifier.width(AppDimens.GroupFormRowIconGap))
-                        Text(
-                            text = stringResource(Res.string.deleteGroupButtonLabel),
-                            color = MaterialTheme.colorScheme.error,
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(imageVector = Icons.Filled.Schedule, contentDescription = null)
+                            Spacer(modifier = Modifier.width(AppDimens.GroupFormRowIconGap))
+                            Text(stringResource(Res.string.dateTimeToggleLabel))
+                        }
+                        Switch(
+                            checked = showDateTime,
+                            onCheckedChange = { showDateTime = it },
+                            modifier = Modifier.scale(AppDimens.GroupFormSwitchScale),
                         )
                     }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Filled.CropLandscape,
+                                contentDescription = null,
+                            )
+                            Spacer(modifier = Modifier.width(AppDimens.GroupFormRowIconGap))
+                            Text(stringResource(Res.string.noteBorderToggleLabel))
+                        }
+                        Switch(
+                            checked = noteBorder,
+                            onCheckedChange = { noteBorder = it },
+                            modifier = Modifier.scale(AppDimens.GroupFormSwitchScale),
+                        )
+                    }
+
+                    if (!isAdd && onDelete != null) {
+                        Spacer(modifier = Modifier.height(AppDimens.GroupFormDeleteTopGap))
+                        Row(
+                            modifier = Modifier.clickable(onClick = onDelete),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Delete,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                            Spacer(modifier = Modifier.width(AppDimens.GroupFormRowIconGap))
+                            Text(
+                                text = stringResource(Res.string.deleteGroupButtonLabel),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
                 }
+            }
+            if (categoryPicker) {
+                CategoryPickerDialog(
+                    categories = categories.filter { it.id != dndCategoryId },
+                    selectedId = categoryId,
+                    notes = notes,
+                    onDismiss = { categoryPicker = false },
+                    onSelect = { selected ->
+                        categoryId = selected
+                        categoryPicker = false
+                    },
+                )
             }
         }
     }

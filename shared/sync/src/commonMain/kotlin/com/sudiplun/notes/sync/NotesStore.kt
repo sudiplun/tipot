@@ -420,14 +420,14 @@ class NotesStore(
         )
     }
 
-    suspend fun createCategory(title: String): CategoryModel {
+    suspend fun createCategory(title: String, color: String? = null): CategoryModel {
         val count = queries.selectAllCategories().executeAsList().size
         val at = now()
         val category =
             CategoryModel(
                 id = randomId(),
                 title = title,
-                color = colorFor(count),
+                color = color ?: colorFor(count),
                 position = nextTopHomePosition(),
                 at = at,
                 updatedAt = at,

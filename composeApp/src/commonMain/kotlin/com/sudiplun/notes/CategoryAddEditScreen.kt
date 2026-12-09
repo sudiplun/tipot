@@ -12,12 +12,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -26,12 +29,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,26 +48,31 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sudiplun.notes.core.model.Category
 import com.sudiplun.notes.resources.Res
+import com.sudiplun.notes.resources.addCategoryTitle
 import com.sudiplun.notes.resources.categoryTitleHint
 import com.sudiplun.notes.resources.changeColorLabel
 import com.sudiplun.notes.resources.colorLabel
 import com.sudiplun.notes.resources.editCategoryTitle
+import com.sudiplun.notes.resources.selectCategoryTitle
 import com.sudiplun.notes.resources.titleInputLabel
+import com.sudiplun.notes.sync.NotesStore
 import com.sudiplun.notes.theme.AppColors
 import com.sudiplun.notes.theme.AppDimens
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CategoryAddEditDialog(
-    category: Category,
+    category: Category?,
     onDismiss: () -> Unit,
     onSave: (title: String, color: String) -> Unit,
 ) {
-    var title by remember(category.id) { mutableStateOf(category.title) }
-    var color by remember(category.id) { mutableStateOf(category.color) }
+    val isAdd = category == null
+    var title by remember(category?.id) { mutableStateOf(category?.title ?: "") }
+    var color by remember(category?.id) { mutableStateOf(category?.color ?: DEFAULT_COLOR) }
     var colorPicker by remember { mutableStateOf(false) }
-    var saving by remember(category.id) { mutableStateOf(false) }
+    var saving by remember(category?.id) { mutableStateOf(false) }
 
     fun submit() {
         if (saving) return
@@ -81,7 +91,11 @@ fun CategoryAddEditDialog(
                 TopAppBar(
                     title = {
                         Text(
-                            text = stringResource(Res.string.editCategoryTitle),
+                            text =
+                                stringResource(
+                                    if (isAdd) Res.string.addCategoryTitle
+                                    else Res.string.editCategoryTitle
+                                ),
                             fontSize = AppDimens.AppBarTitleFontSize,
                         )
                     },
@@ -170,3 +184,104 @@ fun CategoryAddEditDialog(
         )
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CategoryPickerDialog(
+    categories: List<Category>,
+    selectedId: String,
+    notes: NotesStore,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit,
+) {
+    var adding by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    Surface(Modifier.fillMaxSize()) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(Res.string.selectCategoryTitle),
+                            fontSize = AppDimens.AppBarTitleFontSize,
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = null,
+                            )
+                        }
+                    },
+                )
+            },
+            floatingActionButton = {
+                FloatingActionButton(onClick = { adding = true }, shape = CircleShape) {
+                    Icon(imageVector = Icons.Filled.Add, contentDescription = null)
+                }
+            },
+        ) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                error?.let { message ->
+                    Text(
+                        text = message,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+                LazyColumn(Modifier.fillMaxSize()) {
+                    items(categories, key = { it.id ?: it.title }) { category ->
+                        Row(
+                            modifier =
+                                Modifier.fillMaxWidth()
+                                    .clickable { category.id?.let(onSelect) }
+                                    .padding(
+                                        horizontal = AppDimens.ListTileContentEndPadding,
+                                        vertical = AppDimens.ListTileMinVerticalPadding,
+                                    ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier =
+                                    Modifier.size(AppDimens.GroupFormColorDotSize)
+                                        .background(colorOf(category.color), CircleShape)
+                            )
+                            Spacer(modifier = Modifier.width(AppDimens.ListTileHorizontalTitleGap))
+                            Text(
+                                text = category.title,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (category.id == selectedId) {
+                                Icon(imageVector = Icons.Filled.Check, contentDescription = null)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (adding) {
+        CategoryAddEditDialog(
+            category = null,
+            onDismiss = { adding = false },
+            onSave = { title, color ->
+                scope.launch {
+                    runCatching { notes.createCategory(title, color) }
+                        .onSuccess { created ->
+                            error = null
+                            adding = false
+                            created.id?.let(onSelect)
+                        }
+                        .onFailure { error = it.message ?: it.toString() }
+                }
+            },
+        )
+    }
+}
+
+private const val DEFAULT_COLOR = "#06b6d4"
