@@ -28,6 +28,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -174,6 +175,7 @@ class SyncContainer(
     private var boot: Boot? = null
     private var sessionRef: SyncSession? = null
     private var mirrorJob: Job? = null
+    private var engineStartJob: Job? = null
 
     private class Boot(
         val database: NoteSafeDatabase,
@@ -186,7 +188,9 @@ class SyncContainer(
     suspend fun start() =
         startMutex.withLock {
             if (boot == null) {
-                val client = createClient(config)
+                // The client and the database are independent, and both are slow on a cold
+                // start, so build the client while the database is being opened.
+                val clientDeferred = scope.async(queryDispatcher) { createClient(config) }
                 val (opened, backend, paths) =
                     withContext(queryDispatcher) {
                         val openedDb = openNoteSafeDatabase(driverFactory)
@@ -194,6 +198,7 @@ class SyncContainer(
                         val ftsType = fts.ensureBackend()
                         Triple(openedDb, fts to ftsType, mediaPaths())
                     }
+                val client = clientDeferred.await()
                 val database = opened.database
                 this.database = database
                 val (fts, ftsType) = backend
@@ -260,6 +265,8 @@ class SyncContainer(
     }
 
     suspend fun stop() {
+        engineStartJob?.cancel()
+        engineStartJob = null
         engine?.stop()
         engine = null
         sessionRef = null
@@ -273,6 +280,8 @@ class SyncContainer(
         val session = boot.sessionProvider.current()
 
         if (session == null) {
+            engineStartJob?.cancel()
+            engineStartJob = null
             if (engine != null) {
                 engine?.stop()
                 engine = null
@@ -296,7 +305,11 @@ class SyncContainer(
         sessionRef = session
         engine = built
         mirrorJob = scope.launch { built.status.collect { _status.value = it } }
-        built.start(config)
+        // Engine.start opens the realtime socket, which can take a second or more on a cold
+        // start. Nothing the UI needs depends on it, so keep it off the startup path; the
+        // first sync cycle (and any sync trigger) starts the socket itself as well.
+        engineStartJob?.cancel()
+        engineStartJob = scope.launch { runCatching { built.start(config) } }
         return built
     }
 
