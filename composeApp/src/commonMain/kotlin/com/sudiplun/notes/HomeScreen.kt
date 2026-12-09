@@ -2187,12 +2187,6 @@ private fun NoteList(
                             verticalAlignment = Alignment.Bottom,
                             horizontalArrangement = Arrangement.spacedBy(AppDimens.NoteTextStartGap),
                         ) {
-                            if (task) {
-                                Checkbox(
-                                    checked = completed,
-                                    onCheckedChange = { onToggleCompleted(item, it) },
-                                )
-                            }
                             if ((image || contact) && thumbnail != null) {
                                 Image(
                                     bitmap = thumbnail,
@@ -2449,6 +2443,22 @@ private fun NoteList(
                                         fontSize = AppDimens.NoteMetaTimeFontSize,
                                     )
                                 }
+                            }
+                            if (task) {
+                                // Size the box to the note text instead of the default 20dp, so
+                                // it follows the font size setting along with the text.
+                                val boxSize =
+                                    with(density) {
+                                        MaterialTheme.typography.bodyLarge.fontSize.toDp()
+                                    }
+                                Checkbox(
+                                    checked = completed,
+                                    onCheckedChange = { onToggleCompleted(item, it) },
+                                    modifier =
+                                        Modifier.align(Alignment.CenterVertically)
+                                            .padding(start = AppDimens.NoteMetaTimeGap)
+                                            .size(boxSize),
+                                )
                             }
                         }
                     }
