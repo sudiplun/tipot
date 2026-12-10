@@ -18,7 +18,7 @@ The Kotlin client talks to this backend in only two ways:
 ```
 supabase/
   config.toml                  Supabase CLI config (shared project "ntsapp")
-  migrations_selfhost/         Apply in order: 0001 -> 0005
+  migrations_selfhost/         Apply in order: 0001 -> 0006
   functions/
     _shared/supabase.ts        Auth + plan/quota check + device heartbeat
     push_changes/              Upsert encrypted rows, emit a sync_event
@@ -42,7 +42,7 @@ safe.
 | `keys` | The user's master key, wrapped by a password-derived key or an access key. |
 | `devices` | Registered devices and heartbeat (`status` 1 active / 0 disabled). |
 | `plans` | One plan row per user; the free default is 5 GiB / 3 devices / no expiry. `b2_limit`, `b2_size` keep their legacy names. |
-| `storage` | Per-user bytes used, recomputed from `files` by a trigger. |
+| `storage` | Per-user bytes used, kept in sync with `files` by delta triggers. |
 | `profiles` | Server-side profile (id + email seeded at sign-up). |
 | `sync_events` | Realtime fan-out: `push_changes` inserts a row, other devices fetch. |
 
