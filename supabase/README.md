@@ -18,9 +18,9 @@ The Kotlin client talks to this backend in only two ways:
 ```
 supabase/
   config.toml                  Supabase CLI config (shared project "ntsapp")
-  migrations_selfhost/         Apply in order: 0001 -> 0006
+  migrations_selfhost/         Apply in order: 0001 -> 0007
   functions/
-    _shared/supabase.ts        Auth + plan/quota check + device heartbeat
+    _shared/supabase.ts        JWT check, service client, rejection mapping
     push_changes/              Upsert encrypted rows, emit a sync_event
     fetch_changes/             Pull rows changed since the client cursor
     register_device/           Register a device, enforce the plan's device limit
@@ -42,9 +42,9 @@ safe.
 | `keys` | The user's master key, wrapped by a password-derived key or an access key. |
 | `devices` | Registered devices and heartbeat (`status` 1 active / 0 disabled). |
 | `plans` | One plan row per user; the free default is 5 GiB / 3 devices / no expiry. `b2_limit`, `b2_size` keep their legacy names. |
-| `storage` | Per-user bytes used, kept in sync with `files` by delta triggers. |
+| `storage` | Per-user bytes used, kept in sync with `files` by `SECURITY DEFINER` delta triggers. |
 | `profiles` | Server-side profile (id + email seeded at sign-up). |
-| `sync_events` | Realtime fan-out: `push_changes` inserts a row, other devices fetch. |
+| `sync_events` | Realtime fan-out: `push_changes` inserts a row, other devices fetch. Pruned to 2 days by `pg_cron`. |
 
 Storage buckets are private and limited to 50 MiB per upload. Ownership is
 enforced by RLS on the first path segment (`auth.uid()`).
@@ -70,6 +70,10 @@ Or open each file in the dashboard SQL editor in numeric order. The
 `storage.objects` guard in 0002 (and 0005) requires the Storage service to have
 started; re-run that file if it raises `storage.objects not found`.
 
+0007 enables `pg_cron` when the platform allows it and schedules the
+`sync_events` retention job; without the extension the migration still applies
+and pruning is skipped.
+
 For the local stack the database URL is
 `postgresql://postgres:postgres@127.0.0.1:54322/postgres`. Seed is disabled in
 `config.toml` because the schema comes from these files, not `db reset`.
@@ -85,6 +89,25 @@ supabase functions deploy push_changes fetch_changes register_device remove_devi
 by the platform, so no extra secrets are needed. The service role is used for
 row writes, the device heartbeat, and `sync_events` inserts — never in the
 client.
+
+## Sync fast path (0007)
+
+Every function makes exactly one database call: it verifies the JWT locally via
+`auth.getClaims()` and then runs a single `SECURITY DEFINER` RPC. The RPCs are
+executable by `service_role` only.
+
+| RPC | What it does |
+| --- | --- |
+| `account_guard` | plan lookup + storage lookup + device heartbeat, in one statement |
+| `sync_push` | per-table read + upsert + `sync_events` insert |
+| `sync_fetch` | three table reads, returned as one result set with a table label |
+| `sync_register_device` | device lookup + active count + insert, atomically |
+| `sync_remove_device` | delete on sign-out, or disable |
+
+The guard rejects with a short code (`plan`, `storage`, `expired`, `limit`,
+`device`), which `_shared/supabase.ts` maps back to the response the app already
+understands. `sync_push` keeps last-writer-wins in SQL: a row is only overwritten
+when the incoming `updated_at` is newer, so no read-before-write is needed.
 
 ## Wiring the app
 

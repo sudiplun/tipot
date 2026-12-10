@@ -1,8 +1,14 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { getUserPlanStatus } from "../_shared/supabase.ts";
-import { createClient } from "jsr:@supabase/supabase-js@2";
+import {
+  db,
+  json,
+  methodNotAllowed,
+  rejectionFor,
+  userIdFrom,
+} from "../_shared/supabase.ts";
 
-interface EncryptedData {
+interface ChangeRow {
+  tbl: string;
   id: string;
   cipher_text: string;
   cipher_nonce: string;
@@ -11,39 +17,36 @@ interface EncryptedData {
 }
 
 Deno.serve(async (req) => {
-  if (req.method !== "POST") {
-    return new Response(JSON.stringify({ error: "Method not allowed" }), {
-      status: 405,
-    });
-  }
+  if (req.method !== "POST") return methodNotAllowed();
+
+  const userId = await userIdFrom(req.headers.get("Authorization") ?? "");
+  if (!userId) return json({ error: "Unauthorized" }, 401);
+
+  const deviceId = req.headers.get("deviceId") ?? "";
+
   try {
-    const authorization = req.headers.get("Authorization") ?? "";
-    const deviceId = req.headers.get("deviceId") ?? "";
-    const plan = await getUserPlanStatus(authorization, 0, deviceId);
-    if (plan.status > 200) {
-      return new Response(JSON.stringify({ error: plan.error }), {
-        status: plan.status,
-      });
-    }
     const { lastAt } = await req.json();
-    const supabaseClient = createClient(
-      Deno.env.get("SUPABASE_URL") ?? "",
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
-    );
-    const tables = ["category", "itemgroup", "item"];
-    const changes: Record<string, EncryptedData[]> = {};
-    for (const table of tables) {
-      const { data } = await supabaseClient
-        .from(table)
-        .select("id,cipher_text,cipher_nonce,key_cipher,key_nonce")
-        .eq("user_id", plan.userId)
-        .neq("device_id", deviceId)
-        .gt("server_at", lastAt);
-      if (data && data.length > 0) changes[table] = data;
+    const { data, error } = await db.rpc("sync_fetch", {
+      p_user_id: userId,
+      p_device_id: deviceId,
+      p_last_at: lastAt || null,
+    });
+
+    if (error) {
+      const rejection = rejectionFor(error.message);
+      if (rejection) return json({ error: rejection.error }, rejection.status);
+      console.log(error);
+      return json({ error: error.message }, 500);
     }
-    return new Response(JSON.stringify(changes), { status: 200 });
+
+    const changes: Record<string, Array<Omit<ChangeRow, "tbl">>> = {};
+    for (const row of (data ?? []) as ChangeRow[]) {
+      const { tbl, ...change } = row;
+      (changes[tbl] ??= []).push(change);
+    }
+
+    return json(changes, 200);
   } catch (error) {
-    console.log(error);
-    return new Response(JSON.stringify({ error: error }), { status: 400 });
+    return json({ error: String(error) }, 400);
   }
 });

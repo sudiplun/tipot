@@ -1,66 +1,37 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { getUserPlanStatus } from "../_shared/supabase.ts";
-import { createClient } from "jsr:@supabase/supabase-js@2";
+import {
+  db,
+  json,
+  methodNotAllowed,
+  rejectionFor,
+  userIdFrom,
+} from "../_shared/supabase.ts";
 
 Deno.serve(async (req) => {
-  if (req.method !== "POST") {
-    return new Response(JSON.stringify({ error: "Method not allowed" }), {
-      status: 405,
-    });
-  }
+  if (req.method !== "POST") return methodNotAllowed();
+
+  const userId = await userIdFrom(req.headers.get("Authorization") ?? "");
+  if (!userId) return json({ error: "Unauthorized" }, 401);
+
   try {
-    const authorization = req.headers.get("Authorization") ?? "";
-    const plan = await getUserPlanStatus(authorization, 0, "");
-    if (plan.status > 200) {
-      return new Response(JSON.stringify({ error: plan.error }), {
-        status: plan.status,
-      });
-    }
     const { deviceId, title } = await req.json();
     if (!deviceId || !title) {
-      return new Response(JSON.stringify({ error: "deviceId required" }), {
-        status: 400,
-      });
+      return json({ error: "deviceId required" }, 400);
     }
-    const supabaseClient = createClient(
-      Deno.env.get("SUPABASE_URL") ?? "",
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
-    );
-    const { data: device, error } = await supabaseClient.from("devices")
-      .select().eq("id", deviceId).single();
-    if (error || !device) {
-      const { data: devices } = await supabaseClient.from("devices").select(
-        "id",
-      )
-        .eq("user_id", plan.userId).eq("status", 1);
-      if (devices!.length >= plan.devices) {
-        return new Response(
-          JSON.stringify({ error: "Device limit exceeded." }),
-          { status: 400 },
-        );
-      } else {
-        const now = new Date().getTime();
-        await supabaseClient.from("devices").insert({
-          "id": deviceId,
-          "user_id": plan.userId,
-          "title": title,
-          "last_at": now,
-          "status": 1,
-        });
-        return new Response("", { status: 200 });
-      }
-    } else if (device.user_id == plan.userId) {
-      return new Response(
-        "",
-        { status: 200 },
-      );
-    } else {
-      return new Response(
-        JSON.stringify({ error: "Registered with another user." }),
-        { status: 400 },
-      );
-    }
+
+    const { data, error } = await db.rpc("sync_register_device", {
+      p_user_id: userId,
+      p_device_id: deviceId,
+      p_title: title,
+    });
+
+    if (error) return json({ error: `register: ${error.message}` }, 500);
+
+    const rejection = rejectionFor(data?.error);
+    if (rejection) return json({ error: rejection.error }, rejection.status);
+
+    return new Response("", { status: 200 });
   } catch (error) {
-    return new Response(JSON.stringify({ error: error }), { status: 400 });
+    return json({ error: String(error) }, 400);
   }
 });
