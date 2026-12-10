@@ -1,15 +1,4 @@
 #!/usr/bin/env python3
-"""
-Convert the Flutter app's 21 ARB files into Compose Multiplatform string resources.
-
-    python3 ntsapp-kmp/scripts/arb_to_compose_resources.py
-
-Output: ntsapp-kmp/composeApp/src/commonMain/composeResources/values*/strings.xml
-
-Locale mapping: app_en.arb -> values/, app_de.arb -> values-de/, ...
-Placeholders: ARB `{name}` plus its metadata type become positional `%1$s`
-or `%1$d`. Metadata keys (`@key`, `@@locale`) are skipped.
-"""
 from __future__ import annotations
 
 import json
@@ -29,13 +18,11 @@ DEFAULT_LOCALE = "en"
 
 PLACEHOLDER = re.compile(r"\{([A-Za-z0-9_]+)\}")
 
-
 def resource_dir(locale: str) -> str:
     if locale == DEFAULT_LOCALE:
         return "values"
-    # Compose uses values-<lang> for simple language tags.
-    return f"values-{locale}"
 
+    return f"values-{locale}"
 
 def format_spec(type_name: str) -> str:
     return {
@@ -43,7 +30,6 @@ def format_spec(type_name: str) -> str:
         "double": "f",
         "num": "d",
     }.get(type_name, "s")
-
 
 def convert_value(key: str, value: str, meta: dict) -> str:
     placeholders = meta.get("placeholders") or {}
@@ -58,13 +44,12 @@ def convert_value(key: str, value: str, meta: dict) -> str:
         return f"%{pos}${spec}"
 
     text = PLACEHOLDER.sub(repl, value)
-    # Escape XML first, then apply Compose/Android string escapes once.
+
     text = sax.escape(text)
     text = text.replace("\\", "\\\\")
     text = text.replace("\n", "\\n").replace("\t", "\\t")
     text = text.replace("'", "\\'")
     return text
-
 
 def convert_file(path: str) -> tuple[str, dict[str, str]]:
     with open(path, encoding="utf-8") as f:
@@ -81,7 +66,6 @@ def convert_file(path: str) -> tuple[str, dict[str, str]]:
         strings[key] = convert_value(key, value, meta)
     return locale, strings
 
-
 def write_strings(locale: str, strings: dict[str, str]) -> str:
     directory = os.path.join(OUT_DIR, resource_dir(locale))
     os.makedirs(directory, exist_ok=True)
@@ -93,7 +77,6 @@ def write_strings(locale: str, strings: dict[str, str]) -> str:
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
     return out_path
-
 
 def main() -> int:
     if not os.path.isdir(ARB_DIR):
@@ -117,7 +100,6 @@ def main() -> int:
         print(f"{os.path.basename(path):14s} -> {os.path.relpath(out, KMP_ROOT):60s} ({len(strings)} strings)")
     print(f"\nWrote {total} strings across {len(files)} locales.")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

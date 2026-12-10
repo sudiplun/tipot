@@ -7,7 +7,6 @@
 
 -keep class org.maplibre.** { *; }
 
-# SQLDelight relies on reflection for schema and queries — required for release minification
 -keep class app.cash.sqldelight.** { *; }
 -keep class com.sudiplun.notes.database.** { *; }
 -keepclassmembers class com.sudiplun.notes.database.** { *; }
