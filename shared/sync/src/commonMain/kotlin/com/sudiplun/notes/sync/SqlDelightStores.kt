@@ -66,8 +66,7 @@ class SqlDelightLocalRowStore(
 
     override suspend fun applyServerRows(rows: List<ServerRow>) {
         if (rows.isEmpty()) return
-        // Resolve media paths outside the transaction (the resolver is
-        // suspending), then write the whole page in one commit.
+
         val prepared =
             rows.map { row ->
                 if (row.deleted || row.table != "item") {

@@ -42,8 +42,7 @@ class DefaultSyncEngine(
     override suspend fun start(config: SyncConfig) {
         this.config = config
         realtime?.ensureStarted()
-        // Merge rather than replace: the container starts the engine off the startup path, so a
-        // sync cycle may already be running by the time this lands.
+
         _status.value = _status.value.copy(pendingChanges = changes.count().toInt())
     }
 

@@ -4,12 +4,11 @@ import com.sudiplun.notes.core.SyncChangeTask
 import com.sudiplun.notes.core.SyncState
 import com.sudiplun.notes.core.model.Change as CoreChange
 
-/** One row-state plus change-queue update produced by a finished push step. */
 data class ChangeAdvance(
     val id: String,
     val table: String,
     val rowId: String,
-    /** The change's next type, or `null` when it is finished and must be deleted. */
+
     val nextType: SyncChangeTask?,
     val nextState: SyncState,
 )
@@ -51,7 +50,6 @@ class ChangeQueue(private val database: NoteSafeDatabase) {
             .map { it.toModel() }
     }
 
-    /** [upcert] for a whole batch, in one transaction instead of one per row. */
     fun upcertAll(changes: List<CoreChange>) {
         if (changes.isEmpty()) return
         database.transaction { changes.forEach(::upcert) }
@@ -72,7 +70,6 @@ class ChangeQueue(private val database: NoteSafeDatabase) {
         }
     }
 
-    /** Applies a push's row states and change types in a single transaction. */
     fun advanceAll(advances: List<ChangeAdvance>) {
         if (advances.isEmpty()) return
         database.transaction {

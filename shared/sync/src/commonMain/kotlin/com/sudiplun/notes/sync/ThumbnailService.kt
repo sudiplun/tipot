@@ -144,10 +144,6 @@ class ThumbnailService(
             return false
         }
 
-        // The uploading device writes the object before the key row, so a
-        // missing key row means the upload is still in flight. Keep the
-        // change queued and retry on the next cycle instead of dropping the
-        // thumbnail (and with it the only chance to ever fetch it).
         val keys = remote.fetchKeys(change.id) ?: return false
 
         val cipher =

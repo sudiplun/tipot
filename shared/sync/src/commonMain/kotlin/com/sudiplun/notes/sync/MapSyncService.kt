@@ -49,9 +49,7 @@ class MapSyncService(
             val limit = if (table == "item") ITEM_BATCH_LIMIT.toLong() else Long.MAX_VALUE
             val rows = changes.forTableAndTypes(table, MAP_PUSH_TASKS, limit)
             if (rows.isEmpty()) continue
-            // Advance only the changes that actually made it into the batch:
-            // a row with unreadable envelope data must stay queued, otherwise
-            // it is silently dropped without ever reaching the server.
+
             val sending = rows.mapNotNull { change -> change.decodedData()?.let { change to it } }
             if (sending.isEmpty()) continue
             batches += TableChanges(table, sending.map { it.second })
@@ -79,7 +77,7 @@ class MapSyncService(
             changes.setRowStates(states.map { it.copy(state = SyncState.INITIAL) })
             throw t
         }
-        // One transaction for the whole page instead of two statements per row.
+
         val advances =
             queued.mapNotNull { change ->
                 val current = SyncChangeTask.fromValue(change.type) ?: return@mapNotNull null
@@ -136,7 +134,6 @@ class MapSyncService(
             }
         }
 
-        // Decrypt first, then write the whole page in one transaction.
         val appliedRows = mutableListOf<DecodedRow>()
         if (decoded.isNotEmpty()) {
             try {
@@ -144,7 +141,7 @@ class MapSyncService(
                 appliedRows += decoded
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
-                // Retry row by row so one failing row cannot fail the page.
+
                 for (row in decoded) {
                     try {
                         store.applyServerRows(listOf(row.toServerRow()))
@@ -189,7 +186,6 @@ class MapSyncService(
         return FetchResult(applied, stillFailing)
     }
 
-    /** Retry path for a single change after the batch could not be applied. */
     private suspend fun applyRow(
         table: String,
         encrypted: EncryptedChangeRow,
@@ -223,9 +219,7 @@ class MapSyncService(
     }
 
     private suspend fun fetchTaskFor(row: DecodedRow): Change? {
-        // A newer local copy means the upsert was rejected. Queueing a media
-        // fetch now would overwrite the pending local push change for the
-        // same id with a download task, losing the local edit.
+
         val serverUpdatedAt = (row.clean["updated_at"] as? JsonPrimitive)?.longOrNull
         if (serverUpdatedAt != null) {
             val localUpdatedAt = store.updatedAt(row.table, row.rowId)

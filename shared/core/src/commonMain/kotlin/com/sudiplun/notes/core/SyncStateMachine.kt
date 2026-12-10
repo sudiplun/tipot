@@ -18,9 +18,6 @@ object SyncStateMachine {
                     ItemType.TASK,
                     ItemType.COMPLETED_TASK -> SyncChangeTask.PUSH_MAP
 
-                    // Contacts carry an optional photo thumbnail; without a
-                    // thumbnail task that image was never uploaded even
-                    // though the receiving side waits for it.
                     ItemType.CONTACT ->
                         if (thumbnailIsNull) SyncChangeTask.PUSH_MAP
                         else SyncChangeTask.PUSH_MAP_THUMBNAIL

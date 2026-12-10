@@ -137,7 +137,6 @@ class LocalAccountStore(private val database: NoteSafeDatabase) {
         queries.deleteAllCategories()
     }
 
-    /** Drops every queued change so a later session cannot replay the old user's notes. */
     fun deleteAllChanges() {
         queries.selectAllChanges().executeAsList().forEach { queries.deleteChange(it.id) }
     }

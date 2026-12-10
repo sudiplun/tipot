@@ -64,9 +64,7 @@ class BackupService(
         }
         val error = restoreTables(join(documentsDir, backupDirName()))
         if (error == null) {
-            // Restored rows were inserted directly, so they have no queued
-            // change. Clearing the one-shot marker makes the next sync queue
-            // them, otherwise restored notes never reach the server.
+
             SqlDelightSyncPreferences(database)
                 .delete(SyncPreferenceKeys.PUSHED_LOCAL_CONTENT_FOR_SYNC)
         }

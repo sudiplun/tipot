@@ -6,16 +6,14 @@ import com.sudiplun.notes.core.FtsBackend
 
 class FtsManager(private val driver: SqlDriver) {
     fun ensureBackend(): FtsBackend {
-        // Probe the full definition, not just the module: SQLite builds that
-        // ship fts5 without the trigram tokenizer (older Android system
-        // SQLite) would otherwise throw while the database is being opened.
+
         if (supports("fts5", "x, tokenize=trigram") && runCatching { createFts5() }.isSuccess) {
             return FtsBackend.FTS5
         }
         if (supports("fts4", "x, tokenize=unicode61") && runCatching { createFts4() }.isSuccess) {
             return FtsBackend.FTS4
         }
-        // Search must never stop the notes from opening.
+
         runCatching { dropAll() }
         return FtsBackend.PLAIN
     }

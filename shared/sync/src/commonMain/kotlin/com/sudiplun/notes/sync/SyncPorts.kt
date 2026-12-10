@@ -31,7 +31,6 @@ interface LocalMediaPaths {
     }
 }
 
-/** One decrypted change ready to be written to the local store. */
 data class ServerRow(
     val table: String,
     val rowId: String,
@@ -52,15 +51,10 @@ interface LocalRowStore {
 
     suspend fun localData(table: String, rowId: String): JsonObject? = null
 
-    /** The row's stored `updated_at`, used to detect a local write that won. */
     suspend fun updatedAt(table: String, rowId: String): Long? = null
 
     suspend fun setRowState(table: String, rowId: String, state: SyncState) {}
 
-    /**
-     * Writes a fetched batch. Implementations backed by a database should wrap the whole batch in
-     * one transaction: a commit per row is what made a large sync take seconds.
-     */
     suspend fun applyServerRows(rows: List<ServerRow>) {
         for (row in rows) {
             if (row.deleted) {

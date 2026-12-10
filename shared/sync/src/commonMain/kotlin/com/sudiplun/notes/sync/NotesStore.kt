@@ -936,8 +936,7 @@ class NotesStore(
             }
             if (session() == null) return@withContext false
             preferences.put(SyncPreferenceKeys.HAS_ENCRYPTION_KEYS, "yes")
-            // Build every change first, then write the batch in one
-            // transaction: committing per row made the first sync crawl.
+
             val pending = mutableListOf<Change>()
             queries.selectAllCategories().executeAsList().forEach {
                 buildChange(
