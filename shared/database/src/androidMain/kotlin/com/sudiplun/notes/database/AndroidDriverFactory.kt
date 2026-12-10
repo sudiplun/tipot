@@ -22,7 +22,6 @@ class AndroidDriverFactory(
         val version = NoteSafeDatabase.Schema.version.toInt()
         SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { database
             ->
-
             val existing = database.version == 0 && hasNoteTables(database)
             if (existing || database.version > version) database.version = version
         }

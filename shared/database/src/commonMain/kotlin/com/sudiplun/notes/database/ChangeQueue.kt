@@ -8,7 +8,6 @@ data class ChangeAdvance(
     val id: String,
     val table: String,
     val rowId: String,
-
     val nextType: SyncChangeTask?,
     val nextState: SyncState,
 )
