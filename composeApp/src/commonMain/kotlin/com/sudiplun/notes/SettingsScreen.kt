@@ -214,7 +214,7 @@ fun SettingsScreen(
                 groups =
                     notes?.let { runCatching { it.activeGroups() }.getOrDefault(emptyList()) }
                         ?: emptyList()
-                // The restored rows have no queued change; queue and upload them.
+
                 runCatching { services.sync?.pushLocalContentThenSync() }
             }
         }

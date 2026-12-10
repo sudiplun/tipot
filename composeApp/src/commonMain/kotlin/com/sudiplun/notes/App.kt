@@ -69,8 +69,7 @@ private fun StartupScreen() {
 @Composable
 fun App(services: AppServices) {
     val settings = remember(services) { AppSettings() }
-    // Compose the home screen only once the stored settings are loaded: rendering it with the
-    // defaults first made the font size and theme visibly jump a moment after launch.
+
     var ready by remember(services) { mutableStateOf(false) }
     LaunchedEffect(services) { services.start() }
     LaunchedEffect(services) {

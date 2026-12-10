@@ -57,11 +57,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * Inline recording controls that replace the group's message bar, in the style of a chat recorder:
- * pulse dot, timer, live waveform, and discard/send buttons. Recording starts as soon as it is
- * shown and is discarded if the composable leaves the composition.
- */
 @Composable
 fun AudioRecorderBar(intake: MediaFileIntake, onDismiss: () -> Unit, onSaved: (String) -> Unit) {
     val recorder = remember { Recorder.create() }
@@ -94,8 +89,6 @@ fun AudioRecorderBar(intake: MediaFileIntake, onDismiss: () -> Unit, onSaved: (S
         }
     }
 
-    // Count only the time actually recorded, from the wall clock instead of accumulated ticks,
-    // so the timer does not drift and stays put while paused.
     LaunchedEffect(recorder) {
         var recorded = 0L
         var startedAt = 0L

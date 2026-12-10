@@ -2406,8 +2406,7 @@ private fun NoteList(
                                     Spacer(Modifier.width(AppDimens.NoteMetaIconGap))
                                 }
                                 if (item.state == SyncState.UPLOADING.value) {
-                                    // A note waiting to be pushed shows a push button
-                                    // instead of an endless spinner.
+
                                     Icon(
                                         imageVector = Icons.Filled.CloudUpload,
                                         contentDescription =
@@ -2445,8 +2444,7 @@ private fun NoteList(
                                 }
                             }
                             if (task) {
-                                // Size the box to the note text instead of the default 20dp, so
-                                // it follows the font size setting along with the text.
+
                                 val boxSize =
                                     with(density) {
                                         MaterialTheme.typography.bodyLarge.fontSize.toDp()
@@ -3628,14 +3626,11 @@ private fun MediaViewer(
                 )
             } else {
                 val start = list.indexOfFirst { it.id == item.id }
-                // If the tapped item is not in the group's media list (e.g. it is still
-                // downloading),
-                // show just that item instead of jumping to an unrelated first page.
+
                 val pages = if (start < 0) listOf(item) else list
                 val pagerState =
                     rememberPagerState(initialPage = start.coerceAtLeast(0)) { pages.size }
-                // The pager state is remembered across reopenings, so align it with the tapped
-                // item.
+
                 LaunchedEffect(item.id, pages.size) {
                     val target = pages.indexOfFirst { it.id == item.id }
                     if (target >= 0 && pagerState.currentPage != target) {

@@ -11,10 +11,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/**
- * Draws a row of rounded bars from 0..1 amplitudes, newest values on the right. Missing values are
- * drawn as a short baseline, so the wave is visible before the first sample arrives.
- */
 @Composable
 fun WaveBars(
     samples: FloatArray,
