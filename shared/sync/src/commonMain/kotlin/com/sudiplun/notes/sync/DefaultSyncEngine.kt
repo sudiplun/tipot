@@ -1,5 +1,6 @@
 package com.sudiplun.notes.sync
 
+import com.sudiplun.notes.core.isNetworkFailure
 import com.sudiplun.notes.database.ChangeQueue
 import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
@@ -120,12 +121,13 @@ class DefaultSyncEngine(
         } catch (e: CancellationException) {
             throw e
         } catch (e: RemoteSyncException) {
-            _status.value = _status.value.copy(error = e.remoteError)
+            _status.value = _status.value.copy(error = e.remoteError, offline = false)
             _events.tryEmit(SyncEvent.Failed(e.remoteError))
         } catch (t: Throwable) {
+            val offline = isNetworkFailure(t)
             val reason = t.message ?: t::class.simpleName ?: "sync failed"
-            _status.value = _status.value.copy(error = reason)
-            _events.tryEmit(SyncEvent.Failed(reason))
+            _status.value = _status.value.copy(error = if (offline) null else reason, offline = offline)
+            _events.tryEmit(SyncEvent.Failed(if (offline) NO_INTERNET_REASON else reason))
         } finally {
             syncing = false
             _status.value =
@@ -133,6 +135,7 @@ class DefaultSyncEngine(
                     running = false,
                     lastSyncedAt = if (success) nowMillis() else _status.value.lastSyncedAt,
                     pendingChanges = changes.count().toInt(),
+                    offline = if (success) false else _status.value.offline,
                 )
         }
     }

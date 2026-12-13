@@ -67,3 +67,5 @@ val MAP_PUSH_TASKS: Set<com.sudiplun.notes.core.SyncChangeTask> =
     )
 
 const val INITIAL_CHANGE_CURSOR: String = "2011-11-11 11:11:11.111111+00"
+
+const val NO_INTERNET_REASON: String = "No internet"

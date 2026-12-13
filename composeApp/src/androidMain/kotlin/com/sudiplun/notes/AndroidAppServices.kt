@@ -7,6 +7,7 @@ import com.sudiplun.notes.auth.SecureStorageSessionManager
 import com.sudiplun.notes.core.AndroidBackgroundSync
 import com.sudiplun.notes.core.AndroidBiometricAuth
 import com.sudiplun.notes.core.AndroidKeystoreSecureStorage
+import com.sudiplun.notes.core.AndroidNetworkMonitor
 import com.sudiplun.notes.core.AndroidSystemIntegrations
 import com.sudiplun.notes.core.BackgroundSyncTrigger
 import com.sudiplun.notes.core.BiometricAuthGuard
@@ -86,6 +87,7 @@ fun createAndroidAppServices(
                     fileOpener = integrations,
                     microphone = integrations,
                 ),
+            network = AndroidNetworkMonitor(activity),
             sync = sync,
             account = account,
             appVersion = appVersion,

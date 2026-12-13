@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Workspaces
@@ -33,10 +34,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.sudiplun.notes.core.ItemType
 import com.sudiplun.notes.core.model.Item
 import com.sudiplun.notes.resources.Res
 import com.sudiplun.notes.resources.emptyHomePageMessage
+import com.sudiplun.notes.resources.noInternetMessage
 import com.sudiplun.notes.resources.noteGroupCountPlural
 import com.sudiplun.notes.resources.noteGroupCountSingle
 import com.sudiplun.notes.resources.noteTypeAudio
@@ -72,6 +75,36 @@ fun SyncPillButton(onClick: () -> Unit) {
                     vertical = AppDimens.SyncPillPaddingVertical,
                 ),
         )
+    }
+}
+
+@Composable
+fun OfflineStatusIndicator() {
+    Surface(
+        shape = RoundedCornerShape(AppDimens.SyncPillRadius),
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        modifier = Modifier.padding(end = AppDimens.SyncPillTrailingSpacing),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier =
+                Modifier.padding(
+                    horizontal = AppDimens.SyncPillPaddingHorizontal,
+                    vertical = AppDimens.SyncPillPaddingVertical,
+                ),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.CloudOff,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = stringResource(Res.string.noInternetMessage),
+                fontSize = AppDimens.SyncPillFontSize,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+        }
     }
 }
 

@@ -117,12 +117,29 @@ class DefaultSyncEngineTest {
         runCurrent()
 
         assertEquals("Plan expired", engine.status.value.error)
+        assertFalse(engine.status.value.offline)
         assertTrue(events.any { it is SyncEvent.Failed && it.reason == "Plan expired" })
         assertNull(prefs.values[SyncPreferenceKeys.SYNC_RUNNING_AT])
 
         steps.fail = null
         engine.triggerSync()
         assertEquals(2, steps.calls.count { it == "push" })
+    }
+
+    @Test
+    fun connectionFailuresReportOfflineWithoutTheRawMessage() = runTest {
+        steps.networkFailure = java.io.IOException("Unable to resolve host example.supabase.co")
+        val engine = backgroundScope.engine()
+
+        engine.triggerSync()
+
+        assertTrue(engine.status.value.offline)
+        assertNull(engine.status.value.error)
+
+        steps.networkFailure = null
+        engine.triggerSync()
+        assertFalse(engine.status.value.offline)
+        assertEquals(now, engine.status.value.lastSyncedAt)
     }
 
     @Test
@@ -193,11 +210,13 @@ class DefaultSyncEngineTest {
         val calls = mutableListOf<String>()
         var pushResults = ArrayDeque(listOf(PushResult(1, false)))
         var fail: RemoteSyncException? = null
+        var networkFailure: Throwable? = null
         var onPush: (suspend () -> Unit)? = null
 
         override suspend fun push(): PushResult {
             calls += "push"
             fail?.let { throw it }
+            networkFailure?.let { throw it }
             onPush?.invoke()
             return pushResults.removeFirstOrNull() ?: PushResult(0, false)
         }
@@ -205,6 +224,7 @@ class DefaultSyncEngineTest {
         override suspend fun fetch(): FetchResult {
             calls += "fetch"
             fail?.let { throw it }
+            networkFailure?.let { throw it }
             return FetchResult(1, 0)
         }
     }

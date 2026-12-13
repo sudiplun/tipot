@@ -373,6 +373,8 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val syncStatusState = services.sync?.status?.collectAsState(SyncStatus())
     val syncStatus = syncStatusState?.value
+    val online by services.network.isOnline.collectAsState(initial = true)
+    val offline = services.sync != null && (!online || syncStatus?.offline == true)
     var manualSyncing by remember { mutableStateOf(false) }
 
     fun triggerManualSync() {
@@ -385,6 +387,15 @@ fun HomeScreen(
             } finally {
                 manualSyncing = false
             }
+        }
+    }
+    var wasOffline by remember { mutableStateOf(false) }
+    LaunchedEffect(online) {
+        if (!online) {
+            wasOffline = true
+        } else if (wasOffline) {
+            wasOffline = false
+            services.sync?.let { sync -> scope.launch { sync.triggerSync() } }
         }
     }
     val itemsListState = rememberLazyListState()
@@ -696,6 +707,7 @@ fun HomeScreen(
                     }
                 },
                 actions = {
+                    if (offline) OfflineStatusIndicator()
                     if (collection == HomeCollection.Trash && trashSelection.isNotEmpty()) {
                         TextButton(onClick = { restoreTrashSelection() }) {
                             Text(stringResource(Res.string.restoreLabel))
@@ -975,7 +987,8 @@ fun HomeScreen(
             if (manualSyncing) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             }
-            (error ?: syncStatus?.error)?.let { message ->
+            val syncMessage = error ?: syncStatus?.error
+            syncMessage?.let { message ->
                 Text(
                     message,
                     color = MaterialTheme.colorScheme.error,

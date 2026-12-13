@@ -254,6 +254,7 @@
     <string name="fetchingKeysTitle">Fetching Keys</string>
     <string name="signingOutTitle">Signing out</string>
     <string name="pleaseCheckInternetMessage">Please check internet</string>
+    <string name="noInternetMessage">No internet</string>
     <string name="somethingWentWrongMessage">Something went wrong</string>
     <string name="playPauseTooltip">Play/pause</string>
     <string name="timerFormattedTime">%1$s:%2$s</string>

@@ -10,6 +10,7 @@ data class SyncStatus(
     val lastSyncedAt: Long? = null,
     val pendingChanges: Int = 0,
     val error: String? = null,
+    val offline: Boolean = false,
 )
 
 interface SyncEngine {
