@@ -80,31 +80,22 @@ fun SyncPillButton(onClick: () -> Unit) {
 
 @Composable
 fun OfflineStatusIndicator() {
-    Surface(
-        shape = RoundedCornerShape(AppDimens.SyncPillRadius),
-        color = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.padding(end = AppDimens.SyncPillTrailingSpacing),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier =
-                Modifier.padding(
-                    horizontal = AppDimens.SyncPillPaddingHorizontal,
-                    vertical = AppDimens.SyncPillPaddingVertical,
-                ),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.CloudOff,
-                contentDescription = null,
-                modifier = Modifier.size(14.dp),
-            )
-            Text(
-                text = stringResource(Res.string.noInternetMessage),
-                fontSize = AppDimens.SyncPillFontSize,
-                modifier = Modifier.padding(start = 4.dp),
-            )
-        }
+        Icon(
+            imageVector = Icons.Filled.CloudOff,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.error,
+            modifier = Modifier.size(14.dp),
+        )
+        Text(
+            text = stringResource(Res.string.noInternetMessage),
+            fontSize = AppDimens.SyncPillFontSize,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(start = 4.dp),
+        )
     }
 }
 

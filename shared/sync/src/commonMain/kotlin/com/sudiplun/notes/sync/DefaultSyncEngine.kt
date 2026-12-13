@@ -126,7 +126,8 @@ class DefaultSyncEngine(
         } catch (t: Throwable) {
             val offline = isNetworkFailure(t)
             val reason = t.message ?: t::class.simpleName ?: "sync failed"
-            _status.value = _status.value.copy(error = if (offline) null else reason, offline = offline)
+            _status.value =
+                _status.value.copy(error = if (offline) null else reason, offline = offline)
             _events.tryEmit(SyncEvent.Failed(if (offline) NO_INTERNET_REASON else reason))
         } finally {
             syncing = false
