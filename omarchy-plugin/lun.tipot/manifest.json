@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "lun.tipot",
+  "name": "Tipot",
+  "version": "0.1.0",
+  "author": "lun",
+  "description": "Tipot sync status and notes from the bar",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "Tipot",
+    "description": "Tipot sync status and notes from the bar",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}
