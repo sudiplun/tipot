@@ -29,7 +29,6 @@ val hasReleaseSigning = releaseStoreFile?.isFile == true
 
 plugins {
     alias(libs.plugins.androidApplication)
-    alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
 }
 
@@ -91,9 +90,12 @@ android {
 }
 
 dependencies {
-    implementation(projects.composeApp)
-    implementation(projects.shared.sync)
-    implementation(libs.soundscape.recorder)
+    implementation(files("libs/tipotcore.aar"))
+    implementation(enforcedPlatform("androidx.compose:compose-bom:2026.12.00"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.activity.core)
+    implementation(libs.kotlinx.coroutines.android)
 }
