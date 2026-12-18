@@ -27,6 +27,18 @@ End-to-end encrypted, offline-first notes and tasks app built with **Kotlin Mult
 | `shared:auth` | Email/password auth, secure session storage, device registration, master-key setup/unlock, and sign-out |
 | `shared:sync` | `SyncEngine`, Supabase transports, thumbnail/file services, Realtime coordinator, and `NotesStore` |
 
+## Go core (migration branch)
+
+The `go-core/` module moves the Supabase-facing core (crypto, auth, keys, devices, sync, media, local queue) to Go. Android and the Rust GPUI desktop app can call it through a local HTTP API. The Kotlin app is unchanged and still builds from the same tree.
+
+```bash
+cd go-core
+go test ./...
+go run ./cmd/tipot-core -addr 127.0.0.1:8787 -db tipot.db
+```
+
+See [go-core/README.md](go-core/README.md) for packages, endpoints, and the parts not migrated yet.
+
 ## Prerequisites
 
 - **JDK 21** (verified with `/usr/lib/jvm/java-21`). A **full JDK with `jmods/`** is required for Linux desktop packaging (`jlink`/`jpackage`).

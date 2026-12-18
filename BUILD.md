@@ -27,6 +27,20 @@
 ./gradlew clean
 ```
 
+## Go core and Android native
+
+```bash
+cd go-core
+go test ./...
+go run ./cmd/tipot-core -addr 127.0.0.1:8787 -db tipot.db
+
+cd ..
+scripts/build_go_core_android.sh
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :androidApp:assembleDebug
+```
+
+`androidApp` now uses Android Jetpack Compose and calls the embedded Go core over `http://127.0.0.1:8787`. Rebuild the AAR after Go core changes.
+
 ## Outputs
 
 - **Android debug**: `androidApp/build/outputs/apk/debug/*.apk`
