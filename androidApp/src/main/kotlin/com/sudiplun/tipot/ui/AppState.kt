@@ -24,8 +24,18 @@ const val ITEM_COMPLETED_TASK = 180010
 
 val colorPalette =
     listOf(
-        "#06b6d4", "#0ea5e9", "#3b82f6", "#6366f1", "#8b5cf6", "#ec4899",
-        "#14b8a6", "#22c55e", "#84cc16", "#eab308", "#f97316", "#ef4444",
+        "#06b6d4",
+        "#0ea5e9",
+        "#3b82f6",
+        "#6366f1",
+        "#8b5cf6",
+        "#ec4899",
+        "#14b8a6",
+        "#22c55e",
+        "#84cc16",
+        "#eab308",
+        "#f97316",
+        "#ef4444",
     )
 
 data class AppSettings(
@@ -81,7 +91,8 @@ fun typeLabel(type: Int): String =
         ITEM_LOCATION -> "Location"
         ITEM_CONTACT -> "Contact"
         ITEM_DATE -> "Date"
-        ITEM_TASK, ITEM_COMPLETED_TASK -> "Task"
+        ITEM_TASK,
+        ITEM_COMPLETED_TASK -> "Task"
         else -> "Note"
     }
 
@@ -103,8 +114,7 @@ fun formatTime(millis: Long, timeFormat: String): String {
 fun formatDateTime(millis: Long): String =
     SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(millis))
 
-fun dateKey(millis: Long): String =
-    SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(millis))
+fun dateKey(millis: Long): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(millis))
 
 fun dateTitle(millis: Long): String {
     val now = Calendar.getInstance()
@@ -164,7 +174,8 @@ fun mediaInfo(data: String?): MediaInfo? {
 }
 
 fun mediaWithTitle(data: String?, title: String): String {
-    val json = runCatching { JSONObject(data.orEmpty().ifBlank { "{}" }) }.getOrDefault(JSONObject())
+    val json =
+        runCatching { JSONObject(data.orEmpty().ifBlank { "{}" }) }.getOrDefault(JSONObject())
     if (title.isBlank()) json.remove("title") else json.put("title", title)
     return json.toString()
 }
@@ -215,8 +226,10 @@ fun replyPreview(item: NoteItem): String {
     val media = mediaInfo(item.data)
     val contact = contactInfo(item.data)
     return when (item.type) {
-        ITEM_IMAGE, ITEM_VIDEO, ITEM_AUDIO, ITEM_DOCUMENT ->
-            media?.title?.takeIf { it.isNotBlank() } ?: typeLabel(item.type)
+        ITEM_IMAGE,
+        ITEM_VIDEO,
+        ITEM_AUDIO,
+        ITEM_DOCUMENT -> media?.title?.takeIf { it.isNotBlank() } ?: typeLabel(item.type)
         ITEM_CONTACT -> contact?.name?.takeIf { it.isNotBlank() } ?: typeLabel(item.type)
         ITEM_LOCATION -> typeLabel(item.type)
         else -> item.text.trim()
@@ -246,8 +259,14 @@ fun groupTaskMode(data: String?): Boolean {
     return value == "1" || value == "true"
 }
 
-fun groupDataWith(existing: String?, dateTime: Boolean?, noteBorder: Boolean?, taskMode: Boolean? = null): String {
-    val json = runCatching { JSONObject(existing.orEmpty().ifBlank { "{}" }) }.getOrDefault(JSONObject())
+fun groupDataWith(
+    existing: String?,
+    dateTime: Boolean?,
+    noteBorder: Boolean?,
+    taskMode: Boolean? = null,
+): String {
+    val json =
+        runCatching { JSONObject(existing.orEmpty().ifBlank { "{}" }) }.getOrDefault(JSONObject())
     if (dateTime != null) json.put("date_time", if (dateTime) 1 else 0)
     if (noteBorder != null) json.put("note_border", if (noteBorder) 1 else 0)
     if (taskMode != null) json.put("task_mode", if (taskMode) 1 else 0)

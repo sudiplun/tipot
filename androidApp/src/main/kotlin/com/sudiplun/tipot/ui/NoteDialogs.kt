@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -84,9 +83,7 @@ fun CategoryEditorDialog(
                     Text("Delete")
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
-            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
         return
     }
@@ -150,23 +147,26 @@ fun GroupEditorDialog(
     onSave: (String, String, String, Boolean, Boolean) -> Unit,
     onArchive: (() -> Unit)? = null,
 ) {
-    var title by remember(group?.id) {
-        mutableStateOf(group?.title ?: initialTitle())
-    }
+    var title by remember(group?.id) { mutableStateOf(group?.title ?: initialTitle()) }
     var color by remember(group?.id) { mutableStateOf(group?.color ?: initialColor) }
-    var categoryId by remember(group?.id, initialCategoryId) {
-        mutableStateOf(group?.categoryId ?: initialCategoryId)
-    }
-    var showDateTime by remember(group?.id) {
-        mutableStateOf(if (group != null) groupShowDateTime(group.data) else true)
-    }
-    var noteBorder by remember(group?.id) {
-        mutableStateOf(if (group != null) groupNoteBorder(group.data) else true)
-    }
+    var categoryId by
+        remember(group?.id, initialCategoryId) {
+            mutableStateOf(group?.categoryId ?: initialCategoryId)
+        }
+    var showDateTime by
+        remember(group?.id) {
+            mutableStateOf(if (group != null) groupShowDateTime(group.data) else true)
+        }
+    var noteBorder by
+        remember(group?.id) {
+            mutableStateOf(if (group != null) groupNoteBorder(group.data) else true)
+        }
     var pickCategory by remember { mutableStateOf(false) }
 
     if (pickCategory) {
-        val options = categories.filter { it.id != dndCategoryId }.map { it.id to it.title } + (dndCategoryId to "No category")
+        val options =
+            categories.filter { it.id != dndCategoryId }.map { it.id to it.title } +
+                (dndCategoryId to "No category")
         AlertDialog(
             onDismissRequest = { pickCategory = false },
             title = { Text("Select category") },
@@ -176,17 +176,17 @@ fun GroupEditorDialog(
                         Text(
                             text = label + if (id == categoryId) "  ✓" else "",
                             modifier =
-                                Modifier.fillMaxWidth().clickable {
-                                    categoryId = id
-                                    pickCategory = false
-                                }.padding(vertical = 10.dp),
+                                Modifier.fillMaxWidth()
+                                    .clickable {
+                                        categoryId = id
+                                        pickCategory = false
+                                    }
+                                    .padding(vertical = 10.dp),
                         )
                     }
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { pickCategory = false }) { Text("Cancel") }
-            },
+            confirmButton = { TextButton(onClick = { pickCategory = false }) { Text("Cancel") } },
         )
     }
 
@@ -280,8 +280,10 @@ fun ItemEditorDialog(
     val isTask = item.type == ITEM_TASK || item.type == ITEM_COMPLETED_TASK
     val completed = item.type == ITEM_COMPLETED_TASK
     val media =
-        item.type == ITEM_IMAGE || item.type == ITEM_VIDEO ||
-            item.type == ITEM_AUDIO || item.type == ITEM_DOCUMENT
+        item.type == ITEM_IMAGE ||
+            item.type == ITEM_VIDEO ||
+            item.type == ITEM_AUDIO ||
+            item.type == ITEM_DOCUMENT
     val location = item.type == ITEM_LOCATION
     val contact = item.type == ITEM_CONTACT
 
@@ -301,9 +303,7 @@ fun ItemEditorDialog(
                     Text("Delete")
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
-            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
         return
     }
@@ -313,16 +313,20 @@ fun ItemEditorDialog(
             title = { Text("Select group") },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    groups.filter { it.id != item.groupId }.forEach { group ->
-                        Text(
-                            text = group.title,
-                            modifier =
-                                Modifier.fillMaxWidth().clickable {
-                                    pickGroup = false
-                                    onMove(group.id)
-                                }.padding(vertical = 10.dp),
-                        )
-                    }
+                    groups
+                        .filter { it.id != item.groupId }
+                        .forEach { group ->
+                            Text(
+                                text = group.title,
+                                modifier =
+                                    Modifier.fillMaxWidth()
+                                        .clickable {
+                                            pickGroup = false
+                                            onMove(group.id)
+                                        }
+                                        .padding(vertical = 10.dp),
+                            )
+                        }
                 }
             },
             confirmButton = { TextButton(onClick = { pickGroup = false }) { Text("Cancel") } },
@@ -344,9 +348,7 @@ fun ItemEditorDialog(
                     )
                 } else if (location) {
                     val position = locationInfo(item.data)
-                    Text(
-                        position?.let { "${it.latitude}, ${it.longitude}" } ?: "Location"
-                    )
+                    Text(position?.let { "${it.latitude}, ${it.longitude}" } ?: "Location")
                     TextButton(onClick = onPickLocation) { Text("Select location") }
                 } else if (contact) {
                     val info = contactInfo(item.data)

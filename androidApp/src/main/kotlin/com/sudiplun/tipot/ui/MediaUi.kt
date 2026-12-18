@@ -16,7 +16,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,10 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,7 +54,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -68,10 +63,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.sudiplun.tipot.core.NoteItem
 import java.io.File
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 fun fileUri(context: Context, path: String): Uri =
     FileProvider.getUriForFile(context, context.packageName + ".files", File(path))
@@ -147,7 +140,8 @@ fun MediaViewer(item: NoteItem, onDismiss: () -> Unit) {
                     Text(
                         text =
                             info?.title?.takeIf { it.isNotBlank() }
-                                ?: if (item.type == ITEM_LOCATION) "Location" else typeLabel(item.type),
+                                ?: if (item.type == ITEM_LOCATION) "Location"
+                                else typeLabel(item.type),
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f),
                     )
@@ -169,7 +163,11 @@ fun MediaViewer(item: NoteItem, onDismiss: () -> Unit) {
                                     Spacer(modifier = Modifier.height(12.dp))
                                     Button(
                                         onClick = {
-                                            openLocation(context, location.latitude, location.longitude)
+                                            openLocation(
+                                                context,
+                                                location.latitude,
+                                                location.longitude,
+                                            )
                                         }
                                     ) {
                                         Text("Open in maps")
@@ -187,11 +185,7 @@ fun MediaViewer(item: NoteItem, onDismiss: () -> Unit) {
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(readableFileSize(info.size))
                                     Spacer(modifier = Modifier.height(12.dp))
-                                    Button(
-                                        onClick = {
-                                            openDocument(context, path, info.mime)
-                                        }
-                                    ) {
+                                    Button(onClick = { openDocument(context, path, info.mime) }) {
                                         Text("Open")
                                     }
                                 }
@@ -209,9 +203,7 @@ fun MediaViewer(item: NoteItem, onDismiss: () -> Unit) {
 private fun ImageItem(path: String?) {
     val bitmap by
         remember(path) {
-            mutableStateOf(
-                path?.let { runCatching { BitmapFactory.decodeFile(it) }.getOrNull() }
-            )
+            mutableStateOf(path?.let { runCatching { BitmapFactory.decodeFile(it) }.getOrNull() })
         }
     if (bitmap == null) {
         Text("File is not available yet")
@@ -282,11 +274,7 @@ private fun AudioItem(path: String?) {
                 }
                 .getOrNull()
         }
-    DisposableEffect(path) {
-        onDispose {
-            runCatching { player?.release() }
-        }
-    }
+    DisposableEffect(path) { onDispose { runCatching { player?.release() } } }
     LaunchedEffect(playing, player) {
         while (playing && player != null) {
             position = runCatching { player.currentPosition.toLong() }.getOrDefault(0L)
@@ -382,9 +370,7 @@ fun AudioRecorderDialog(onDismiss: () -> Unit, onSaved: (String) -> Unit) {
             delay(1000)
         }
     }
-    LaunchedEffect(Unit) {
-        start()
-    }
+    LaunchedEffect(Unit) { start() }
 
     AlertDialog(
         onDismissRequest = { stop(false) },
@@ -401,9 +387,7 @@ fun AudioRecorderDialog(onDismiss: () -> Unit, onSaved: (String) -> Unit) {
         confirmButton = {
             TextButton(onClick = { stop(true) }, enabled = recording) { Text("Save") }
         },
-        dismissButton = {
-            TextButton(onClick = { stop(false) }) { Text("Cancel") }
-        },
+        dismissButton = { TextButton(onClick = { stop(false) }) { Text("Cancel") } },
     )
 }
 
@@ -411,14 +395,16 @@ private fun currentLocation(context: Context): Pair<Double, Double>? {
     val hasPermission =
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
-                PackageManager.PERMISSION_GRANTED
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+            ) == PackageManager.PERMISSION_GRANTED
     if (!hasPermission) return null
-    val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+    val manager =
+        context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
     val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
     for (provider in providers) {
-        val location =
-            runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
+        val location = runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
         if (location != null) return location.latitude to location.longitude
     }
     return null
@@ -435,7 +421,8 @@ fun LocationPickerDialog(
     var longitude by remember { mutableStateOf(initial?.longitude?.toString() ?: "") }
     var message by remember { mutableStateOf<String?>(null) }
     val permissionLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            result ->
             if (result.values.any { it }) {
                 val current = currentLocation(context)
                 if (current != null) {
@@ -487,9 +474,7 @@ fun LocationPickerDialog(
                         Text("Use current location")
                     }
                     if (lat != null && lng != null) {
-                        TextButton(
-                            onClick = { openLocation(context, lat, lng) }
-                        ) {
+                        TextButton(onClick = { openLocation(context, lat, lng) }) {
                             Text("Open map")
                         }
                     }
@@ -499,9 +484,7 @@ fun LocationPickerDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = {
-                    if (lat != null && lng != null) onPick(lat, lng)
-                },
+                onClick = { if (lat != null && lng != null) onPick(lat, lng) },
                 enabled = lat != null && lng != null,
             ) {
                 Text("Save")
@@ -528,9 +511,7 @@ private fun loadContactInfo(context: Context, uri: Uri): ContactInfo? {
         runCatching {
                 resolver
                     .query(uri, arrayOf(ContactsContract.Contacts._ID), null, null, null)
-                    ?.use { cursor ->
-                        if (cursor.moveToFirst()) cursor.getString(0) else null
-                    }
+                    ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
             }
             .getOrNull()
     val selectedId =

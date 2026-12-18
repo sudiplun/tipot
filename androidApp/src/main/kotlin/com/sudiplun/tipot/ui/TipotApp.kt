@@ -88,7 +88,10 @@ fun TipotApp(coreError: String?) {
         LocalDensity provides Density(density.density, settings.fontScale.toFloat())
     ) {
         MaterialTheme(colorScheme = colors) {
-            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background,
+            ) {
                 val currentStep = step
                 when {
                     coreError != null -> MessageScreen("Core error", coreError)
@@ -105,7 +108,10 @@ fun TipotApp(coreError: String?) {
                             modifier = Modifier.fillMaxSize().padding(24.dp),
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            Text("Cannot reach the core", style = MaterialTheme.typography.headlineSmall)
+                            Text(
+                                "Cannot reach the core",
+                                style = MaterialTheme.typography.headlineSmall,
+                            )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(loadError.orEmpty())
                             Spacer(modifier = Modifier.height(16.dp))
@@ -214,7 +220,8 @@ private fun SignedOutScreen(client: CoreClient, onDone: () -> Unit) {
         Spacer(modifier = Modifier.height(24.dp))
 
         when (mode) {
-            "signin", "signup" -> {
+            "signin",
+            "signup" -> {
                 AuthField(email, { email = it }, "Email")
                 Spacer(modifier = Modifier.height(12.dp))
                 AuthField(password, { password = it }, "Password", password = true)
@@ -257,7 +264,10 @@ private fun SignedOutScreen(client: CoreClient, onDone: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !busy,
                 ) {
-                    Text(if (mode == "signin") "Create a new account" else "I already have an account")
+                    Text(
+                        if (mode == "signin") "Create a new account"
+                        else "I already have an account"
+                    )
                 }
                 if (mode == "signin") {
                     TextButton(
@@ -372,7 +382,9 @@ private fun SignedOutScreen(client: CoreClient, onDone: () -> Unit) {
                         scope.launch {
                             busy = true
                             message = null
-                            runCatching { client.verifyOtp(email.trim(), token.trim(), "PASSWORD_RESET") }
+                            runCatching {
+                                    client.verifyOtp(email.trim(), token.trim(), "PASSWORD_RESET")
+                                }
                                 .onSuccess { outcome ->
                                     if (outcome.kind == "success") {
                                         mode = "resetPassword"
@@ -404,7 +416,13 @@ private fun SignedOutScreen(client: CoreClient, onDone: () -> Unit) {
                 ) {
                     Text("Resend code")
                 }
-                TextButton(onClick = { mode = "signin"; message = null }, enabled = !busy) {
+                TextButton(
+                    onClick = {
+                        mode = "signin"
+                        message = null
+                    },
+                    enabled = !busy,
+                ) {
                     Text("Back")
                 }
             }
@@ -452,15 +470,23 @@ private fun SignedOutScreen(client: CoreClient, onDone: () -> Unit) {
                 ) {
                     Text("Set new password")
                 }
-                TextButton(onClick = { mode = "signin"; message = null }, enabled = !busy) {
+                TextButton(
+                    onClick = {
+                        mode = "signin"
+                        message = null
+                    },
+                    enabled = !busy,
+                ) {
                     Text("Back")
                 }
             }
         }
-        info?.takeIf { mode == "signin" }?.let {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(text = it, style = MaterialTheme.typography.bodyMedium)
-        }
+        info
+            ?.takeIf { mode == "signin" }
+            ?.let {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(text = it, style = MaterialTheme.typography.bodyMedium)
+            }
         message?.let {
             Spacer(modifier = Modifier.height(12.dp))
             Text(

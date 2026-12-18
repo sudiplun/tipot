@@ -11,10 +11,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -125,9 +123,7 @@ fun SettingsScreen(
     LaunchedEffect(Unit) {
         runCatching {
                 val all = mutableListOf<Group>()
-                client.categories().forEach { category ->
-                    all += client.groups(category.id)
-                }
+                client.categories().forEach { category -> all += client.groups(category.id) }
                 all += client.groups("")
                 groups = all
             }
@@ -158,7 +154,8 @@ fun SettingsScreen(
                                     ?: ByteArray(0)
                             }
                         if (bytes.isEmpty()) throw IllegalStateException("backup file is empty")
-                        val temp = File(context.cacheDir, "restore_${System.currentTimeMillis()}.zip")
+                        val temp =
+                            File(context.cacheDir, "restore_${System.currentTimeMillis()}.zip")
                         withContext(Dispatchers.IO) { temp.writeBytes(bytes) }
                         val ok = client.restoreBackup(temp.absolutePath)
                         temp.delete()
@@ -180,10 +177,7 @@ fun SettingsScreen(
         }
     ) { padding ->
         Column(
-            modifier =
-                Modifier.fillMaxSize()
-                    .padding(padding)
-                    .verticalScroll(rememberScrollState())
+            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
         ) {
             if (busy) {
                 CircularProgressIndicator(modifier = Modifier.padding(8.dp).width(24.dp))
@@ -251,7 +245,8 @@ fun SettingsScreen(
                                         }
                                     },
                                     onFailure = {
-                                        alert = "Error" to "Authentication is not available or failed."
+                                        alert =
+                                            "Error" to "Authentication is not available or failed."
                                     },
                                 )
                             }
@@ -276,7 +271,8 @@ fun SettingsScreen(
                         TextButton(
                             onClick = {
                                 val next = ((settings.fontScale - 0.1) * 10 + 0.5).toInt() / 10.0
-                                if (next >= 0.7) persist { saveSetting(client, "fontScale", next.toString()) }
+                                if (next >= 0.7)
+                                    persist { saveSetting(client, "fontScale", next.toString()) }
                             }
                         ) {
                             Text("-")
@@ -285,7 +281,8 @@ fun SettingsScreen(
                         TextButton(
                             onClick = {
                                 val next = ((settings.fontScale + 0.1) * 10 + 0.5).toInt() / 10.0
-                                if (next <= 1.8) persist { saveSetting(client, "fontScale", next.toString()) }
+                                if (next <= 1.8)
+                                    persist { saveSetting(client, "fontScale", next.toString()) }
                             }
                         ) {
                             Text("+")
@@ -301,7 +298,9 @@ fun SettingsScreen(
                     } ?: "System",
                 trailing = {
                     if (settings.locale != null) {
-                        TextButton(onClick = { persist { saveSetting(client, "app_locale", null) } }) {
+                        TextButton(
+                            onClick = { persist { saveSetting(client, "app_locale", null) } }
+                        ) {
                             Text("Reset")
                         }
                     }
@@ -314,9 +313,7 @@ fun SettingsScreen(
                 trailing = {
                     if (settings.autoOpenGroupId.isNotEmpty()) {
                         TextButton(
-                            onClick = {
-                                persist { saveSetting(client, "autoopengroup", null) }
-                            }
+                            onClick = { persist { saveSetting(client, "autoopengroup", null) } }
                         ) {
                             Text("Clear")
                         }
@@ -331,10 +328,18 @@ fun SettingsScreen(
                         busy = true
                         runCatching {
                                 val path = client.createBackup()
-                                if (path == null) throw IllegalStateException("could not create backup")
-                                shareFile(context, path, "application/zip", "Here is the backup file")
+                                if (path == null)
+                                    throw IllegalStateException("could not create backup")
+                                shareFile(
+                                    context,
+                                    path,
+                                    "application/zip",
+                                    "Here is the backup file",
+                                )
                             }
-                            .onFailure { alert = "Error" to (it.message ?: "could not create backup") }
+                            .onFailure {
+                                alert = "Error" to (it.message ?: "could not create backup")
+                            }
                         busy = false
                     }
                 },
@@ -386,10 +391,12 @@ fun SettingsScreen(
                         Text(
                             text = label + if (settings.locale == code) "  ✓" else "",
                             modifier =
-                                Modifier.fillMaxWidth().clickable {
-                                    languageMenu = false
-                                    persist { saveSetting(client, "app_locale", code) }
-                                }.padding(vertical = 8.dp),
+                                Modifier.fillMaxWidth()
+                                    .clickable {
+                                        languageMenu = false
+                                        persist { saveSetting(client, "app_locale", code) }
+                                    }
+                                    .padding(vertical = 8.dp),
                         )
                     }
                 }
@@ -406,12 +413,16 @@ fun SettingsScreen(
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     groups.forEach { group ->
                         Text(
-                            text = group.title + if (settings.autoOpenGroupId == group.id) "  ✓" else "",
+                            text =
+                                group.title +
+                                    if (settings.autoOpenGroupId == group.id) "  ✓" else "",
                             modifier =
-                                Modifier.fillMaxWidth().clickable {
-                                    groupMenu = false
-                                    persist { saveSetting(client, "autoopengroup", group.id) }
-                                }.padding(vertical = 8.dp),
+                                Modifier.fillMaxWidth()
+                                    .clickable {
+                                        groupMenu = false
+                                        persist { saveSetting(client, "autoopengroup", group.id) }
+                                    }
+                                    .padding(vertical = 8.dp),
                         )
                     }
                 }

@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
@@ -59,9 +57,7 @@ fun AccountScreen(
                 onDevices = { screen = "devices" },
                 onAccessKey = { screen = "accesskey" },
                 onChangePassword = { screen = "password" },
-                onSignOut = {
-                    onSignedOut()
-                },
+                onSignOut = { onSignedOut() },
                 onDismiss = onDismiss,
             )
     }
@@ -85,9 +81,7 @@ private fun OverviewScreen(
         scope.launch {
             loading = true
             failed = false
-            runCatching { client.plan() }
-                .onSuccess { status = it }
-                .onFailure { failed = true }
+            runCatching { client.plan() }.onSuccess { status = it }.onFailure { failed = true }
             loading = false
         }
     }
@@ -135,7 +129,10 @@ private fun OverviewScreen(
                     }
                     if (plan?.planExpired == true) {
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text("Plan expired. Renew to continue syncing.", color = MaterialTheme.colorScheme.error)
+                        Text(
+                            "Plan expired. Renew to continue syncing.",
+                            color = MaterialTheme.colorScheme.error,
+                        )
                     }
                     Spacer(modifier = Modifier.height(16.dp))
                     AccountRow("Manage devices", onDevices)
@@ -215,8 +212,14 @@ private fun DevicesScreen(client: CoreClient, timeFormat: String, onBack: () -> 
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(device.title.ifBlank { "Device" }, fontWeight = FontWeight.SemiBold)
-                            Text(formatDateTime(device.lastAt), style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                device.title.ifBlank { "Device" },
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                formatDateTime(device.lastAt),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         }
                         Text(
                             if (enabled) "Enabled" else "Disabled",
@@ -252,7 +255,8 @@ private fun DevicesScreen(client: CoreClient, timeFormat: String, onBack: () -> 
                     onClick = {
                         pending = null
                         scope.launch {
-                            val ok = runCatching { client.disableDevice(target.id) }.getOrDefault(false)
+                            val ok =
+                                runCatching { client.disableDevice(target.id) }.getOrDefault(false)
                             if (ok) {
                                 message = "Device disabled"
                                 reload()
