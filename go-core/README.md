@@ -13,7 +13,7 @@ Go core for the Tipot migration. It owns the parts that talk to Supabase: crypto
 | `auth` | Supabase Auth, device registration, keys, password rules, onboarding, plan status |
 | `sync` | Map push/fetch, file and thumbnail services, sync engine, realtime listener |
 | `server` | Local JSON API used by the clients |
-| `cmd/tipot-core` | HTTP daemon entry point |
+| `cmd/tipot-core` | HTTP daemon, CLI client, and Unix control socket entry point |
 | `mobile` | gomobile entry point that starts the HTTP API inside the Android app |
 
 ## Run
@@ -21,7 +21,8 @@ Go core for the Tipot migration. It owns the parts that talk to Supabase: crypto
 ```bash
 cd go-core
 go test ./...
-go run ./cmd/tipot-core -addr 127.0.0.1:8787 -db tipot.db
+go run ./cmd/tipot-core serve -addr 127.0.0.1:8787 -db tipot.db
+go run ./cmd/tipot-core socket -db tipot.db
 ```
 
 `SUPABASE_URL` and `SUPABASE_KEY` come from the environment or the nearest `.env` file. The daemon listens on loopback only by default.
@@ -80,7 +81,7 @@ go run ./cmd/tipot-core complete -addr 127.0.0.1:8787 <id>
 go run ./cmd/tipot-core delete -addr 127.0.0.1:8787 <id>
 ```
 
-All commands print JSON. `socket` starts the HTTP API and a Unix control socket at `$XDG_STATE_HOME/tipot/tipot.sock` (fallback `~/.local/state/tipot/tipot.sock`). It also writes `sync-status.json` in the same folder. The socket uses the same JSON-line protocol as the Omarchy plugin branch: `status`, `sync`, `list`, `groups`, `create`, `update`, `delete`, `complete`, `quit`.
+All commands print JSON. `socket` starts the HTTP API and a Unix control socket at `$XDG_STATE_HOME/tipot/tipot.sock` (fallback `~/.local/state/tipot/tipot.sock`). It also writes `sync-status.json` in the same folder. The socket uses the same JSON-line protocol as the Omarchy plugin in `omarchy-plugin/lun.tipot`: `status`, `sync`, `list`, `groups`, `create`, `update`, `delete`, `complete`, `quit`.
 
 ```bash
 go run ./cmd/tipot-core socket -db tipot.db
@@ -90,10 +91,19 @@ go run ./cmd/tipot-core socket -db tipot.db
 
 `scripts/build_go_core_android.sh` builds `androidApp/libs/tipotcore.aar` with gomobile. The AAR must be rebuilt after Go core changes. The Android app starts the core on `127.0.0.1:8787` and calls the HTTP API.
 
-## Not migrated yet
+## Android and desktop clients
+
+- Native Android in `androidApp/` embeds the core through `androidApp/libs/tipotcore.aar` and calls the HTTP API.
+- The Omarchy plugin in `omarchy-plugin/lun.tipot` calls the Unix control socket and reads `sync-status.json`.
+- The Rust GPUI desktop app is planned in `docs/RUST_GPUI_PLAN.md`. It will call the HTTP API and can share the same running core process as the plugin.
+- The legacy KMP app in `composeApp/` and `shared/` remains as a fallback until the native clients reach parity.
+
+## Known gaps
 
 - FTS search (`FtsManager`); the Go search uses `LIKE` on local rows.
 - UI translations, the logs screen, and launch-time app lock on Android. See `docs/ANDROID_UI_MAP.md`.
-- Rust GPUI desktop shell.
+- Rust GPUI desktop shell; no Rust crate exists yet.
+- Automatic background sync and realtime updates in the HTTP server; sync runs on manual trigger or socket `sync` for now.
+- XDG data and state path defaults for desktop and stable backup output paths.
 - Platform secure storage for Android Keystore and desktop secret storage; the core uses `0600` files.
-- Backup and restore archives, biometric lock, and media probes.
+- Image thumbnails on upload, audio waveform bars, drag reorder, and media probes.
