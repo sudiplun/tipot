@@ -15,3 +15,6 @@
 -dontwarn org.slf4j.**
 -dontwarn com.sun.jna.**
 -dontwarn org.maplibre.**
+
+-keep class go.** { *; }
+-keep class com.sudiplun.tipot.mobile.** { *; }
