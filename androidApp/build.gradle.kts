@@ -48,6 +48,11 @@ android {
         versionName = "1.0.0"
         buildConfigField("String", "SUPABASE_URL", "\"${envValue("SUPABASE_URL")}\"")
         buildConfigField("String", "SUPABASE_KEY", "\"${envValue("SUPABASE_KEY")}\"")
+        buildConfigField(
+            "String",
+            "GOOGLE_WEB_CLIENT_ID",
+            "\"${envValue("GOOGLE_WEB_CLIENT_ID")}\"",
+        )
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -99,4 +104,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.activity.core)
     implementation(libs.kotlinx.coroutines.android)
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 }

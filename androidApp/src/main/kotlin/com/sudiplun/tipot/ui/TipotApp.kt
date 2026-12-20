@@ -1,5 +1,6 @@
 package com.sudiplun.tipot.ui
 
+import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -24,6 +26,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -41,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -51,6 +55,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.credentials.CredentialManager
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.sudiplun.tipot.BuildConfig
 import com.sudiplun.tipot.core.CoreClient
 import com.sudiplun.tipot.core.OnboardingStep
 import kotlinx.coroutines.CancellationException
@@ -268,8 +279,21 @@ private fun Progress(busy: Boolean, text: String) {
     }
 }
 
+private suspend fun googleIdToken(appContext: Context, serverClientId: String): String {
+    val option =
+        GetGoogleIdOption.Builder()
+            .setServerClientId(serverClientId)
+            .setFilterByAuthorizedAccounts(false)
+            .setAutoSelectEnabled(false)
+            .build()
+    val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+    val result = CredentialManager.create(appContext).getCredential(appContext, request)
+    return GoogleIdTokenCredential.createFrom(result.credential.data).idToken
+}
+
 @Composable
 private fun SignedOutScreen(client: CoreClient, onClose: () -> Unit, onDone: () -> Unit) {
+    val appContext = LocalContext.current
     val scope = rememberCoroutineScope()
     var mode by remember { mutableStateOf("signin") }
     var email by remember { mutableStateOf("") }
@@ -310,6 +334,44 @@ private fun SignedOutScreen(client: CoreClient, onClose: () -> Unit, onDone: () 
                     )
                 }
                 message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                busy = true
+                                message = null
+                                runCatching {
+                                        googleIdToken(appContext, BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                                    }
+                                    .onSuccess { idToken ->
+                                        runCatching { client.signInWithGoogle(idToken) }
+                                            .onSuccess { outcome ->
+                                                if (outcome.kind == "success") onDone()
+                                                else message = outcome.reason ?: outcome.kind
+                                            }
+                                            .onFailure {
+                                                if (it is CancellationException) throw it
+                                                message = it.message ?: "request failed"
+                                            }
+                                    }
+                                    .onFailure { error ->
+                                        if (error is CancellationException) throw error
+                                        if (error !is GetCredentialCancellationException) {
+                                            message =
+                                                if (error is GetCredentialException)
+                                                    "Google sign-in failed: ${error.type}"
+                                                else error.message ?: "Google sign-in failed"
+                                        }
+                                    }
+                                busy = false
+                            }
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Continue with Google")
+                    }
+                }
                 Button(
                     onClick = {
                         if (mode == "signup" && password != confirm) {
@@ -622,6 +684,7 @@ private fun RegisterDeviceScreen(client: CoreClient, onClose: () -> Unit, onDone
 
 @Composable
 private fun ChooseKeyTypeScreen(client: CoreClient, onClose: () -> Unit, onDone: () -> Unit) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var welcomed by remember { mutableStateOf(false) }
     var agreed by remember { mutableStateOf(false) }
@@ -646,6 +709,15 @@ private fun ChooseKeyTypeScreen(client: CoreClient, onClose: () -> Unit, onDone:
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                TextButton(onClick = { copyText(context, words.orEmpty()) }) {
+                    Icon(
+                        Icons.Filled.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.size(8.dp))
+                    Text("Copy words")
+                }
                 Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("Next") }
             }
         !welcomed ->

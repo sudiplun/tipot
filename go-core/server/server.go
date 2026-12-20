@@ -135,6 +135,7 @@ func (s *Server) Handler() http.Handler {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("POST /v1/auth/signin", s.handleSignIn)
+	mux.HandleFunc("POST /v1/auth/google", s.handleGoogle)
 	mux.HandleFunc("POST /v1/auth/signup", s.handleSignUp)
 	mux.HandleFunc("POST /v1/auth/verify", s.handleVerify)
 	mux.HandleFunc("POST /v1/auth/resend", s.handleResend)
@@ -240,6 +241,17 @@ func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.Account.SignIn(body.Email, body.Password))
+}
+
+func (s *Server) handleGoogle(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		IdToken string `json:"idToken"`
+	}
+	if err := decodeBody(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.Account.SignInWithGoogle(body.IdToken))
 }
 
 func (s *Server) handleSignUp(w http.ResponseWriter, r *http.Request) {

@@ -257,6 +257,10 @@ class CoreClient(private val baseUrl: String = "http://127.0.0.1:8787") {
         )
     }
 
+    suspend fun signInWithGoogle(idToken: String): Outcome = io {
+        parseOutcome(request("POST", "/v1/auth/google", JSONObject().put("idToken", idToken)))
+    }
+
     suspend fun verifyOtp(email: String, token: String, purpose: String): Outcome = io {
         parseOutcome(
             request(

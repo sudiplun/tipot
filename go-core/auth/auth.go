@@ -430,6 +430,27 @@ func (g *Gateway) SignUp(email, password string) AuthOutcome {
 	return AuthSuccess
 }
 
+func (g *Gateway) SignInWithIdToken(provider, idToken string) AuthOutcome {
+	status, body, err := g.request(http.MethodPost, "/auth/v1/token?grant_type=id_token", map[string]string{
+		"provider": provider,
+		"id_token": idToken,
+	}, "")
+	if err != nil {
+		return mapAuthError(err, false)
+	}
+	session, err := g.sessionFromResponse(status, body)
+	if err != nil {
+		return mapAuthError(err, false)
+	}
+	if session.UserID == "" {
+		return AuthFailed("no session")
+	}
+	if err := g.saveSession(session); err != nil {
+		return AuthFailed(err.Error())
+	}
+	return AuthSuccess
+}
+
 func (g *Gateway) VerifyOtp(email, token string, purpose OtpPurpose) AuthOutcome {
 	otpType := "signup"
 	if purpose == OtpPasswordReset {
@@ -1101,6 +1122,14 @@ func (a *AccountService) SignIn(email, password string) AuthOutcome {
 
 func (a *AccountService) SignUp(email, password string) AuthOutcome {
 	outcome := a.Auth.SignUp(strings.TrimSpace(email), password)
+	if outcome.Kind == AuthSuccess.Kind {
+		_, _ = a.Devices.DeviceID()
+	}
+	return outcome
+}
+
+func (a *AccountService) SignInWithGoogle(idToken string) AuthOutcome {
+	outcome := a.Auth.SignInWithIdToken("google", idToken)
 	if outcome.Kind == AuthSuccess.Kind {
 		_, _ = a.Devices.DeviceID()
 	}
