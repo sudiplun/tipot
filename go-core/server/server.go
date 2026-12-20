@@ -155,6 +155,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/account/access-key", s.handleAccessKeyWords)
 	mux.HandleFunc("POST /v1/sync/trigger", s.handleSyncTrigger)
 	mux.HandleFunc("GET /v1/sync/status", s.handleSyncStatus)
+	mux.HandleFunc("GET /v1/preferences", s.handlePreferences)
 	mux.HandleFunc("GET /v1/preferences/{key}", s.handleGetPreference)
 	mux.HandleFunc("PUT /v1/preferences/{key}", s.handlePutPreference)
 	mux.HandleFunc("DELETE /v1/preferences/{key}", s.handleDeletePreference)
@@ -193,6 +194,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/notes/trash", s.handleTrash)
 	mux.HandleFunc("GET /v1/notes/recent", s.handleRecentNotes)
 	mux.HandleFunc("GET /v1/notes/dnd-category", s.handleDndCategory)
+	mux.HandleFunc("GET /v1/notes/previews", s.handlePreviews)
 	mux.HandleFunc("POST /v1/notes/items/{id}/type", s.handleSetItemType)
 	mux.HandleFunc("POST /v1/notes/items/{id}/move", s.handleMoveItem)
 	mux.HandleFunc("POST /v1/notes/media", s.handleMediaUpload)
@@ -577,6 +579,15 @@ func (s *Server) handleSyncStatus(w http.ResponseWriter, r *http.Request) {
 	status := s.lastStatus
 	s.mu.Unlock()
 	writeJSON(w, http.StatusOK, status)
+}
+
+func (s *Server) handlePreferences(w http.ResponseWriter, r *http.Request) {
+	values, err := s.DB.AllPreferences()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, values)
 }
 
 func (s *Server) handleGetPreference(w http.ResponseWriter, r *http.Request) {

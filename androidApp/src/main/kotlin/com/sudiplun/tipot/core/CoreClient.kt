@@ -78,6 +78,8 @@ data class NoteItem(
         get() = type == 180010
 }
 
+data class PreviewRow(val groupId: String, val text: String, val type: Int)
+
 data class TrashData(
     val categories: List<Category>,
     val groups: List<Group>,
@@ -217,6 +219,18 @@ class CoreClient(private val baseUrl: String = "http://127.0.0.1:8787") {
     private fun parseItems(text: String): List<NoteItem> {
         val array = JSONArray(text)
         return (0 until array.length()).map { parseItem(array.getJSONObject(it)) }
+    }
+
+    private fun parsePreviews(text: String): Map<String, PreviewRow> {
+        val array = JSONArray(text)
+        val rows = mutableMapOf<String, PreviewRow>()
+        for (index in 0 until array.length()) {
+            val json = array.optJSONObject(index) ?: continue
+            val groupId = json.optString("group_id")
+            if (groupId.isEmpty()) continue
+            rows[groupId] = PreviewRow(groupId, json.optString("text"), json.optInt("type", 100000))
+        }
+        return rows
     }
 
     private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
@@ -648,6 +662,15 @@ class CoreClient(private val baseUrl: String = "http://127.0.0.1:8787") {
     }
 
     suspend fun starred(): List<NoteItem> = io { parseItems(request("GET", "/v1/notes/starred")) }
+
+    suspend fun previews(): Map<String, PreviewRow> = io {
+        parsePreviews(request("GET", "/v1/notes/previews"))
+    }
+
+    suspend fun preferences(): Map<String, String> = io {
+        val json = JSONObject(request("GET", "/v1/preferences"))
+        json.keys().asSequence().associateWith { json.optString(it) }
+    }
 
     suspend fun preference(key: String): String? = io {
         try {

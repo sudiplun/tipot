@@ -10,11 +10,19 @@ import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.net.Uri
 import android.provider.ContactsContract
+import android.provider.DocumentsContract
 import android.widget.MediaController
 import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,11 +33,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -64,11 +85,19 @@ import androidx.core.content.FileProvider
 import com.sudiplun.tipot.core.NoteItem
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 fun fileUri(context: Context, path: String): Uri =
     FileProvider.getUriForFile(context, context.packageName + ".files", File(path))
+
+fun captureImageUri(context: Context): Uri {
+    val dir = File(context.cacheDir, "captures").apply { mkdirs() }
+    val file = File(dir, "photo_${System.currentTimeMillis()}.jpg")
+    return FileProvider.getUriForFile(context, context.packageName + ".files", file)
+}
 
 fun openDocument(context: Context, path: String, mime: String?) {
     val intent = Intent(Intent.ACTION_VIEW)
@@ -321,10 +350,14 @@ fun ImageLauncher(content: @Composable (launch: () -> Unit) -> Unit) {
     content { launcher.launch(arrayOf("image/*")) }
 }
 
+fun recordingClock(elapsed: Long): String {
+    val seconds = elapsed / 1000L
+    return String.format(java.util.Locale.US, "%d:%02d", seconds / 60L, seconds % 60L)
+}
+
 @Composable
-fun AudioRecorderDialog(onDismiss: () -> Unit, onSaved: (String) -> Unit) {
+fun AudioRecordingBar(onCancel: () -> Unit, onSaved: (String) -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val file = remember { File(context.cacheDir, "recording_${System.currentTimeMillis()}.m4a") }
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var recording by remember { mutableStateOf(false) }
@@ -342,6 +375,7 @@ fun AudioRecorderDialog(onDismiss: () -> Unit, onSaved: (String) -> Unit) {
                 created.start()
                 recorder = created
                 recording = true
+                elapsed = 0L
                 error = null
             }
             .onFailure {
@@ -367,38 +401,116 @@ fun AudioRecorderDialog(onDismiss: () -> Unit, onSaved: (String) -> Unit) {
             else error = "recording is empty"
         } else {
             file.delete()
-            onDismiss()
+            onCancel()
         }
     }
 
     LaunchedEffect(recording) {
         while (recording) {
-            elapsed += 1000L
-            delay(1000)
+            delay(100)
+            elapsed += 100L
         }
     }
     LaunchedEffect(Unit) { start() }
+    DisposableEffect(Unit) { onDispose { runCatching { recorder?.release() } } }
 
-    AlertDialog(
-        onDismissRequest = { stop(false) },
-        title = { Text("Record audio") },
-        text = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Recording ${elapsed / 1000}s")
-                error?.let {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(it, color = MaterialTheme.colorScheme.error)
-                }
+    val blink by
+        rememberInfiniteTransition(label = "recording")
+            .animateFloat(
+                initialValue = 0.15f,
+                targetValue = 1f,
+                animationSpec =
+                    infiniteRepeatable(
+                        animation = tween(durationMillis = 550),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                label = "recordingDot",
+            )
+
+    Row(
+        modifier =
+            Modifier.fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = { stop(false) }) {
+            Icon(
+                Icons.Filled.Delete,
+                contentDescription = "Cancel recording",
+                tint = MaterialTheme.colorScheme.error,
+            )
+        }
+        Box(
+            modifier =
+                Modifier.size(10.dp)
+                    .graphicsLayer { alpha = if (recording) blink else 1f }
+                    .background(MaterialTheme.colorScheme.error, CircleShape)
+        )
+        Spacer(modifier = Modifier.size(8.dp))
+        Text(
+            recordingClock(elapsed),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.width(56.dp),
+        )
+        Column(modifier = Modifier.weight(1f).padding(horizontal = 8.dp)) {
+            Text(
+                if (error != null) "Recording failed"
+                else if (recording) "Recording audio" else "Paused",
+                style = MaterialTheme.typography.bodySmall,
+                color =
+                    if (error != null) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            error?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { stop(true) }, enabled = recording) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = { stop(false) }) { Text("Cancel") } },
-    )
+        }
+        Box(
+            modifier =
+                Modifier.size(44.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+                    .clickable(enabled = recording && error == null) { stop(true) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.AutoMirrored.Filled.Send,
+                contentDescription = "Send recording",
+                tint = MaterialTheme.colorScheme.onPrimary,
+            )
+        }
+    }
 }
 
-private fun currentLocation(context: Context): Pair<Double, Double>? {
+@Composable
+private fun ScreenPanel(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Filled.Close, contentDescription = "Close")
+                    }
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                }
+                content()
+            }
+        }
+    }
+}
+
+fun currentLocation(context: Context): Pair<Double, Double>? {
     val hasPermission =
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED ||
@@ -504,63 +616,75 @@ fun LocationPickerDialog(
 private fun linesToValues(text: String): List<String> =
     text.split('\n', ',').map { it.trim() }.filter { it.isNotEmpty() }
 
-private fun loadContactInfo(context: Context, uri: Uri): ContactInfo? {
-    val resolver = context.contentResolver
-    val projection =
-        arrayOf(
-            ContactsContract.Data.CONTACT_ID,
-            ContactsContract.Data.DISPLAY_NAME,
-            ContactsContract.CommonDataKinds.Phone.NUMBER,
-            ContactsContract.CommonDataKinds.Email.ADDRESS,
-            ContactsContract.CommonDataKinds.StructuredPostal.FORMATTED_ADDRESS,
-        )
-    val id =
-        runCatching {
-                resolver
-                    .query(uri, arrayOf(ContactsContract.Contacts._ID), null, null, null)
-                    ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-            }
-            .getOrNull()
-    val selectedId =
-        id
-            ?: runCatching { uri.lastPathSegment?.substringAfterLast('/') }.getOrNull()
-            ?: return null
-    val name = StringBuilder()
-    val phones = mutableListOf<String>()
-    val emails = mutableListOf<String>()
-    val addresses = mutableListOf<String>()
+private fun contactValues(
+    context: Context,
+    uri: Uri,
+    column: String,
+    idColumn: String,
+    contactId: String,
+): List<String> {
+    val values = mutableListOf<String>()
     runCatching {
-        resolver
-            .query(
-                ContactsContract.Data.CONTENT_URI,
-                projection,
-                ContactsContract.Data.CONTACT_ID + " = ?",
-                arrayOf(selectedId),
-                null,
-            )
+        context.contentResolver
+            .query(uri, arrayOf(column), idColumn + " = ?", arrayOf(contactId), null)
             ?.use { cursor ->
+                val index = cursor.getColumnIndexOrThrow(column)
                 while (cursor.moveToNext()) {
-                    val display = cursor.getString(1)
-                    if (!display.isNullOrEmpty()) {
-                        name.setLength(0)
-                        name.append(display)
-                    }
-                    cursor.getString(2)?.takeIf { it.isNotBlank() }?.let { phones.add(it) }
-                    cursor.getString(3)?.takeIf { it.isNotBlank() }?.let { emails.add(it) }
-                    cursor.getString(4)?.takeIf { it.isNotBlank() }?.let { addresses.add(it) }
+                    cursor.getString(index)?.takeIf { it.isNotBlank() }?.let { values.add(it) }
                 }
             }
     }
-    val displayName = name.toString().trim()
+    return values.distinct()
+}
+
+private fun readContact(context: Context, contactId: String): ContactInfo? {
+    var displayName = ""
+    runCatching {
+        context.contentResolver
+            .query(
+                ContactsContract.Contacts.CONTENT_URI,
+                arrayOf(ContactsContract.Contacts.DISPLAY_NAME_PRIMARY),
+                ContactsContract.Contacts._ID + " = ?",
+                arrayOf(contactId),
+                null,
+            )
+            ?.use { cursor ->
+                if (cursor.moveToFirst()) displayName = cursor.getString(0)?.trim().orEmpty()
+            }
+    }
+    val phones =
+        contactValues(
+            context,
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            ContactsContract.CommonDataKinds.Phone.NUMBER,
+            ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
+            contactId,
+        )
+    val emails =
+        contactValues(
+            context,
+            ContactsContract.CommonDataKinds.Email.CONTENT_URI,
+            ContactsContract.CommonDataKinds.Email.ADDRESS,
+            ContactsContract.CommonDataKinds.Email.CONTACT_ID,
+            contactId,
+        )
+    val addresses =
+        contactValues(
+            context,
+            ContactsContract.CommonDataKinds.StructuredPostal.CONTENT_URI,
+            ContactsContract.CommonDataKinds.StructuredPostal.FORMATTED_ADDRESS,
+            ContactsContract.CommonDataKinds.StructuredPostal.CONTACT_ID,
+            contactId,
+        )
     if (displayName.isEmpty() && phones.isEmpty() && emails.isEmpty()) return null
     val parts = displayName.split(" ", limit = 2)
     return ContactInfo(
         name = displayName,
         firstName = parts.firstOrNull().orEmpty(),
         lastName = parts.getOrNull(1).orEmpty(),
-        phones = phones.distinct(),
-        emails = emails.distinct(),
-        addresses = addresses.distinct(),
+        phones = phones,
+        emails = emails,
+        addresses = addresses,
     )
 }
 
@@ -570,7 +694,6 @@ fun ContactEditorDialog(
     onDismiss: () -> Unit,
     onSave: (ContactInfo) -> Unit,
 ) {
-    val context = LocalContext.current
     var name by remember { mutableStateOf(initial?.name.orEmpty()) }
     var first by remember { mutableStateOf(initial?.firstName.orEmpty()) }
     var last by remember { mutableStateOf(initial?.lastName.orEmpty()) }
@@ -578,23 +701,23 @@ fun ContactEditorDialog(
     var emails by remember { mutableStateOf(initial?.emails.orEmpty().joinToString("\n")) }
     var addresses by remember { mutableStateOf(initial?.addresses.orEmpty().joinToString("\n")) }
     var message by remember { mutableStateOf<String?>(null) }
-    val picker =
-        rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri ->
-            if (uri != null) {
-                val loaded = loadContactInfo(context, uri)
-                if (loaded != null) {
-                    name = loaded.name.orEmpty()
-                    first = loaded.firstName.orEmpty()
-                    last = loaded.lastName.orEmpty()
-                    phones = loaded.phones.joinToString("\n")
-                    emails = loaded.emails.joinToString("\n")
-                    addresses = loaded.addresses.joinToString("\n")
-                    message = null
-                } else {
-                    message = "Cannot read this contact"
-                }
-            }
-        }
+    var pickerOpen by remember { mutableStateOf(false) }
+
+    if (pickerOpen) {
+        ContactPickerDialog(
+            onDismiss = { pickerOpen = false },
+            onPick = { loaded ->
+                pickerOpen = false
+                name = loaded.name.orEmpty()
+                first = loaded.firstName.orEmpty()
+                last = loaded.lastName.orEmpty()
+                phones = loaded.phones.joinToString("\n")
+                emails = loaded.emails.joinToString("\n")
+                addresses = loaded.addresses.joinToString("\n")
+                message = null
+            },
+        )
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -602,7 +725,7 @@ fun ContactEditorDialog(
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { picker.launch(null) }) { Text("Pick contact") }
+                    TextButton(onClick = { pickerOpen = true }) { Text("Pick contact") }
                 }
                 OutlinedTextField(
                     value = name,
@@ -667,4 +790,386 @@ fun ContactEditorDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+data class ContactRow(val id: String, val name: String, val phone: String?)
+
+private fun loadContactRows(context: Context): List<ContactRow> {
+    val phones = mutableMapOf<String, String>()
+    runCatching {
+        context.contentResolver
+            .query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(
+                    ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER,
+                ),
+                null,
+                null,
+                null,
+            )
+            ?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val id = cursor.getString(0) ?: continue
+                    val number = cursor.getString(1)?.takeIf { it.isNotBlank() } ?: continue
+                    if (!phones.containsKey(id)) phones[id] = number
+                }
+            }
+    }
+    val names = linkedMapOf<String, String>()
+    runCatching {
+        context.contentResolver
+            .query(
+                ContactsContract.Contacts.CONTENT_URI,
+                arrayOf(
+                    ContactsContract.Contacts._ID,
+                    ContactsContract.Contacts.DISPLAY_NAME_PRIMARY,
+                ),
+                null,
+                null,
+                ContactsContract.Contacts.DISPLAY_NAME_PRIMARY + " ASC",
+            )
+            ?.use { cursor ->
+                val idIndex = cursor.getColumnIndexOrThrow(ContactsContract.Contacts._ID)
+                val nameIndex =
+                    cursor.getColumnIndexOrThrow(ContactsContract.Contacts.DISPLAY_NAME_PRIMARY)
+                while (cursor.moveToNext()) {
+                    val id = cursor.getString(idIndex) ?: continue
+                    names[id] = cursor.getString(nameIndex)?.trim().orEmpty()
+                }
+            }
+    }
+    return names
+        .map { (id, name) -> ContactRow(id, name.ifBlank { phones[id] ?: "Unknown" }, phones[id]) }
+        .sortedBy { it.name.lowercase() }
+}
+
+@Composable
+fun ContactPickerDialog(onDismiss: () -> Unit, onPick: (ContactInfo) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var rows by remember { mutableStateOf<List<ContactRow>?>(null) }
+    var query by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    val permissionLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) loading = true else message = "Contacts permission is required"
+        }
+
+    LaunchedEffect(Unit) {
+        val granted =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
+                PackageManager.PERMISSION_GRANTED
+        if (granted) loading = true
+        else permissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+    }
+
+    LaunchedEffect(loading) {
+        if (!loading) return@LaunchedEffect
+        rows = withContext(Dispatchers.IO) { loadContactRows(context) }
+        loading = false
+    }
+
+    val filtered =
+        remember(rows, query) {
+            val list = rows.orEmpty()
+            val needle = query.trim()
+            if (needle.isEmpty()) list
+            else list.filter { it.name.contains(needle, ignoreCase = true) }
+        }
+
+    ScreenPanel("Pick contact", onDismiss) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            placeholder = { Text("Search contacts") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        )
+        message?.let {
+            Text(
+                it,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            TextButton(
+                onClick = { permissionLauncher.launch(Manifest.permission.READ_CONTACTS) },
+                modifier = Modifier.padding(horizontal = 8.dp),
+            ) {
+                Text("Allow contacts")
+            }
+        }
+        if (loading && rows == null) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+            return@ScreenPanel
+        }
+        if (filtered.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(if (rows == null) "No contacts" else "No matching contacts")
+            }
+            return@ScreenPanel
+        }
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
+            items(count = filtered.size, key = { index -> filtered[index].id }) { index ->
+                val row = filtered[index]
+                Row(
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .clickable {
+                                scope.launch {
+                                    val info =
+                                        withContext(Dispatchers.IO) { readContact(context, row.id) }
+                                    if (info == null) message = "Cannot read this contact"
+                                    else onPick(info)
+                                }
+                            }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier =
+                            Modifier.size(40.dp)
+                                .background(
+                                    MaterialTheme.colorScheme.primaryContainer,
+                                    CircleShape,
+                                ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            row.name.take(1).uppercase(),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                    Spacer(modifier = Modifier.size(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(row.name, style = MaterialTheme.typography.bodyLarge)
+                        row.phone?.let {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+data class DeviceFile(val uri: Uri, val name: String, val size: Long, val modified: Long)
+
+private const val filesTreePrefs = "tipot.files"
+private const val filesTreeKey = "tree"
+
+private fun savedFilesTree(context: Context): Uri? {
+    val value =
+        context
+            .getSharedPreferences(filesTreePrefs, Context.MODE_PRIVATE)
+            .getString(filesTreeKey, null) ?: return null
+    return runCatching { Uri.parse(value) }.getOrNull()
+}
+
+private fun saveFilesTree(context: Context, uri: Uri?) {
+    context
+        .getSharedPreferences(filesTreePrefs, Context.MODE_PRIVATE)
+        .edit()
+        .putString(filesTreeKey, uri?.toString())
+        .apply()
+}
+
+private fun collectDocuments(
+    context: Context,
+    parent: Uri,
+    depth: Int,
+    into: MutableList<DeviceFile>,
+) {
+    if (depth > 6 || into.size >= 400) return
+    val documentId =
+        runCatching { DocumentsContract.getDocumentId(parent) }
+            .getOrElse { DocumentsContract.getTreeDocumentId(parent) }
+    val children = DocumentsContract.buildChildDocumentsUriUsingTree(parent, documentId)
+    runCatching {
+        context.contentResolver
+            .query(
+                children,
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE,
+                    DocumentsContract.Document.COLUMN_SIZE,
+                    DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                ),
+                null,
+                null,
+                null,
+            )
+            ?.use { cursor ->
+                val idIndex =
+                    cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameIndex =
+                    cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeIndex =
+                    cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                val sizeIndex = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_SIZE)
+                val dateIndex =
+                    cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                while (cursor.moveToNext() && into.size < 400) {
+                    val id = cursor.getString(idIndex) ?: continue
+                    val name = cursor.getString(nameIndex)?.takeIf { it.isNotBlank() } ?: continue
+                    val mime = cursor.getString(mimeIndex)
+                    if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        collectDocuments(
+                            context,
+                            DocumentsContract.buildChildDocumentsUriUsingTree(parent, id),
+                            depth + 1,
+                            into,
+                        )
+                    } else {
+                        into.add(
+                            DeviceFile(
+                                DocumentsContract.buildDocumentUriUsingTree(parent, id),
+                                name,
+                                cursor.getLong(sizeIndex),
+                                cursor.getLong(dateIndex),
+                            )
+                        )
+                    }
+                }
+            }
+    }
+}
+
+private fun loadDeviceFiles(context: Context): List<DeviceFile> {
+    val tree = savedFilesTree(context) ?: return emptyList()
+    val files = mutableListOf<DeviceFile>()
+    collectDocuments(context, tree, 0, files)
+    return files.sortedByDescending { it.modified }
+}
+
+@Composable
+fun FilePickerDialog(onDismiss: () -> Unit, onPick: (Uri) -> Unit, onSystemPicker: () -> Unit) {
+    val context = LocalContext.current
+    var files by remember { mutableStateOf<List<DeviceFile>?>(null) }
+    var query by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var tree by remember { mutableStateOf(savedFilesTree(context)) }
+    val folderLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+            saveFilesTree(context, uri)
+            tree = uri
+            loading = true
+        }
+
+    LaunchedEffect(Unit) { if (tree != null) loading = true }
+
+    LaunchedEffect(loading) {
+        if (!loading) return@LaunchedEffect
+        files = withContext(Dispatchers.IO) { loadDeviceFiles(context) }
+        loading = false
+    }
+
+    val filtered =
+        remember(files, query) {
+            val list = files.orEmpty()
+            val needle = query.trim()
+            if (needle.isEmpty()) list
+            else list.filter { it.name.contains(needle, ignoreCase = true) }
+        }
+
+    ScreenPanel("Files", onDismiss) {
+        if (tree == null) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        "Choose a folder to list its files",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Button(onClick = { folderLauncher.launch(null) }) { Text("Choose folder") }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TextButton(onClick = onSystemPicker) { Text("Open system file picker") }
+                }
+            }
+            return@ScreenPanel
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                placeholder = { Text("Search files") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { folderLauncher.launch(null) }) { Text("Folder") }
+        }
+        message?.let {
+            Text(
+                it,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+        if (loading && files == null) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+            return@ScreenPanel
+        }
+        if (filtered.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(if (files == null) "No files found" else "No matching files")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TextButton(onClick = onSystemPicker) { Text("Open system file picker") }
+                }
+            }
+            return@ScreenPanel
+        }
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
+            items(count = filtered.size, key = { index -> filtered[index].uri.toString() }) { index
+                ->
+                val file = filtered[index]
+                Row(
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .clickable { onPick(file.uri) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Filled.Description,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.size(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(file.name, style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            readableFileSize(file.size),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

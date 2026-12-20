@@ -64,7 +64,10 @@ suspend fun loadSettings(client: CoreClient): AppSettings = coroutineScope {
             "autoopengroup",
             "app_locale",
         )
-    val values = keys.map { key -> async { client.getPreference(key) } }.awaitAll()
+    val all = runCatching { client.preferences() }.getOrNull()
+    val values =
+        if (all != null) keys.map { key -> all[key] }
+        else keys.map { key -> async { client.getPreference(key) } }.awaitAll()
     val theme = values[0]
     val amoled = values[1]
     val fontScale = values[2]?.toDoubleOrNull() ?: 1.2

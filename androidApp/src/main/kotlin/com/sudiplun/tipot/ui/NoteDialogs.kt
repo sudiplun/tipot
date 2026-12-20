@@ -170,12 +170,10 @@ fun CategoryEditorDialog(
     onSave: (String, String) -> Unit,
     onArchive: (() -> Unit)? = null,
     onTrash: (() -> Unit)? = null,
-    onDelete: (() -> Unit)? = null,
 ) {
     var title by remember(category?.id) { mutableStateOf(category?.title ?: "") }
     var color by remember(category?.id) { mutableStateOf(category?.color ?: "#06b6d4") }
     var colorPicker by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
 
     fun submit() {
         val trimmed = title.trim()
@@ -232,11 +230,6 @@ fun CategoryEditorDialog(
                         }
                     }
                 }
-                if (onDelete != null) {
-                    TextButton(onClick = { confirmDelete = true }) {
-                        Text("Delete", color = MaterialTheme.colorScheme.error)
-                    }
-                }
             }
         }
     }
@@ -249,25 +242,6 @@ fun CategoryEditorDialog(
                 color = it
                 colorPicker = false
             },
-        )
-    }
-    if (confirmDelete && onDelete != null) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete category?") },
-            text = { Text("This deletes all groups and notes in it.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmDelete = false
-                        onDelete()
-                        onDismiss()
-                    }
-                ) {
-                    Text("Delete")
-                }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
     }
 }
@@ -548,14 +522,12 @@ fun ItemEditorDialog(
     onMove: (String) -> Unit,
     onArchive: () -> Unit,
     onTrash: () -> Unit,
-    onDelete: () -> Unit,
     onPickLocation: () -> Unit,
     onEditContact: () -> Unit,
 ) {
     var text by remember(item.id) { mutableStateOf(item.text) }
     var saved by remember(item.id) { mutableStateOf(item.text.trim()) }
     var mediaTitle by remember(item.id) { mutableStateOf(mediaInfo(item.data)?.title.orEmpty()) }
-    var confirmDelete by remember { mutableStateOf(false) }
     var pickGroup by remember { mutableStateOf(false) }
     val isTask = item.type == ITEM_TASK || item.type == ITEM_COMPLETED_TASK
     val completed = item.type == ITEM_COMPLETED_TASK
@@ -621,26 +593,6 @@ fun ItemEditorDialog(
         return
     }
 
-    if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete note?") },
-            text = { Text("This note is permanently deleted.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmDelete = false
-                        onDelete()
-                        onDismiss()
-                    }
-                ) {
-                    Text("Delete")
-                }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
-        )
-        return
-    }
     if (pickGroup) {
         AlertDialog(
             onDismissRequest = { pickGroup = false },
@@ -756,11 +708,6 @@ fun ItemEditorDialog(
                         }
                     ) {
                         Text("Move to trash")
-                    }
-                }
-                Row {
-                    TextButton(onClick = { confirmDelete = true }) {
-                        Text("Delete", color = MaterialTheme.colorScheme.error)
                     }
                 }
             }

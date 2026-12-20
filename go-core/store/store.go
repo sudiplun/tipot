@@ -206,6 +206,23 @@ func (s *Store) GetPreference(key string) (string, bool, error) {
 	return value, true, nil
 }
 
+func (s *Store) AllPreferences() (map[string]string, error) {
+	rows, err := s.db.Query("SELECT id, value FROM preferences")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	values := map[string]string{}
+	for rows.Next() {
+		var key, value string
+		if err := rows.Scan(&key, &value); err != nil {
+			return nil, err
+		}
+		values[key] = value
+	}
+	return values, rows.Err()
+}
+
 func (s *Store) PutPreference(key, value string) error {
 	_, err := s.db.Exec(
 		"INSERT INTO preferences(id, value) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET value = excluded.value",

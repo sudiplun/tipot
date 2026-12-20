@@ -1,10 +1,14 @@
 package server
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/jpeg"
+	_ "image/png"
 	"io"
 	"mime"
 	"net/http"
@@ -182,6 +186,11 @@ func (s *Server) handleItems(w http.ResponseWriter, r *http.Request) {
 	writeNoteRows(w, rows, err)
 }
 
+func (s *Server) handlePreviews(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.Notes.PreviewItems()
+	writeNoteRows(w, rows, err)
+}
+
 func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		GroupID string         `json:"groupId"`
@@ -277,6 +286,50 @@ func randomMediaName(original string) string {
 	return hex.EncodeToString(buf) + ext
 }
 
+func imageThumbnail(data []byte) ([]byte, *float64) {
+	source, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, nil
+	}
+	bounds := source.Bounds()
+	width := bounds.Dx()
+	height := bounds.Dy()
+	if width <= 0 || height <= 0 {
+		return nil, nil
+	}
+	aspect := float64(width) / float64(height)
+	const longest = 320
+	scale := 1.0
+	if width > longest || height > longest {
+		if width >= height {
+			scale = float64(longest) / float64(width)
+		} else {
+			scale = float64(longest) / float64(height)
+		}
+	}
+	targetWidth := int(float64(width) * scale)
+	targetHeight := int(float64(height) * scale)
+	if targetWidth < 1 {
+		targetWidth = 1
+	}
+	if targetHeight < 1 {
+		targetHeight = 1
+	}
+	thumb := image.NewRGBA(image.Rect(0, 0, targetWidth, targetHeight))
+	for y := 0; y < targetHeight; y++ {
+		sourceY := bounds.Min.Y + y*height/targetHeight
+		for x := 0; x < targetWidth; x++ {
+			sourceX := bounds.Min.X + x*width/targetWidth
+			thumb.Set(x, y, source.At(sourceX, sourceY))
+		}
+	}
+	var buffer bytes.Buffer
+	if err := jpeg.Encode(&buffer, thumb, &jpeg.Options{Quality: 72}); err != nil {
+		return nil, nil
+	}
+	return buffer.Bytes(), &aspect
+}
+
 func (s *Server) handleMediaUpload(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(64 << 20); err != nil {
 		writeError(w, http.StatusBadRequest, err)
@@ -332,7 +385,12 @@ func (s *Server) handleMediaUpload(w http.ResponseWriter, r *http.Request) {
 	if raw := r.FormValue("replyTo"); strings.TrimSpace(raw) != "" {
 		_ = json.Unmarshal([]byte(raw), &replyTo)
 	}
-	row, err := s.Notes.CreateMediaItem(groupId, kind, fileName, mimeType, title, path, int64(len(data)), nil, "", nil, replyTo)
+	var thumbnail []byte
+	var aspect *float64
+	if kind == "image" {
+		thumbnail, aspect = imageThumbnail(data)
+	}
+	row, err := s.Notes.CreateMediaItem(groupId, kind, fileName, mimeType, title, path, int64(len(data)), aspect, "", thumbnail, replyTo)
 	writeNoteRow(w, row, err)
 }
 

@@ -185,6 +185,13 @@ func (s *Service) Items(groupID string) ([]map[string]any, error) {
 	)
 }
 
+func (s *Service) PreviewItems() ([]map[string]any, error) {
+	return queryMaps(
+		s.DB.DB(),
+		"SELECT group_id, text, type, MAX(at) AS at FROM item WHERE archived_at = 0 AND trashed_at = 0 GROUP BY group_id",
+	)
+}
+
 func (s *Service) StarredItems() ([]map[string]any, error) {
 	return queryMaps(
 		s.DB.DB(),

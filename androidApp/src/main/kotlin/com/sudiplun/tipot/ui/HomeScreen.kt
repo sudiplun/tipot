@@ -22,6 +22,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -60,9 +62,15 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Reorder
@@ -110,12 +118,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -190,27 +201,20 @@ private fun mediaKind(mime: String): String =
         else -> "document"
     }
 
-private suspend fun loadPreviews(client: CoreClient, groups: List<Group>): Map<String, String> =
-    coroutineScope {
-        groups
-            .map { group ->
-                async {
-                    val last = runCatching { client.items(group.id).firstOrNull() }.getOrNull()
-                    val preview =
-                        when {
-                            last == null -> "Empty note"
-                            last.type == ITEM_TEXT ||
-                                last.type == ITEM_TASK ||
-                                last.type == ITEM_COMPLETED_TASK ->
-                                last.text.ifBlank { "Empty note" }
-                            else -> typeLabel(last.type)
-                        }
-                    group.id to preview
-                }
+private suspend fun loadPreviews(client: CoreClient, groups: List<Group>): Map<String, String> {
+    val rows = runCatching { client.previews() }.getOrDefault(emptyMap())
+    return groups.associate { group ->
+        val row = rows[group.id]
+        val preview =
+            when {
+                row == null -> "Empty note"
+                row.type == ITEM_TEXT || row.type == ITEM_TASK || row.type == ITEM_COMPLETED_TASK ->
+                    row.text.ifBlank { "Empty note" }
+                else -> typeLabel(row.type)
             }
-            .awaitAll()
-            .toMap()
+        group.id to preview
     }
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -258,6 +262,9 @@ fun HomeScreen(
     var recordingOpen by remember { mutableStateOf(false) }
     var locationCreateOpen by remember { mutableStateOf(false) }
     var contactCreateOpen by remember { mutableStateOf(false) }
+    var filePickerOpen by remember { mutableStateOf(false) }
+    var cameraUri by remember { mutableStateOf<Uri?>(null) }
+    val inputFocus = remember { FocusRequester() }
     var editingCategory by remember { mutableStateOf<Category?>(null) }
     var creatingGroup by remember { mutableStateOf(false) }
     var editingGroup by remember { mutableStateOf<Group?>(null) }
@@ -271,6 +278,7 @@ fun HomeScreen(
     var entryOptions by remember { mutableStateOf<HomeEntryUi?>(null) }
     var goToDateOpen by remember { mutableStateOf(false) }
     var autoOpened by remember { mutableStateOf(false) }
+    var autoSyncAt by remember { mutableStateOf(0L) }
     var groupPreviews by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var categoryGroupCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
 
@@ -354,6 +362,14 @@ fun HomeScreen(
         }
     }
 
+    fun autoSync() {
+        if (!accountReady || offline) return
+        val now = System.currentTimeMillis()
+        if (now - autoSyncAt < 8000) return
+        autoSyncAt = now
+        scope.launch { runCatching { client.triggerSync() }.onSuccess { runCatching { reload() } } }
+    }
+
     fun runAction(done: (() -> Unit)? = null, action: suspend () -> Unit) {
         scope.launch {
             busy = true
@@ -362,7 +378,10 @@ fun HomeScreen(
                     action()
                     reload()
                 }
-                .onSuccess { done?.invoke() }
+                .onSuccess {
+                    autoSync()
+                    done?.invoke()
+                }
                 .onFailure {
                     if (it is CancellationException) throw it
                     message = it.message ?: "request failed"
@@ -398,6 +417,7 @@ fun HomeScreen(
                 message = it.message ?: "cannot load notes"
             }
         busy = false
+        autoSync()
     }
 
     LaunchedEffect(Unit) {
@@ -470,6 +490,12 @@ fun HomeScreen(
     }
 
     LaunchedEffect(trashTab) { selectedIds = emptySet() }
+
+    LaunchedEffect(selectedGroup?.id, items.size, busy, recordingOpen) {
+        if (selectedGroup != null && items.isEmpty() && !busy && !recordingOpen) {
+            runCatching { inputFocus.requestFocus() }
+        }
+    }
 
     fun toggleSelection(item: NoteItem) {
         selectedIds = if (item.id in selectedIds) selectedIds - item.id else selectedIds + item.id
@@ -713,6 +739,22 @@ fun HomeScreen(
     val filePicker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) uploadPicked(uri)
+        }
+    val cameraLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+            val uri = cameraUri
+            cameraUri = null
+            if (saved && uri != null) uploadPicked(uri)
+        }
+    val cameraPermission =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                val uri = captureImageUri(context)
+                cameraUri = uri
+                cameraLauncher.launch(uri)
+            } else {
+                message = "Camera permission required"
+            }
         }
     val micPermission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -1398,62 +1440,66 @@ fun HomeScreen(
                             }
                         else -> {
                             Column(modifier = Modifier.fillMaxSize()) {
-                                LazyColumn(
-                                    state = itemListState,
-                                    reverseLayout = true,
-                                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                                ) {
-                                    items(
-                                        count = itemRows.size,
-                                        key = { index ->
+                                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                    LazyColumn(
+                                        state = itemListState,
+                                        reverseLayout = true,
+                                        modifier = Modifier.fillMaxSize(),
+                                    ) {
+                                        items(
+                                            count = itemRows.size,
+                                            key = { index ->
+                                                when (val row = itemRows[index]) {
+                                                    is ItemListRow.Header -> "header-${row.title}"
+                                                    is ItemListRow.Entry -> row.item.id
+                                                }
+                                            },
+                                        ) { index ->
                                             when (val row = itemRows[index]) {
-                                                is ItemListRow.Header -> "header-${row.title}"
-                                                is ItemListRow.Entry -> row.item.id
-                                            }
-                                        },
-                                    ) { index ->
-                                        when (val row = itemRows[index]) {
-                                            is ItemListRow.Header -> DateHeader(row.title)
-                                            is ItemListRow.Entry -> {
-                                                val item = row.item
-                                                NoteCard(
-                                                    item = item,
-                                                    showTime = showDateTime,
-                                                    timeFormat = settings.timeFormat,
-                                                    selected = item.id in selectedIds,
-                                                    noteBorder = noteBorder,
-                                                    onClick = { openOrEdit(item) },
-                                                    onLongClick = { toggleSelection(item) },
-                                                    onToggleCompleted = { checked ->
-                                                        runAction {
-                                                            client.completeItem(item.id, checked)
-                                                        }
-                                                    },
-                                                    onPush = { triggerManualSync() },
-                                                    onReply = {
-                                                        replyingTo = item
-                                                        selectedIds = emptySet()
-                                                    },
-                                                    onJumpToReply = { targetId ->
-                                                        val index =
-                                                            itemRows.indexOfFirst { row ->
-                                                                row is ItemListRow.Entry &&
-                                                                    row.item.id == targetId
-                                                            }
-                                                        if (index >= 0) {
-                                                            scope.launch {
-                                                                itemListState.animateScrollToItem(
-                                                                    index
+                                                is ItemListRow.Header -> DateHeader(row.title)
+                                                is ItemListRow.Entry -> {
+                                                    val item = row.item
+                                                    NoteCard(
+                                                        item = item,
+                                                        showTime = showDateTime,
+                                                        timeFormat = settings.timeFormat,
+                                                        selected = item.id in selectedIds,
+                                                        noteBorder = noteBorder,
+                                                        onClick = { openOrEdit(item) },
+                                                        onLongClick = { toggleSelection(item) },
+                                                        onToggleCompleted = { checked ->
+                                                            runAction {
+                                                                client.completeItem(
+                                                                    item.id,
+                                                                    checked,
                                                                 )
                                                             }
-                                                        }
-                                                    },
-                                                )
+                                                        },
+                                                        onPush = { triggerManualSync() },
+                                                        onReply = {
+                                                            replyingTo = item
+                                                            selectedIds = emptySet()
+                                                        },
+                                                        onJumpToReply = { targetId ->
+                                                            val index =
+                                                                itemRows.indexOfFirst { row ->
+                                                                    row is ItemListRow.Entry &&
+                                                                        row.item.id == targetId
+                                                                }
+                                                            if (index >= 0) {
+                                                                scope.launch {
+                                                                    itemListState
+                                                                        .animateScrollToItem(index)
+                                                                }
+                                                            }
+                                                        },
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                     if (items.isEmpty() && !busy) {
-                                        item { EmptyHome() }
+                                        EmptyHome()
                                     }
                                 }
                                 if (selectedIds.isNotEmpty()) {
@@ -1540,33 +1586,44 @@ fun HomeScreen(
                                 } else {
                                     val group = selectedGroup
                                     if (group != null) {
-                                        BottomInputBar(
-                                            draft = draft,
-                                            taskMode = taskMode,
-                                            replyingTo = replyingTo,
-                                            onDraftChange = { draft = it },
-                                            onCancelReply = { replyingTo = null },
-                                            onAttach = { attachmentsOpen = true },
-                                            onMic = { startRecording() },
-                                            onSend = {
-                                                val text = draft.trim()
-                                                if (text.isNotEmpty()) {
-                                                    val reply = replyingTo?.let(::replyJson)
-                                                    draft = ""
-                                                    replyingTo = null
-                                                    runAction {
-                                                        client.createItem(
-                                                            groupId = group.id,
-                                                            text = text,
-                                                            type =
-                                                                if (taskMode) ITEM_TASK
-                                                                else ITEM_TEXT,
-                                                            replyTo = reply,
-                                                        )
+                                        if (recordingOpen) {
+                                            AudioRecordingBar(
+                                                onCancel = { recordingOpen = false },
+                                                onSaved = { path ->
+                                                    recordingOpen = false
+                                                    uploadAudio(path)
+                                                },
+                                            )
+                                        } else {
+                                            BottomInputBar(
+                                                draft = draft,
+                                                taskMode = taskMode,
+                                                replyingTo = replyingTo,
+                                                focusRequester = inputFocus,
+                                                onDraftChange = { draft = it },
+                                                onCancelReply = { replyingTo = null },
+                                                onAttach = { attachmentsOpen = true },
+                                                onMic = { startRecording() },
+                                                onSend = {
+                                                    val text = draft.trim()
+                                                    if (text.isNotEmpty()) {
+                                                        val reply = replyingTo?.let(::replyJson)
+                                                        draft = ""
+                                                        replyingTo = null
+                                                        runAction {
+                                                            client.createItem(
+                                                                groupId = group.id,
+                                                                text = text,
+                                                                type =
+                                                                    if (taskMode) ITEM_TASK
+                                                                    else ITEM_TEXT,
+                                                                replyTo = reply,
+                                                            )
+                                                        }
                                                     }
-                                                }
-                                            },
-                                        )
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1577,80 +1634,54 @@ fun HomeScreen(
     }
 
     if (attachmentsOpen) {
-        AlertDialog(
-            onDismissRequest = { attachmentsOpen = false },
-            title = { Text("Attach") },
-            text = {
-                Column {
-                    TextButton(
-                        onClick = {
-                            attachmentsOpen = false
-                            imagePicker.launch(arrayOf("image/*"))
-                        },
-                        modifier = Modifier.fillMaxWidth(),
+        ModalBottomSheet(onDismissRequest = { attachmentsOpen = false }) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    "Attach",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                )
+                AttachRow("Camera", Icons.Filled.PhotoCamera) {
+                    attachmentsOpen = false
+                    if (
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                            PackageManager.PERMISSION_GRANTED
                     ) {
-                        Text("Images")
-                    }
-                    TextButton(
-                        onClick = {
-                            attachmentsOpen = false
-                            filePicker.launch(arrayOf("*/*"))
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Files")
-                    }
-                    TextButton(
-                        onClick = {
-                            attachmentsOpen = false
-                            startRecording()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Audio")
-                    }
-                    TextButton(
-                        onClick = {
-                            attachmentsOpen = false
-                            locationCreateOpen = true
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Location")
-                    }
-                    TextButton(
-                        onClick = {
-                            attachmentsOpen = false
-                            contactCreateOpen = true
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Contact")
+                        val uri = captureImageUri(context)
+                        cameraUri = uri
+                        cameraLauncher.launch(uri)
+                    } else {
+                        cameraPermission.launch(Manifest.permission.CAMERA)
                     }
                 }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { attachmentsOpen = false }) { Text("Cancel") } },
-        )
-    }
-
-    if (recordingOpen) {
-        AudioRecorderDialog(
-            onDismiss = { recordingOpen = false },
-            onSaved = { path ->
-                recordingOpen = false
-                uploadAudio(path)
-            },
-        )
+                AttachRow("Photos", Icons.Filled.Image) {
+                    attachmentsOpen = false
+                    imagePicker.launch(arrayOf("image/*"))
+                }
+                AttachRow("Files", Icons.Filled.Folder) {
+                    attachmentsOpen = false
+                    filePickerOpen = true
+                }
+                AttachRow("Location", Icons.Filled.Place) {
+                    attachmentsOpen = false
+                    locationCreateOpen = true
+                }
+                AttachRow("Contact", Icons.Filled.Person) {
+                    attachmentsOpen = false
+                    contactCreateOpen = true
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+        }
     }
 
     if (locationCreateOpen) {
-        LocationPickerDialog(
+        MapPickerDialog(
             initial = null,
             onDismiss = { locationCreateOpen = false },
             onPick = { latitude, longitude ->
                 locationCreateOpen = false
-                val group = selectedGroup ?: return@LocationPickerDialog
+                val group = selectedGroup ?: return@MapPickerDialog
                 val reply = replyingTo?.let(::replyJson)
                 replyingTo = null
                 runAction {
@@ -1667,12 +1698,11 @@ fun HomeScreen(
     }
 
     if (contactCreateOpen) {
-        ContactEditorDialog(
-            initial = null,
+        ContactPickerDialog(
             onDismiss = { contactCreateOpen = false },
-            onSave = { info ->
+            onPick = { info ->
                 contactCreateOpen = false
-                val group = selectedGroup ?: return@ContactEditorDialog
+                val group = selectedGroup ?: return@ContactPickerDialog
                 val reply = replyingTo?.let(::replyJson)
                 replyingTo = null
                 runAction {
@@ -1684,6 +1714,20 @@ fun HomeScreen(
                         replyTo = reply,
                     )
                 }
+            },
+        )
+    }
+
+    if (filePickerOpen) {
+        FilePickerDialog(
+            onDismiss = { filePickerOpen = false },
+            onPick = { uri ->
+                filePickerOpen = false
+                uploadPicked(uri)
+            },
+            onSystemPicker = {
+                filePickerOpen = false
+                filePicker.launch(arrayOf("*/*"))
             },
         )
     }
@@ -1710,15 +1754,6 @@ fun HomeScreen(
             onTrash = {
                 runAction {
                     client.trashCategory(category.id)
-                    if (selectedCategory?.id == category.id) {
-                        selectedCategory = null
-                        level = "categories"
-                    }
-                }
-            },
-            onDelete = {
-                runAction {
-                    client.deleteCategory(category.id)
                     if (selectedCategory?.id == category.id) {
                         selectedCategory = null
                         level = "categories"
@@ -1787,7 +1822,6 @@ fun HomeScreen(
             onMove = { groupId -> runAction { client.moveItem(item.id, groupId) } },
             onArchive = { runAction { client.archiveItem(item.id) } },
             onTrash = { runAction { client.trashItem(item.id) } },
-            onDelete = { runAction { client.deleteItem(item.id) } },
             onPickLocation = {
                 editingItem = null
                 editingLocationItem = item
@@ -1799,7 +1833,7 @@ fun HomeScreen(
         )
     }
     editingLocationItem?.let { item ->
-        LocationPickerDialog(
+        MapPickerDialog(
             initial = locationInfo(item.data),
             onDismiss = { editingLocationItem = null },
             onPick = { latitude, longitude ->
@@ -2021,7 +2055,7 @@ fun HomeScreen(
 private fun EmptyHome() {
     Box(
         modifier = Modifier.fillMaxSize().padding(AppDimens.EmptyStateOuterPadding.dp),
-        contentAlignment = Alignment.CenterStart,
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             "No notes yet.",
@@ -2314,8 +2348,12 @@ private fun SelectionBar(
     val allStarred = items.isNotEmpty() && items.all { it.starred }
     val allPinned = items.isNotEmpty() && items.all { it.pinned }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).heightIn(min = 55.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier =
+            Modifier.fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 4.dp, vertical = 8.dp)
+                .heightIn(min = 55.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onClear) {
@@ -2381,10 +2419,39 @@ private fun SelectionBar(
 }
 
 @Composable
+private fun AttachRow(label: String, icon: ImageVector, onClick: () -> Unit) {
+    Row(
+        modifier =
+            Modifier.fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp)
+                .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier =
+                Modifier.size(40.dp)
+                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = label,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Spacer(modifier = Modifier.width(14.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@Composable
 private fun BottomInputBar(
     draft: String,
     taskMode: Boolean,
     replyingTo: NoteItem?,
+    focusRequester: FocusRequester,
     onDraftChange: (String) -> Unit,
     onCancelReply: () -> Unit,
     onAttach: () -> Unit,
@@ -2471,7 +2538,7 @@ private fun BottomInputBar(
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = { if (isTyping) onSend() }),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                     )
                 }
                 if (!isTyping) {
@@ -2536,7 +2603,10 @@ private fun NoteCard(
     val media = mediaInfo(item.data)
     val contact = contactInfo(item.data)
     val reply = remember(item.data) { replyInfo(item.data) }
-    val thumbnail = remember(item.thumbnail) { decodeThumbnail(item.thumbnail) }
+    val thumbnail =
+        remember(item.thumbnail, media?.path) {
+            decodeThumbnail(item.thumbnail) ?: decodeImageFile(media?.path)
+        }
     val audioSamples =
         rememberAudioSamples(if (item.type == ITEM_AUDIO && item.state != 50) media?.path else null)
     val density = LocalDensity.current
@@ -2813,8 +2883,9 @@ private fun NoteCard(
                         40,
                         50 -> {
                             Icon(
-                                Icons.Filled.Check,
-                                contentDescription = null,
+                                Icons.Filled.DoneAll,
+                                contentDescription = "Synced",
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(AppDimens.NoteMetaIconSize.dp),
                             )
                             Spacer(modifier = Modifier.width(AppDimens.NoteMetaTimeGap.dp))
@@ -2967,6 +3038,15 @@ private fun decodeThumbnail(encoded: String?): ImageBitmap? {
     return runCatching {
             val bytes = Base64.decode(encoded, Base64.DEFAULT)
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        }
+        .getOrNull()
+}
+
+private fun decodeImageFile(path: String?): ImageBitmap? {
+    if (path.isNullOrBlank()) return null
+    return runCatching {
+            val options = BitmapFactory.Options().apply { inSampleSize = 4 }
+            BitmapFactory.decodeFile(path, options)?.asImageBitmap()
         }
         .getOrNull()
 }
