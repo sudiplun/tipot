@@ -34,6 +34,7 @@ func writeNoteRows(w http.ResponseWriter, rows []map[string]any, err error) {
 }
 
 func (s *Server) handleCategories(w http.ResponseWriter, r *http.Request) {
+	_ = s.Notes.PurgeTrash()
 	rows, err := s.Notes.Categories()
 	writeNoteRows(w, rows, err)
 }
@@ -71,6 +72,16 @@ func (s *Server) handleArchiveCategory(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleRestoreCategory(w http.ResponseWriter, r *http.Request) {
 	row, err := s.Notes.RestoreCategory(r.PathValue("id"))
+	writeNoteRow(w, row, err)
+}
+
+func (s *Server) handleTrashCategory(w http.ResponseWriter, r *http.Request) {
+	row, err := s.Notes.TrashCategory(r.PathValue("id"))
+	writeNoteRow(w, row, err)
+}
+
+func (s *Server) handleUntrashCategory(w http.ResponseWriter, r *http.Request) {
+	row, err := s.Notes.UntrashCategory(r.PathValue("id"))
 	writeNoteRow(w, row, err)
 }
 
@@ -135,6 +146,16 @@ func (s *Server) handleArchiveGroup(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleRestoreGroup(w http.ResponseWriter, r *http.Request) {
 	row, err := s.Notes.RestoreGroup(r.PathValue("id"))
+	writeNoteRow(w, row, err)
+}
+
+func (s *Server) handleTrashGroup(w http.ResponseWriter, r *http.Request) {
+	row, err := s.Notes.TrashGroup(r.PathValue("id"))
+	writeNoteRow(w, row, err)
+}
+
+func (s *Server) handleUntrashGroup(w http.ResponseWriter, r *http.Request) {
+	row, err := s.Notes.UntrashGroup(r.PathValue("id"))
 	writeNoteRow(w, row, err)
 }
 
@@ -361,6 +382,16 @@ func (s *Server) handleRestoreItem(w http.ResponseWriter, r *http.Request) {
 	writeNoteRow(w, row, err)
 }
 
+func (s *Server) handleTrashItem(w http.ResponseWriter, r *http.Request) {
+	row, err := s.Notes.TrashItem(r.PathValue("id"))
+	writeNoteRow(w, row, err)
+}
+
+func (s *Server) handleUntrashItem(w http.ResponseWriter, r *http.Request) {
+	row, err := s.Notes.UntrashItem(r.PathValue("id"))
+	writeNoteRow(w, row, err)
+}
+
 func (s *Server) handleDeleteItem(w http.ResponseWriter, r *http.Request) {
 	deleted, err := s.Notes.DeleteItem(r.PathValue("id"))
 	if err != nil {
@@ -384,7 +415,20 @@ func (s *Server) handleStarredNotes(w http.ResponseWriter, r *http.Request) {
 	writeNoteRows(w, rows, err)
 }
 
-func (s *Server) handleTrash(w http.ResponseWriter, r *http.Request) {
+func (s *Server) writeCollection(w http.ResponseWriter, categories, groups, items []map[string]any, err error) {
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"categories": categories,
+		"groups":     groups,
+		"items":      items,
+	})
+}
+
+func (s *Server) handleArchive(w http.ResponseWriter, r *http.Request) {
+	_ = s.Notes.PurgeTrash()
 	categories, err := s.Notes.ArchivedCategories()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
@@ -405,4 +449,27 @@ func (s *Server) handleTrash(w http.ResponseWriter, r *http.Request) {
 		"groups":     groups,
 		"items":      items,
 	})
+}
+
+func (s *Server) handleTrash(w http.ResponseWriter, r *http.Request) {
+	if err := s.Notes.PurgeTrash(); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	categories, err := s.Notes.TrashedCategories()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	groups, err := s.Notes.TrashedGroups()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	items, err := s.Notes.TrashedItems()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	s.writeCollection(w, categories, groups, items, nil)
 }

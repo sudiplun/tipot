@@ -16,6 +16,7 @@
         android:name=".NoteSafeApplication"
         android:allowBackup="false"
         android:label="Tipot"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"

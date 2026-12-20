@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS category (
   color TEXT,
   position INTEGER,
   archived_at INTEGER,
+  trashed_at INTEGER DEFAULT 0,
   at INTEGER,
   state INTEGER,
   updated_at INTEGER,
@@ -45,6 +46,7 @@ CREATE TABLE IF NOT EXISTS itemgroup (
   pinned INTEGER,
   position INTEGER,
   archived_at INTEGER,
+  trashed_at INTEGER DEFAULT 0,
   color TEXT,
   at INTEGER,
   updated_at INTEGER,
@@ -60,6 +62,7 @@ CREATE TABLE IF NOT EXISTS item (
   starred INTEGER,
   pinned INTEGER,
   archived_at INTEGER,
+  trashed_at INTEGER DEFAULT 0,
   type INTEGER,
   data TEXT,
   at INTEGER,
@@ -140,7 +143,43 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
+	for _, table := range []string{"category", "itemgroup", "item"} {
+		if err := ensureColumn(db, table, "trashed_at", "INTEGER DEFAULT 0"); err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
 	return &Store{db: db}, nil
+}
+
+func ensureColumn(db *sql.DB, table, column, definition string) error {
+	rows, err := db.Query("PRAGMA table_info(" + table + ")")
+	if err != nil {
+		return err
+	}
+	found := false
+	for rows.Next() {
+		var cid, notNull, primaryKey int
+		var name, columnType string
+		var defaultValue sql.NullString
+		if err := rows.Scan(&cid, &name, &columnType, &notNull, &defaultValue, &primaryKey); err != nil {
+			rows.Close()
+			return err
+		}
+		if name == column {
+			found = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	if found {
+		return nil
+	}
+	_, err = db.Exec("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition)
+	return err
 }
 
 func (s *Store) SetMediaPaths(paths MediaPaths) {
@@ -764,6 +803,7 @@ func (s *Store) upsertCategoryTx(tx *sql.Tx, row map[string]any) error {
 	color := wire.GetString(row, "color", "#000000")
 	position := int64(wire.GetInt(row, "position", 0))
 	archivedAt := wire.GetLong(row, "archived_at", 0)
+	trashedAt := wire.GetLong(row, "trashed_at", 0)
 	at := wire.GetLong(row, "at", wire.NowMillis())
 	state := int64(wire.GetInt(row, "state", 0))
 	updatedAt := wire.GetLong(row, "updated_at", wire.NowMillis())
@@ -780,8 +820,8 @@ func (s *Store) upsertCategoryTx(tx *sql.Tx, row map[string]any) error {
 	err := tx.QueryRow("SELECT updated_at, thumbnail FROM category WHERE id = ?", id).Scan(&existingUpdated, &existingThumbnail)
 	if errors.Is(err, sql.ErrNoRows) {
 		_, err = tx.Exec(
-			"INSERT INTO category(id, profile_id, title, color, position, archived_at, at, state, updated_at, thumbnail) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-			id, profileID, title, color, position, archivedAt, at, state, updatedAt, thumbnail,
+			"INSERT INTO category(id, profile_id, title, color, position, archived_at, trashed_at, at, state, updated_at, thumbnail) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			id, profileID, title, color, position, archivedAt, trashedAt, at, state, updatedAt, thumbnail,
 		)
 		return err
 	}
@@ -795,8 +835,8 @@ func (s *Store) upsertCategoryTx(tx *sql.Tx, row map[string]any) error {
 		thumbnail = existingThumbnail.String
 	}
 	_, err = tx.Exec(
-		"UPDATE category SET profile_id = ?, title = ?, color = ?, position = ?, archived_at = ?, at = ?, state = ?, updated_at = ?, thumbnail = ? WHERE id = ?",
-		profileID, title, color, position, archivedAt, at, state, updatedAt, thumbnail, id,
+		"UPDATE category SET profile_id = ?, title = ?, color = ?, position = ?, archived_at = ?, trashed_at = ?, at = ?, state = ?, updated_at = ?, thumbnail = ? WHERE id = ?",
+		profileID, title, color, position, archivedAt, trashedAt, at, state, updatedAt, thumbnail, id,
 	)
 	return err
 }
@@ -831,6 +871,7 @@ func (s *Store) upsertGroupTx(tx *sql.Tx, row map[string]any) error {
 	pinned := int64(wire.GetInt(row, "pinned", 0))
 	position := int64(wire.GetInt(row, "position", 0))
 	archivedAt := wire.GetLong(row, "archived_at", 0)
+	trashedAt := wire.GetLong(row, "trashed_at", 0)
 	color := wire.GetString(row, "color", "#000000")
 	at := wire.GetLong(row, "at", wire.NowMillis())
 	updatedAt := wire.GetLong(row, "updated_at", wire.NowMillis())
@@ -848,8 +889,8 @@ func (s *Store) upsertGroupTx(tx *sql.Tx, row map[string]any) error {
 	err := tx.QueryRow("SELECT updated_at, thumbnail FROM itemgroup WHERE id = ?", id).Scan(&existingUpdated, &existingThumbnail)
 	if errors.Is(err, sql.ErrNoRows) {
 		_, err = tx.Exec(
-			"INSERT INTO itemgroup(id, category_id, title, pinned, position, archived_at, color, at, updated_at, thumbnail, data, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-			id, categoryID, title, pinned, position, archivedAt, color, at, updatedAt, thumbnail, data, state,
+			"INSERT INTO itemgroup(id, category_id, title, pinned, position, archived_at, trashed_at, color, at, updated_at, thumbnail, data, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			id, categoryID, title, pinned, position, archivedAt, trashedAt, color, at, updatedAt, thumbnail, data, state,
 		)
 		return err
 	}
@@ -863,8 +904,8 @@ func (s *Store) upsertGroupTx(tx *sql.Tx, row map[string]any) error {
 		thumbnail = existingThumbnail.String
 	}
 	_, err = tx.Exec(
-		"UPDATE itemgroup SET category_id = ?, title = ?, pinned = ?, position = ?, archived_at = ?, color = ?, at = ?, updated_at = ?, thumbnail = ?, data = ?, state = ? WHERE id = ?",
-		categoryID, title, pinned, position, archivedAt, color, at, updatedAt, thumbnail, data, state, id,
+		"UPDATE itemgroup SET category_id = ?, title = ?, pinned = ?, position = ?, archived_at = ?, trashed_at = ?, color = ?, at = ?, updated_at = ?, thumbnail = ?, data = ?, state = ? WHERE id = ?",
+		categoryID, title, pinned, position, archivedAt, trashedAt, color, at, updatedAt, thumbnail, data, state, id,
 	)
 	return err
 }
@@ -898,6 +939,7 @@ func (s *Store) upsertItemTx(tx *sql.Tx, row map[string]any) error {
 	starred := int64(wire.GetInt(row, "starred", 0))
 	pinned := int64(wire.GetInt(row, "pinned", 0))
 	archivedAt := wire.GetLong(row, "archived_at", 0)
+	trashedAt := wire.GetLong(row, "trashed_at", 0)
 	itemType := int64(wire.GetInt(row, "type", int(wire.ItemTypeText)))
 	if _, ok := wire.ItemTypeFromValue(int(itemType)); !ok {
 		itemType = int64(wire.ItemTypeText)
@@ -941,8 +983,8 @@ func (s *Store) upsertItemTx(tx *sql.Tx, row map[string]any) error {
 	err := tx.QueryRow("SELECT updated_at, thumbnail FROM item WHERE id = ?", id).Scan(&existingUpdated, &existingThumbnail)
 	if errors.Is(err, sql.ErrNoRows) {
 		if _, err := tx.Exec(
-			"INSERT INTO item(id, group_id, text, starred, pinned, archived_at, type, data, at, updated_at, thumbnail, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-			id, groupID, text, starred, pinned, archivedAt, itemType, dataValue, at, updatedAt, thumbnail, state,
+			"INSERT INTO item(id, group_id, text, starred, pinned, archived_at, trashed_at, type, data, at, updated_at, thumbnail, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			id, groupID, text, starred, pinned, archivedAt, trashedAt, itemType, dataValue, at, updatedAt, thumbnail, state,
 		); err != nil {
 			return err
 		}
@@ -953,8 +995,8 @@ func (s *Store) upsertItemTx(tx *sql.Tx, row map[string]any) error {
 			thumbnail = existingThumbnail.String
 		}
 		if _, err := tx.Exec(
-			"UPDATE item SET group_id = ?, text = ?, starred = ?, pinned = ?, archived_at = ?, type = ?, data = ?, at = ?, updated_at = ?, thumbnail = ?, state = ? WHERE id = ?",
-			groupID, text, starred, pinned, archivedAt, itemType, dataValue, at, updatedAt, thumbnail, state, id,
+			"UPDATE item SET group_id = ?, text = ?, starred = ?, pinned = ?, archived_at = ?, trashed_at = ?, type = ?, data = ?, at = ?, updated_at = ?, thumbnail = ?, state = ? WHERE id = ?",
+			groupID, text, starred, pinned, archivedAt, trashedAt, itemType, dataValue, at, updatedAt, thumbnail, state, id,
 		); err != nil {
 			return err
 		}

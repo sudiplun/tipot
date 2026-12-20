@@ -30,6 +30,10 @@ func StartCore(dbPath, secureDir, mediaDir, supabaseURL, supabaseKey, addr strin
 	if err != nil {
 		return err
 	}
+	if _, err := opened.Notes.SeedDefaults(); err != nil {
+		opened.Close()
+		return err
+	}
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
 		opened.Close()

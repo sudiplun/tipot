@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,12 +13,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -30,13 +40,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.sudiplun.tipot.core.CoreClient
 import com.sudiplun.tipot.core.Device
 import com.sudiplun.tipot.core.PlanStatus
+import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
@@ -63,6 +75,7 @@ fun AccountScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OverviewScreen(
     client: CoreClient,
@@ -76,12 +89,18 @@ private fun OverviewScreen(
     var loading by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<PlanStatus?>(null) }
+    var email by remember { mutableStateOf("") }
 
     fun reload() {
         scope.launch {
             loading = true
             failed = false
-            runCatching { client.plan() }.onSuccess { status = it }.onFailure { failed = true }
+            runCatching { client.plan() }
+                .onSuccess {
+                    status = it
+                    email = runCatching { client.email() }.getOrDefault("")
+                }
+                .onFailure { failed = true }
             loading = false
         }
     }
@@ -91,66 +110,102 @@ private fun OverviewScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Account") },
-                navigationIcon = { TextButton(onClick = onDismiss) { Text("Back") } },
+                title = { Text("Account", fontSize = AppDimens.AppBarTitleFontSize.sp) },
+                navigationIcon = { TextButton(onClick = onDismiss) { Text("\u2190") } },
             )
         }
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
+        Box(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
             when {
-                loading -> CircularProgressIndicator()
+                loading -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
                 failed ->
-                    Column {
-                        Text("Could not fetch account details.")
-                        Spacer(modifier = Modifier.height(12.dp))
-                        TextButton(onClick = ::reload) { Text("Retry") }
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Text("Could not fetch details")
+                        Button(onClick = ::reload) { Text("Retry") }
                     }
                 else -> {
                     val plan = status
-                    if (plan != null && plan.hasPlan) {
-                        Text("Storage usage", style = MaterialTheme.typography.titleMedium)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        val ratio =
-                            if (plan.totalStorageBytes > 0) {
-                                (plan.usedStorageBytes.toFloat() / plan.totalStorageBytes.toFloat())
-                                    .coerceIn(0f, 1f)
-                            } else 0f
-                        LinearProgressIndicator(
-                            progress = { ratio },
-                            modifier = Modifier.fillMaxWidth().height(10.dp),
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Text("Signed in as:", style = MaterialTheme.typography.titleMedium)
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            "${readableFileSize(plan.usedStorageBytes)} / ${readableFileSize(plan.totalStorageBytes)}",
+                            email,
+                            style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                         )
-                    } else {
-                        Text("No storage plan", style = MaterialTheme.typography.titleMedium)
-                    }
-                    if (plan?.planExpired == true) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            "Plan expired. Renew to continue syncing.",
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(16.dp))
-                    AccountRow("Manage devices", onDevices)
-                    if (plan?.keyType == "key") {
-                        AccountRow("View access key", onAccessKey)
-                    } else if (plan?.keyType == "password") {
-                        AccountRow("Change key password", onChangePassword)
-                    }
-                    Spacer(modifier = Modifier.height(16.dp))
-                    TextButton(
-                        onClick = {
-                            scope.launch {
-                                runCatching { client.signOut() }
-                                onSignOut()
-                            }
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+                        if (plan != null && plan.hasPlan) {
+                            Text("Storage Usage", style = MaterialTheme.typography.titleMedium)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            val ratio =
+                                if (plan.totalStorageBytes > 0) {
+                                    (plan.usedStorageBytes.toFloat() /
+                                            plan.totalStorageBytes.toFloat())
+                                        .coerceIn(0f, 1f)
+                                } else 0f
+                            LinearProgressIndicator(
+                                progress = { ratio },
+                                modifier = Modifier.fillMaxWidth().height(10.dp),
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                "${formatStorage(plan.usedStorageBytes)} / ${formatStorage(plan.totalStorageBytes)}",
+                                fontWeight = FontWeight.Bold,
+                            )
+                        } else {
+                            ListItem(headlineContent = { Text("Subscribe") })
                         }
-                    ) {
-                        Text("Sign out", color = MaterialTheme.colorScheme.error)
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+                        if (plan?.planExpired == true) {
+                            ListItem(
+                                headlineContent = {
+                                    Text(
+                                        "Plan expired. Renew to continue syncing.",
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            )
+                            HorizontalDivider()
+                        }
+                        ListItem(
+                            headlineContent = { Text("Manage devices") },
+                            trailingContent = { Text("\u203A") },
+                            modifier = Modifier.clickable(onClick = onDevices),
+                        )
+                        HorizontalDivider()
+                        if (plan?.keyType != null) {
+                            ListItem(
+                                headlineContent = {
+                                    Text(
+                                        if (plan.keyType == "key") "View access key"
+                                        else "Change key password"
+                                    )
+                                },
+                                trailingContent = { Text("\u203A") },
+                                modifier =
+                                    Modifier.clickable {
+                                        if (plan.keyType == "key") onAccessKey()
+                                        else onChangePassword()
+                                    },
+                            )
+                            HorizontalDivider()
+                        }
+                        ListItem(
+                            headlineContent = {
+                                Text("Sign Out", color = MaterialTheme.colorScheme.error)
+                            },
+                            modifier =
+                                Modifier.clickable {
+                                    scope.launch {
+                                        runCatching { client.signOut() }
+                                        onSignOut()
+                                    }
+                                },
+                        )
                     }
                 }
             }
@@ -158,25 +213,15 @@ private fun OverviewScreen(
     }
 }
 
-@Composable
-private fun AccountRow(label: String, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Text("›")
-    }
-}
-
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DevicesScreen(client: CoreClient, timeFormat: String, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     var loading by remember { mutableStateOf(true) }
     var devices by remember { mutableStateOf<List<Device>>(emptyList()) }
     var currentId by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<Device?>(null) }
-    var message by remember { mutableStateOf<String?>(null) }
 
     fun reload() {
         scope.launch {
@@ -184,7 +229,11 @@ private fun DevicesScreen(client: CoreClient, timeFormat: String, onBack: () -> 
             currentId = runCatching { client.getPreference("device_id") }.getOrNull()
             runCatching { client.devices() }
                 .onSuccess { devices = it }
-                .onFailure { message = it.message ?: "cannot load devices" }
+                .onFailure {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(it.message ?: "cannot load devices")
+                    }
+                }
             loading = false
         }
     }
@@ -192,76 +241,85 @@ private fun DevicesScreen(client: CoreClient, timeFormat: String, onBack: () -> 
     LaunchedEffect(Unit) { reload() }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Registered devices") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                title = { Text("Registered Devices", fontSize = AppDimens.AppBarTitleFontSize.sp) },
+                navigationIcon = { TextButton(onClick = onBack) { Text("\u2190") } },
             )
-        }
+        },
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
-            if (loading) {
-                CircularProgressIndicator()
-            } else {
-                message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (devices.isEmpty()) Text("No devices found.")
-                devices.forEach { device ->
-                    val enabled = device.status == 1
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                device.title.ifBlank { "Device" },
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                formatDateTime(device.lastAt),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                        Text(
-                            if (enabled) "Enabled" else "Disabled",
-                            color =
-                                if (enabled) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.error,
-                        )
-                        if (enabled) {
-                            TextButton(
-                                onClick = {
-                                    if (device.id == currentId) {
-                                        message = "You cannot remove this device."
-                                    } else {
-                                        pending = device
+        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+            when {
+                loading -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                devices.isEmpty() ->
+                    Text("No devices found", modifier = Modifier.align(Alignment.Center))
+                else ->
+                    LazyColumn(modifier = Modifier.fillMaxSize()) {
+                        items(count = devices.size, key = { index -> devices[index].id }) { index ->
+                            val device = devices[index]
+                            val enabled = device.status == 1
+                            ListItem(
+                                headlineContent = { Text(device.title.ifBlank { "Device" }) },
+                                supportingContent = {
+                                    Text(formatDateTime(device.lastAt, timeFormat))
+                                },
+                                trailingContent = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            if (enabled) "Enabled" else "Disabled",
+                                            color =
+                                                if (enabled) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.error,
+                                        )
+                                        if (enabled) {
+                                            TextButton(
+                                                onClick = {
+                                                    if (device.id == currentId) {
+                                                        scope.launch {
+                                                            snackbarHostState.showSnackbar(
+                                                                "You cannot remove this device."
+                                                            )
+                                                        }
+                                                    } else {
+                                                        pending = device
+                                                    }
+                                                }
+                                            ) {
+                                                Text(
+                                                    "Delete",
+                                                    color = MaterialTheme.colorScheme.error,
+                                                )
+                                            }
+                                        }
                                     }
-                                }
-                            ) {
-                                Text("Disable", color = MaterialTheme.colorScheme.error)
-                            }
+                                },
+                            )
+                            HorizontalDivider()
                         }
                     }
-                }
             }
         }
     }
     pending?.let { target ->
         AlertDialog(
             onDismissRequest = { pending = null },
-            title = { Text("Remove device?") },
-            text = { Text("This device will be disabled.") },
+            title = { Text("Confirm Remove") },
+            text = { Text("Are you sure? This will delete all the data on the device.") },
             confirmButton = {
                 TextButton(
                     onClick = {
                         pending = null
+                        loading = true
                         scope.launch {
                             val ok =
                                 runCatching { client.disableDevice(target.id) }.getOrDefault(false)
                             if (ok) {
-                                message = "Device disabled"
+                                snackbarHostState.showSnackbar("Device disabled!")
                                 reload()
                             } else {
-                                message = "Could not disable device. Try again."
+                                loading = false
+                                snackbarHostState.showSnackbar("Please try again")
                             }
                         }
                     }
@@ -274,11 +332,14 @@ private fun DevicesScreen(client: CoreClient, timeFormat: String, onBack: () -> 
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AccessKeyScreen(client: CoreClient, onBack: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     var loading by remember { mutableStateOf(true) }
-    var words by remember { mutableStateOf("") }
+    var words by remember { mutableStateOf<String?>(null) }
     var available by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -291,35 +352,44 @@ private fun AccessKeyScreen(client: CoreClient, onBack: () -> Unit) {
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Access key") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                title = { Text("Access Key", fontSize = AppDimens.AppBarTitleFontSize.sp) },
+                navigationIcon = { TextButton(onClick = onBack) { Text("\u2190") } },
             )
-        }
+        },
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
-            if (loading) {
-                CircularProgressIndicator()
-            } else if (!available || words.isBlank()) {
-                Text("Access key is not available on this device.")
-            } else {
-                Text(words, fontFamily = FontFamily.Monospace)
-                Spacer(modifier = Modifier.height(12.dp))
-                TextButton(
-                    onClick = {
-                        val clipboard =
-                            context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        clipboard?.setPrimaryClip(ClipData.newPlainText("Access key", words))
+        Column(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            when {
+                loading -> CircularProgressIndicator()
+                !available || words.isNullOrBlank() ->
+                    Text("Access key is not available on this device.")
+                else -> {
+                    val phrase = words.orEmpty()
+                    Text(phrase, style = MaterialTheme.typography.bodyLarge)
+                    OutlinedButton(
+                        onClick = {
+                            val clipboard =
+                                context.getSystemService(Context.CLIPBOARD_SERVICE)
+                                    as? ClipboardManager
+                            clipboard?.setPrimaryClip(ClipData.newPlainText("Access key", phrase))
+                            scope.launch { snackbarHostState.showSnackbar("Copied to clipboard") }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Copy")
                     }
-                ) {
-                    Text("Copy")
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChangePasswordScreen(client: CoreClient, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -331,69 +401,98 @@ private fun ChangePasswordScreen(client: CoreClient, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Change key password") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                title = {
+                    Text("Change key password", fontSize = AppDimens.AppBarTitleFontSize.sp)
+                },
+                navigationIcon = { TextButton(onClick = onBack) { Text("\u2190") } },
             )
         }
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             OutlinedTextField(
                 value = password,
-                onValueChange = { password = it },
-                label = { Text("New password") },
+                onValueChange = {
+                    password = it
+                    message = null
+                },
+                label = { Text("Enter key") },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(modifier = Modifier.height(8.dp))
             OutlinedTextField(
                 value = confirm,
-                onValueChange = { confirm = it },
+                onValueChange = {
+                    confirm = it
+                    message = null
+                },
                 label = { Text("Confirm password") },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                "At least 10 characters with upper case, lower case, a digit and a symbol.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            if (password != confirm && confirm.isNotEmpty()) {
-                Text("Passwords do not match.", color = MaterialTheme.colorScheme.error)
-            }
+            RuleCheckRow("At least 10 characters", password.length >= 10)
+            RuleCheckRow("At least one uppercase letter", password.any { it.isUpperCase() })
+            RuleCheckRow("At least one lowercase letter", password.any { it.isLowerCase() })
+            RuleCheckRow("At least one digit", password.any { it.isDigit() })
+            RuleCheckRow("At least one special character", password.any { !it.isLetterOrDigit() })
             message?.let {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(it, color = MaterialTheme.colorScheme.error)
+                Text(
+                    it,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
-            Spacer(modifier = Modifier.height(12.dp))
-            TextButton(
+            Button(
                 onClick = {
                     if (password != confirm) {
                         message = "Passwords do not match."
-                        return@TextButton
+                        return@Button
                     }
                     scope.launch {
                         busy = true
                         message = null
                         runCatching { client.changePasswordKey(password) }
                             .onSuccess { ok ->
-                                if (ok) {
-                                    message = "Password changed."
-                                    password = ""
-                                    confirm = ""
-                                } else {
-                                    message = "Could not change the password."
-                                }
+                                if (ok) onBack() else message = "Could not change the password."
                             }
-                            .onFailure { message = it.message ?: "request failed" }
+                            .onFailure {
+                                if (it is CancellationException) throw it
+                                message = it.message ?: "request failed"
+                            }
                         busy = false
                     }
                 },
-                enabled = !busy && password.isNotBlank() && confirm.isNotBlank(),
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("Submit")
             }
+            if (busy)
+                CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
         }
     }
+}
+
+@Composable
+private fun RuleCheckRow(label: String, satisfied: Boolean) {
+    Text(
+        text = "${if (satisfied) "\u2713" else "\u2022"} $label",
+        color =
+            if (satisfied) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+private fun formatStorage(bytes: Long): String {
+    if (bytes < 1024L) return "$bytes bytes"
+    val kb = bytes / 1024.0
+    if (kb < 1024.0) return String.format(Locale.US, "%.2f KB", kb)
+    val mb = kb / 1024.0
+    if (mb < 1024.0) return String.format(Locale.US, "%.2f MB", mb)
+    return String.format(Locale.US, "%.2f GB", mb / 1024.0)
 }

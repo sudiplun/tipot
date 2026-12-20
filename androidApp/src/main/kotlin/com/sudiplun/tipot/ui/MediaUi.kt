@@ -63,6 +63,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.sudiplun.tipot.core.NoteItem
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -343,7 +344,10 @@ fun AudioRecorderDialog(onDismiss: () -> Unit, onSaved: (String) -> Unit) {
                 recording = true
                 error = null
             }
-            .onFailure { error = it.message ?: "cannot start recording" }
+            .onFailure {
+                if (it is CancellationException) throw it
+                error = it.message ?: "cannot start recording"
+            }
     }
 
     fun stop(save: Boolean) {
@@ -354,7 +358,10 @@ fun AudioRecorderDialog(onDismiss: () -> Unit, onSaved: (String) -> Unit) {
                 current?.stop()
                 current?.release()
             }
-            .onFailure { error = it.message ?: "cannot stop recording" }
+            .onFailure {
+                if (it is CancellationException) throw it
+                error = it.message ?: "cannot stop recording"
+            }
         if (save) {
             if (file.exists() && file.length() > 0) onSaved(file.absolutePath)
             else error = "recording is empty"

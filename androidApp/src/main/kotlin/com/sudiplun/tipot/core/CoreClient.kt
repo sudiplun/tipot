@@ -40,6 +40,7 @@ data class Category(
     val color: String,
     val position: Int,
     val archived: Boolean,
+    val trashed: Boolean = false,
 )
 
 data class Group(
@@ -52,6 +53,7 @@ data class Group(
     val archived: Boolean,
     val data: String?,
     val state: Int,
+    val trashed: Boolean = false,
 )
 
 data class NoteItem(
@@ -67,6 +69,7 @@ data class NoteItem(
     val state: Int,
     val at: Long,
     val thumbnail: String?,
+    val trashed: Boolean = false,
 ) {
     val isTask: Boolean
         get() = type == 180000 || type == 180010
@@ -104,7 +107,6 @@ class CoreClient(private val baseUrl: String = "http://127.0.0.1:8787") {
         val code = connection.responseCode
         val stream = if (code in 200..299) connection.inputStream else connection.errorStream
         val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-        connection.disconnect()
         if (code !in 200..299) {
             val message =
                 runCatching { JSONObject(text).optString("error") }
@@ -162,6 +164,7 @@ class CoreClient(private val baseUrl: String = "http://127.0.0.1:8787") {
             color = json.optString("color"),
             position = json.optInt("position"),
             archived = json.optLong("archived_at") > 0,
+            trashed = json.optLong("trashed_at") > 0,
         )
 
     private fun parseGroup(json: JSONObject): Group =
@@ -173,6 +176,7 @@ class CoreClient(private val baseUrl: String = "http://127.0.0.1:8787") {
             position = json.optInt("position"),
             pinned = json.optInt("pinned") == 1,
             archived = json.optLong("archived_at") > 0,
+            trashed = json.optLong("trashed_at") > 0,
             data =
                 if (json.isNull("data")) null
                 else json.optString("data").takeIf { it.isNotEmpty() },
@@ -188,6 +192,7 @@ class CoreClient(private val baseUrl: String = "http://127.0.0.1:8787") {
             pinned = json.optInt("pinned") == 1,
             type = json.optInt("type", 100000),
             archived = json.optLong("archived_at") > 0,
+            trashed = json.optLong("trashed_at") > 0,
             updatedAt = json.optLong("updated_at"),
             data =
                 if (json.isNull("data")) null
@@ -297,6 +302,10 @@ class CoreClient(private val baseUrl: String = "http://127.0.0.1:8787") {
             .optBoolean("ok")
     }
 
+    suspend fun email(): String = io {
+        JSONObject(request("GET", "/v1/account/email")).optString("email")
+    }
+
     suspend fun plan(): PlanStatus = io {
         val json = JSONObject(request("GET", "/v1/account/plan"))
         PlanStatus(
@@ -361,6 +370,22 @@ class CoreClient(private val baseUrl: String = "http://127.0.0.1:8787") {
         )
     }
 
+    suspend fun trashCategory(id: String): Category = io {
+        parseCategory(
+            JSONObject(
+                request("POST", "/v1/notes/categories/" + encode(id) + "/trash", JSONObject())
+            )
+        )
+    }
+
+    suspend fun untrashCategory(id: String): Category = io {
+        parseCategory(
+            JSONObject(
+                request("POST", "/v1/notes/categories/" + encode(id) + "/untrash", JSONObject())
+            )
+        )
+    }
+
     suspend fun deleteCategory(id: String) {
         io { request("DELETE", "/v1/notes/categories/" + encode(id)) }
     }
@@ -397,6 +422,18 @@ class CoreClient(private val baseUrl: String = "http://127.0.0.1:8787") {
     suspend fun restoreGroup(id: String): Group = io {
         parseGroup(
             JSONObject(request("POST", "/v1/notes/groups/" + encode(id) + "/restore", JSONObject()))
+        )
+    }
+
+    suspend fun trashGroup(id: String): Group = io {
+        parseGroup(
+            JSONObject(request("POST", "/v1/notes/groups/" + encode(id) + "/trash", JSONObject()))
+        )
+    }
+
+    suspend fun untrashGroup(id: String): Group = io {
+        parseGroup(
+            JSONObject(request("POST", "/v1/notes/groups/" + encode(id) + "/untrash", JSONObject()))
         )
     }
 
@@ -532,7 +569,6 @@ class CoreClient(private val baseUrl: String = "http://127.0.0.1:8787") {
         val code = connection.responseCode
         val stream = if (code in 200..299) connection.inputStream else connection.errorStream
         val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-        connection.disconnect()
         if (code !in 200..299) {
             val message =
                 runCatching { JSONObject(text).optString("error") }
@@ -588,6 +624,18 @@ class CoreClient(private val baseUrl: String = "http://127.0.0.1:8787") {
     suspend fun restoreItem(id: String): NoteItem = io {
         parseItem(
             JSONObject(request("POST", "/v1/notes/items/" + encode(id) + "/restore", JSONObject()))
+        )
+    }
+
+    suspend fun trashItem(id: String): NoteItem = io {
+        parseItem(
+            JSONObject(request("POST", "/v1/notes/items/" + encode(id) + "/trash", JSONObject()))
+        )
+    }
+
+    suspend fun untrashItem(id: String): NoteItem = io {
+        parseItem(
+            JSONObject(request("POST", "/v1/notes/items/" + encode(id) + "/untrash", JSONObject()))
         )
     }
 
@@ -690,6 +738,19 @@ class CoreClient(private val baseUrl: String = "http://127.0.0.1:8787") {
                 )
             )
             .optBoolean("ok")
+    }
+
+    suspend fun archive(): TrashData = io {
+        val json = JSONObject(request("GET", "/v1/notes/archive"))
+        val categories = json.optJSONArray("categories") ?: JSONArray()
+        val groups = json.optJSONArray("groups") ?: JSONArray()
+        val items = json.optJSONArray("items") ?: JSONArray()
+        TrashData(
+            categories =
+                (0 until categories.length()).map { parseCategory(categories.getJSONObject(it)) },
+            groups = (0 until groups.length()).map { parseGroup(groups.getJSONObject(it)) },
+            items = (0 until items.length()).map { parseItem(items.getJSONObject(it)) },
+        )
     }
 
     suspend fun trash(): TrashData = io {

@@ -4,26 +4,32 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -35,16 +41,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.sudiplun.tipot.core.CoreClient
 import com.sudiplun.tipot.core.OnboardingStep
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 @Composable
@@ -54,17 +64,15 @@ fun TipotApp(coreError: String?) {
     var settings by remember { mutableStateOf(AppSettings()) }
     var step by remember { mutableStateOf<OnboardingStep?>(null) }
     var screen by remember { mutableStateOf("home") }
-    var loadError by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var reload by remember { mutableIntStateOf(0) }
+    var accountFlowOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(reload) {
-        loading = true
-        loadError = null
-        runCatching { client.step() }
-            .onSuccess { step = it }
-            .onFailure { loadError = it.message ?: "cannot reach core" }
-        runCatching { settings = loadSettings(client) }
+        coroutineScope {
+            launch { runCatching { settings = loadSettings(client) } }
+            launch { runCatching { step = client.step() } }
+        }
         loading = false
     }
 
@@ -74,28 +82,19 @@ fun TipotApp(coreError: String?) {
             "light" -> false
             else -> isSystemInDarkTheme()
         }
-    val colors =
-        if (darkMode) {
-            darkColorScheme(
-                background = if (settings.amoled) Color.Black else Color(0xFF141218),
-                surface = if (settings.amoled) Color.Black else Color(0xFF141218),
-            )
-        } else {
-            lightColorScheme()
-        }
+    val accountReady = step?.kind == "ready"
 
     CompositionLocalProvider(
         LocalDensity provides Density(density.density, settings.fontScale.toFloat())
     ) {
-        MaterialTheme(colorScheme = colors) {
+        TipotTheme(darkMode = darkMode, amoled = settings.amoled) {
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = MaterialTheme.colorScheme.background,
             ) {
-                val currentStep = step
                 when {
                     coreError != null -> MessageScreen("Core error", coreError)
-                    loading && currentStep == null ->
+                    loading ->
                         Column(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.Center,
@@ -103,65 +102,83 @@ fun TipotApp(coreError: String?) {
                         ) {
                             CircularProgressIndicator()
                         }
-                    loadError != null && currentStep == null ->
-                        Column(
-                            modifier = Modifier.fillMaxSize().padding(24.dp),
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Text(
-                                "Cannot reach the core",
-                                style = MaterialTheme.typography.headlineSmall,
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(loadError.orEmpty())
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Button(onClick = { reload++ }) { Text("Retry") }
-                        }
-                    currentStep == null -> CircularProgressIndicator()
-                    currentStep.kind == "signed_out" ->
-                        SignedOutScreen(client) {
-                            screen = "home"
-                            reload++
-                        }
-                    currentStep.kind == "register_device" ->
-                        RegisterDeviceScreen(client) { reload++ }
-                    currentStep.kind == "choose_key_type" ->
-                        ChooseKeyTypeScreen(client) { reload++ }
-                    currentStep.kind == "unlock_password" ||
-                        currentStep.kind == "unlock_access_key" ->
-                        UnlockScreen(client, currentStep) { reload++ }
+                    screen == "settings" ->
+                        SettingsScreen(
+                            client = client,
+                            settings = settings,
+                            darkMode = darkMode,
+                            onChanged = { settings = it },
+                            onDismiss = { screen = "home" },
+                        )
+                    screen == "account" ->
+                        AccountScreen(
+                            client = client,
+                            timeFormat = settings.timeFormat,
+                            onDismiss = { screen = "home" },
+                            onSignedOut = {
+                                screen = "home"
+                                reload++
+                            },
+                        )
                     else ->
-                        when (screen) {
-                            "settings" ->
-                                SettingsScreen(
-                                    client = client,
-                                    settings = settings,
-                                    darkMode = darkMode,
-                                    timeFormatForDisplay = settings.timeFormat,
-                                    onChanged = { settings = it },
-                                    onDismiss = { screen = "home" },
-                                )
-                            "account" ->
-                                AccountScreen(
-                                    client = client,
-                                    timeFormat = settings.timeFormat,
-                                    onDismiss = { screen = "home" },
-                                    onSignedOut = {
-                                        screen = "home"
-                                        reload++
-                                    },
-                                )
-                            else ->
-                                HomeScreen(
-                                    client = client,
-                                    settings = settings,
-                                    onOpenSettings = { screen = "settings" },
-                                    onOpenAccount = { screen = "account" },
-                                )
-                        }
+                        HomeScreen(
+                            client = client,
+                            settings = settings,
+                            accountReady = accountReady,
+                            onOpenSettings = { screen = "settings" },
+                            onOpenAccount = {
+                                if (accountReady) screen = "account"
+                                else {
+                                    accountFlowOpen = true
+                                    reload++
+                                }
+                            },
+                            onOpenAccountFlow = {
+                                accountFlowOpen = true
+                                reload++
+                            },
+                        )
+                }
+            }
+            if (accountFlowOpen && coreError == null) {
+                Dialog(
+                    onDismissRequest = { accountFlowOpen = false },
+                    properties = DialogProperties(usePlatformDefaultWidth = false),
+                ) {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        AccountFlow(
+                            client = client,
+                            step = step,
+                            onChanged = { reload++ },
+                            onClose = {
+                                accountFlowOpen = false
+                                reload++
+                            },
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AccountFlow(
+    client: CoreClient,
+    step: OnboardingStep?,
+    onChanged: () -> Unit,
+    onClose: () -> Unit,
+) {
+    when (step?.kind) {
+        "register_device" -> RegisterDeviceScreen(client, onClose, onChanged)
+        "choose_key_type" -> ChooseKeyTypeScreen(client, onClose, onChanged)
+        "unlock_password",
+        "unlock_access_key" -> UnlockScreen(client, step, onClose, onChanged)
+        "ready" -> {
+            LaunchedEffect(Unit) { onClose() }
+            AccountMessage()
+        }
+        else -> SignedOutScreen(client, onClose, onChanged)
     }
 }
 
@@ -177,12 +194,58 @@ private fun MessageScreen(title: String, message: String) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AccountScaffold(
+    title: String,
+    onClose: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(title, fontSize = AppDimens.AppBarTitleFontSize.sp) },
+                navigationIcon = {
+                    if (onClose != null) {
+                        IconButton(onClick = onClose) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                        }
+                    }
+                },
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier =
+                Modifier.fillMaxSize()
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun AccountMessage() {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        CircularProgressIndicator()
+        Text("Loading", modifier = Modifier.padding(16.dp), textAlign = TextAlign.Center)
+    }
+}
+
 @Composable
 private fun AuthField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
     password: Boolean = false,
+    keyboardType: KeyboardType = if (password) KeyboardType.Password else KeyboardType.Text,
 ) {
     OutlinedTextField(
         value = value,
@@ -192,15 +255,21 @@ private fun AuthField(
         modifier = Modifier.fillMaxWidth(),
         visualTransformation =
             if (password) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions =
-            KeyboardOptions(
-                keyboardType = if (password) KeyboardType.Password else KeyboardType.Text
-            ),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
     )
 }
 
 @Composable
-private fun SignedOutScreen(client: CoreClient, onDone: () -> Unit) {
+private fun Progress(busy: Boolean, text: String) {
+    if (!busy) return
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        CircularProgressIndicator(modifier = Modifier.size(16.dp))
+        Text(text, modifier = Modifier.padding(start = 8.dp))
+    }
+}
+
+@Composable
+private fun SignedOutScreen(client: CoreClient, onClose: () -> Unit, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     var mode by remember { mutableStateOf("signin") }
     var email by remember { mutableStateOf("") }
@@ -211,23 +280,42 @@ private fun SignedOutScreen(client: CoreClient, onDone: () -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
 
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(text = "Tipot", style = MaterialTheme.typography.headlineMedium)
-        Text(text = "Encrypted notes and tasks", style = MaterialTheme.typography.bodyMedium)
-        Spacer(modifier = Modifier.height(24.dp))
-
+    val title =
+        when (mode) {
+            "signup" -> "Create account"
+            "otp" -> "Verify code"
+            "forgot" -> "Reset password"
+            "resetOtp" -> "Verify code"
+            "resetPassword" -> "New password"
+            else -> "Sign in"
+        }
+    AccountScaffold(title, onClose = if (mode == "signin" || mode == "signup") onClose else null) {
         when (mode) {
             "signin",
             "signup" -> {
-                AuthField(email, { email = it }, "Email")
-                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = { Text("Email") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 AuthField(password, { password = it }, "Password", password = true)
-                Spacer(modifier = Modifier.height(16.dp))
+                if (mode == "signup") {
+                    AuthField(confirm, { confirm = it }, "Confirm password", password = true)
+                    Text(
+                        "At least 10 characters with upper case, lower case, a digit and a symbol.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Button(
                     onClick = {
+                        if (mode == "signup" && password != confirm) {
+                            message = "Passwords do not match."
+                            return@Button
+                        }
                         scope.launch {
                             busy = true
                             message = null
@@ -245,7 +333,10 @@ private fun SignedOutScreen(client: CoreClient, onDone: () -> Unit) {
                                         else -> message = outcome.reason ?: outcome.kind
                                     }
                                 }
-                                .onFailure { message = it.message ?: "request failed" }
+                                .onFailure {
+                                    if (it is CancellationException) throw it
+                                    message = it.message ?: "request failed"
+                                }
                             busy = false
                         }
                     },
@@ -254,14 +345,13 @@ private fun SignedOutScreen(client: CoreClient, onDone: () -> Unit) {
                 ) {
                     Text(if (mode == "signin") "Sign in" else "Create account")
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(
+                Progress(busy, "Processing")
+                TextButton(
                     onClick = {
                         mode = if (mode == "signin") "signup" else "signin"
                         message = null
                         info = null
                     },
-                    modifier = Modifier.fillMaxWidth(),
                     enabled = !busy,
                 ) {
                     Text(
@@ -283,12 +373,9 @@ private fun SignedOutScreen(client: CoreClient, onDone: () -> Unit) {
                 }
             }
             "otp" -> {
-                info?.let {
-                    Text(text = it, style = MaterialTheme.typography.bodyMedium)
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-                AuthField(token, { token = it }, "Code")
-                Spacer(modifier = Modifier.height(16.dp))
+                info?.let { Text(text = it, style = MaterialTheme.typography.bodyMedium) }
+                AuthField(token, { token = it }, "Code", keyboardType = KeyboardType.Number)
+                message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Button(
                     onClick = {
                         scope.launch {
@@ -299,7 +386,10 @@ private fun SignedOutScreen(client: CoreClient, onDone: () -> Unit) {
                                     if (outcome.kind == "success") onDone()
                                     else message = outcome.reason ?: outcome.kind
                                 }
-                                .onFailure { message = it.message ?: "request failed" }
+                                .onFailure {
+                                    if (it is CancellationException) throw it
+                                    message = it.message ?: "request failed"
+                                }
                             busy = false
                         }
                     },
@@ -308,17 +398,19 @@ private fun SignedOutScreen(client: CoreClient, onDone: () -> Unit) {
                 ) {
                     Text("Verify")
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(
+                Progress(busy, "Processing")
+                TextButton(
                     onClick = {
                         scope.launch {
                             runCatching { client.resendSignUpOtp(email.trim()) }
                                 .onSuccess { message = "Code sent again" }
-                                .onFailure { message = it.message }
+                                .onFailure {
+                                    if (it is CancellationException) throw it
+                                    message = it.message
+                                }
                         }
                     },
                     enabled = !busy,
-                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("Resend code")
                 }
@@ -329,14 +421,12 @@ private fun SignedOutScreen(client: CoreClient, onDone: () -> Unit) {
                     },
                     enabled = !busy,
                 ) {
-                    Text("Back")
+                    Text("Cancel")
                 }
             }
             "forgot" -> {
-                Text("Reset password", style = MaterialTheme.typography.titleMedium)
-                Spacer(modifier = Modifier.height(8.dp))
-                AuthField(email, { email = it }, "Email")
-                Spacer(modifier = Modifier.height(16.dp))
+                AuthField(email, { email = it }, "Email", keyboardType = KeyboardType.Email)
+                message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Button(
                     onClick = {
                         scope.launch {
@@ -351,7 +441,10 @@ private fun SignedOutScreen(client: CoreClient, onDone: () -> Unit) {
                                         message = outcome.reason ?: outcome.kind
                                     }
                                 }
-                                .onFailure { message = it.message ?: "request failed" }
+                                .onFailure {
+                                    if (it is CancellationException) throw it
+                                    message = it.message ?: "request failed"
+                                }
                             busy = false
                         }
                     },
@@ -360,6 +453,7 @@ private fun SignedOutScreen(client: CoreClient, onDone: () -> Unit) {
                 ) {
                     Text("Send reset code")
                 }
+                Progress(busy, "Processing")
                 TextButton(
                     onClick = {
                         mode = "signin"
@@ -367,16 +461,13 @@ private fun SignedOutScreen(client: CoreClient, onDone: () -> Unit) {
                     },
                     enabled = !busy,
                 ) {
-                    Text("Back")
+                    Text("Cancel")
                 }
             }
             "resetOtp" -> {
-                info?.let {
-                    Text(text = it, style = MaterialTheme.typography.bodyMedium)
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-                AuthField(token, { token = it }, "Code")
-                Spacer(modifier = Modifier.height(16.dp))
+                info?.let { Text(text = it, style = MaterialTheme.typography.bodyMedium) }
+                AuthField(token, { token = it }, "Code", keyboardType = KeyboardType.Number)
+                message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Button(
                     onClick = {
                         scope.launch {
@@ -393,7 +484,10 @@ private fun SignedOutScreen(client: CoreClient, onDone: () -> Unit) {
                                         message = outcome.reason ?: outcome.kind
                                     }
                                 }
-                                .onFailure { message = it.message ?: "request failed" }
+                                .onFailure {
+                                    if (it is CancellationException) throw it
+                                    message = it.message ?: "request failed"
+                                }
                             busy = false
                         }
                     },
@@ -402,17 +496,19 @@ private fun SignedOutScreen(client: CoreClient, onDone: () -> Unit) {
                 ) {
                     Text("Verify code")
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(
+                Progress(busy, "Processing")
+                TextButton(
                     onClick = {
                         scope.launch {
                             runCatching { client.sendPasswordResetOtp(email.trim()) }
                                 .onSuccess { message = "Code sent again" }
-                                .onFailure { message = it.message }
+                                .onFailure {
+                                    if (it is CancellationException) throw it
+                                    message = it.message
+                                }
                         }
                     },
                     enabled = !busy,
-                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("Resend code")
                 }
@@ -423,14 +519,12 @@ private fun SignedOutScreen(client: CoreClient, onDone: () -> Unit) {
                     },
                     enabled = !busy,
                 ) {
-                    Text("Back")
+                    Text("Cancel")
                 }
             }
             "resetPassword" -> {
                 AuthField(password, { password = it }, "New password", password = true)
-                Spacer(modifier = Modifier.height(12.dp))
                 AuthField(confirm, { confirm = it }, "Confirm password", password = true)
-                Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     "At least 10 characters with upper case, lower case, a digit and a symbol.",
                     style = MaterialTheme.typography.bodySmall,
@@ -438,7 +532,7 @@ private fun SignedOutScreen(client: CoreClient, onDone: () -> Unit) {
                 if (password != confirm && confirm.isNotEmpty()) {
                     Text("Passwords do not match.", color = MaterialTheme.colorScheme.error)
                 }
-                Spacer(modifier = Modifier.height(16.dp))
+                message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Button(
                     onClick = {
                         if (password != confirm) {
@@ -461,63 +555,41 @@ private fun SignedOutScreen(client: CoreClient, onDone: () -> Unit) {
                                         message = "Could not update password."
                                     }
                                 }
-                                .onFailure { message = it.message ?: "request failed" }
+                                .onFailure {
+                                    if (it is CancellationException) throw it
+                                    message = it.message ?: "request failed"
+                                }
                             busy = false
                         }
                     },
                     enabled = !busy && password.isNotBlank() && confirm.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Set new password")
+                    Text("Submit")
                 }
-                TextButton(
-                    onClick = {
-                        mode = "signin"
-                        message = null
-                    },
-                    enabled = !busy,
-                ) {
-                    Text("Back")
-                }
+                Progress(busy, "Processing")
             }
         }
         info
-            ?.takeIf { mode == "signin" }
-            ?.let {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(text = it, style = MaterialTheme.typography.bodyMedium)
-            }
-        message?.let {
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = it,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
+            ?.takeIf { mode == "signin" || mode == "resetPassword" }
+            ?.let { Text(text = it, style = MaterialTheme.typography.bodyMedium) }
     }
 }
 
 @Composable
-private fun RegisterDeviceScreen(client: CoreClient, onDone: () -> Unit) {
+private fun RegisterDeviceScreen(client: CoreClient, onClose: () -> Unit, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     var title by remember { mutableStateOf(Build.MODEL ?: "Android device") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(text = "Register device", style = MaterialTheme.typography.headlineSmall)
-        Spacer(modifier = Modifier.height(8.dp))
+    AccountScaffold("Register device", onClose = onClose) {
         Text(
-            text = "Give this device a name so you can manage it later.",
+            "Give this device a name so you can manage it later.",
             style = MaterialTheme.typography.bodyMedium,
         )
-        Spacer(modifier = Modifier.height(16.dp))
         AuthField(title, { title = it }, "Device name")
-        Spacer(modifier = Modifier.height(16.dp))
+        message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Button(
             onClick = {
                 scope.launch {
@@ -532,111 +604,86 @@ private fun RegisterDeviceScreen(client: CoreClient, onDone: () -> Unit) {
                                 else -> message = outcome.reason ?: outcome.kind
                             }
                         }
-                        .onFailure { message = it.message ?: "request failed" }
+                        .onFailure {
+                            if (it is CancellationException) throw it
+                            message = it.message ?: "request failed"
+                        }
                     busy = false
                 }
             },
             enabled = !busy && title.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Register this device")
+            Text("Continue")
         }
-        message?.let {
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(text = it, color = MaterialTheme.colorScheme.error)
-        }
+        Progress(busy, "Please wait")
     }
 }
 
 @Composable
-private fun ChooseKeyTypeScreen(client: CoreClient, onDone: () -> Unit) {
+private fun ChooseKeyTypeScreen(client: CoreClient, onClose: () -> Unit, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
+    var welcomed by remember { mutableStateOf(false) }
+    var agreed by remember { mutableStateOf(false) }
+    var mode by remember { mutableStateOf("") }
     var words by remember { mutableStateOf<String?>(null) }
     var password by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
-    val savedWords = words
-    if (savedWords != null) {
-        Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(text = "Your access key", style = MaterialTheme.typography.headlineSmall)
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "Write down these 24 words. They cannot be shown again.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Card(modifier = Modifier.fillMaxWidth()) {
+    when {
+        words != null ->
+            AccountScaffold("Your access key", onClose = onClose) {
                 Text(
-                    text = savedWords,
-                    fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.padding(16.dp),
-                )
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) {
-                Text("I saved my access key")
-            }
-        }
-        return
-    }
-
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(text = "Protect your master key", style = MaterialTheme.typography.headlineSmall)
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = "Choose how this account unlocks your encrypted notes on new devices.",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Spacer(modifier = Modifier.height(24.dp))
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(text = "Access key", style = MaterialTheme.typography.titleMedium)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "24 words. Keep them offline.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                FilledTonalButton(
-                    onClick = {
-                        scope.launch {
-                            busy = true
-                            message = null
-                            runCatching { client.createAccessKey() }
-                                .onSuccess { words = it }
-                                .onFailure { message = it.message ?: "request failed" }
-                            busy = false
-                        }
-                    },
-                    enabled = !busy,
+                    "Write down these 24 words. They cannot be shown again.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Create access key")
+                )
+                Text(
+                    words.orEmpty(),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("Next") }
+            }
+        !welcomed ->
+            AccountScaffold("Hello", onClose = onClose) {
+                Text(
+                    "Welcome to Tipot",
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    "Tipot encrypts your notes before they reach the server.",
+                    textAlign = TextAlign.Center,
+                )
+                Text("It is time to start encrypting your notes.", textAlign = TextAlign.Center)
+                Button(onClick = { welcomed = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Next")
                 }
             }
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(text = "Password", style = MaterialTheme.typography.titleMedium)
-                Spacer(modifier = Modifier.height(8.dp))
+        mode == "password" ->
+            AccountScaffold("Encryption key", onClose = onClose) {
+                Text("Create a password to protect your encryption key.")
                 AuthField(password, { password = it }, "Password", password = true)
-                Spacer(modifier = Modifier.height(8.dp))
+                AuthField(confirm, { confirm = it }, "Confirm password", password = true)
                 Text(
-                    text =
-                        "At least 10 characters with upper case, lower case, a digit and a symbol.",
+                    "At least 10 characters with upper case, lower case, a digit and a symbol.",
                     style = MaterialTheme.typography.bodySmall,
                 )
-                Spacer(modifier = Modifier.height(12.dp))
-                FilledTonalButton(
+                if (password != confirm && confirm.isNotEmpty()) {
+                    Text("Passwords do not match.", color = MaterialTheme.colorScheme.error)
+                }
+                message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                Button(
                     onClick = {
+                        if (password != confirm) {
+                            message = "Passwords do not match."
+                            return@Button
+                        }
                         scope.launch {
                             busy = true
                             message = null
@@ -645,26 +692,97 @@ private fun ChooseKeyTypeScreen(client: CoreClient, onDone: () -> Unit) {
                                     if (ok) onDone()
                                     else message = "Could not create the password key"
                                 }
-                                .onFailure { message = it.message ?: "request failed" }
+                                .onFailure {
+                                    if (it is CancellationException) throw it
+                                    message = it.message ?: "request failed"
+                                }
                             busy = false
                         }
                     },
-                    enabled = !busy && password.isNotBlank(),
+                    enabled = !busy && password.isNotBlank() && confirm.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Create password key")
+                    Text("Submit")
                 }
+                TextButton(
+                    onClick = {
+                        mode = ""
+                        message = null
+                    },
+                    enabled = !busy,
+                ) {
+                    Text("Cancel")
+                }
+                Progress(busy, "Processing")
             }
-        }
-        message?.let {
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(text = it, color = MaterialTheme.colorScheme.error)
-        }
+        else ->
+            AccountScaffold("Important", onClose = onClose) {
+                Text("Select a key to protect your master key.", textAlign = TextAlign.Center)
+                Text(
+                    "You have two options. Choose one that fits you.",
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = agreed, onCheckedChange = { agreed = it })
+                    Text(
+                        "I understand that I will lose access if I lose my key.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                Button(
+                    onClick = {
+                        if (!agreed) {
+                            message = "Please acknowledge the warning."
+                            return@Button
+                        }
+                        scope.launch {
+                            busy = true
+                            message = null
+                            runCatching { client.createAccessKey() }
+                                .onSuccess { words = it }
+                                .onFailure {
+                                    if (it is CancellationException) throw it
+                                    message = it.message ?: "request failed"
+                                }
+                            busy = false
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Create key for me")
+                        Text("Recommended", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                TextButton(
+                    onClick = {
+                        if (!agreed) {
+                            message = "Please acknowledge the warning."
+                            return@TextButton
+                        }
+                        mode = "password"
+                        message = null
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Create key myself")
+                }
+                Progress(busy, "Please wait")
+            }
     }
 }
 
 @Composable
-private fun UnlockScreen(client: CoreClient, step: OnboardingStep, onDone: () -> Unit) {
+private fun UnlockScreen(
+    client: CoreClient,
+    step: OnboardingStep,
+    onClose: () -> Unit,
+    onDone: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val keys = step.keys
     val passwordMode = step.kind == "unlock_password"
@@ -672,33 +790,25 @@ private fun UnlockScreen(client: CoreClient, step: OnboardingStep, onDone: () ->
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-    ) {
+    AccountScaffold(if (passwordMode) "Unlock password" else "Access key", onClose = onClose) {
         Text(
-            text = if (passwordMode) "Unlock with password" else "Unlock with access key",
-            style = MaterialTheme.typography.headlineSmall,
+            if (passwordMode) "Enter your account password." else "Enter your 24 access key words.",
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text =
-                if (passwordMode) "Enter your account password."
-                else "Enter your 24 access key words.",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Spacer(modifier = Modifier.height(16.dp))
         if (passwordMode) {
             AuthField(secret, { secret = it }, "Password", password = true)
         } else {
             OutlinedTextField(
                 value = secret,
                 onValueChange = { secret = it },
-                label = { Text("Access key words") },
+                label = { Text("Enter your 24 word phrase") },
+                placeholder = { Text("Enter your recovery phrase here") },
+                minLines = 3,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        Spacer(modifier = Modifier.height(16.dp))
+        message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Button(
             onClick = {
                 if (keys == null) {
@@ -716,18 +826,18 @@ private fun UnlockScreen(client: CoreClient, step: OnboardingStep, onDone: () ->
                             if (ok) onDone()
                             else message = "Unlock failed. Check your secret and try again."
                         }
-                        .onFailure { message = it.message ?: "request failed" }
+                        .onFailure {
+                            if (it is CancellationException) throw it
+                            message = it.message ?: "request failed"
+                        }
                     busy = false
                 }
             },
             enabled = !busy && secret.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Unlock")
+            Text("Submit")
         }
-        message?.let {
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(text = it, color = MaterialTheme.colorScheme.error)
-        }
+        Progress(busy, "Processing")
     }
 }

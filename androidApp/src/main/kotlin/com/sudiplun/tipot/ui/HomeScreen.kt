@@ -3,33 +3,76 @@ package com.sudiplun.tipot.ui
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Reply
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Reorder
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.Workspaces
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
@@ -37,29 +80,54 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.sudiplun.tipot.core.Category
 import com.sudiplun.tipot.core.CoreClient
@@ -69,9 +137,17 @@ import com.sudiplun.tipot.core.PlanStatus
 import com.sudiplun.tipot.core.SyncStatus
 import com.sudiplun.tipot.core.TrashData
 import java.io.File
+import kotlin.math.absoluteValue
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 
 private data class HomeEntryUi(
@@ -114,13 +190,37 @@ private fun mediaKind(mime: String): String =
         else -> "document"
     }
 
+private suspend fun loadPreviews(client: CoreClient, groups: List<Group>): Map<String, String> =
+    coroutineScope {
+        groups
+            .map { group ->
+                async {
+                    val last = runCatching { client.items(group.id).firstOrNull() }.getOrNull()
+                    val preview =
+                        when {
+                            last == null -> "Empty note"
+                            last.type == ITEM_TEXT ||
+                                last.type == ITEM_TASK ||
+                                last.type == ITEM_COMPLETED_TASK ->
+                                last.text.ifBlank { "Empty note" }
+                            else -> typeLabel(last.type)
+                        }
+                    group.id to preview
+                }
+            }
+            .awaitAll()
+            .toMap()
+    }
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     client: CoreClient,
     settings: AppSettings,
+    accountReady: Boolean,
     onOpenSettings: () -> Unit,
     onOpenAccount: () -> Unit,
+    onOpenAccountFlow: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -139,10 +239,14 @@ fun HomeScreen(
     var starred by remember { mutableStateOf<List<NoteItem>>(emptyList()) }
     var searchResults by remember { mutableStateOf<List<NoteItem>>(emptyList()) }
     var trashData by remember { mutableStateOf<TrashData?>(null) }
+    var archiveData by remember { mutableStateOf<TrashData?>(null) }
     var dndCategoryId by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var manualSyncing by remember { mutableStateOf(false) }
+    var wasOffline by remember { mutableStateOf(false) }
+    var openedFromHome by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var reorderMode by remember { mutableStateOf(false) }
@@ -154,7 +258,6 @@ fun HomeScreen(
     var recordingOpen by remember { mutableStateOf(false) }
     var locationCreateOpen by remember { mutableStateOf(false) }
     var contactCreateOpen by remember { mutableStateOf(false) }
-    var creatingCategory by remember { mutableStateOf(false) }
     var editingCategory by remember { mutableStateOf<Category?>(null) }
     var creatingGroup by remember { mutableStateOf(false) }
     var editingGroup by remember { mutableStateOf<Group?>(null) }
@@ -163,51 +266,92 @@ fun HomeScreen(
     var editingLocationItem by remember { mutableStateOf<NoteItem?>(null) }
     var editingContactItem by remember { mutableStateOf<NoteItem?>(null) }
     var archiveTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var trashTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var deleteTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var entryOptions by remember { mutableStateOf<HomeEntryUi?>(null) }
     var goToDateOpen by remember { mutableStateOf(false) }
     var autoOpened by remember { mutableStateOf(false) }
+    var groupPreviews by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var categoryGroupCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
 
+    val online = rememberOnline(context)
+    val offline = !online || status?.offline == true
     val showDateTime = selectedGroup?.let { groupShowDateTime(it.data) } ?: true
     val noteBorder = selectedGroup?.let { groupNoteBorder(it.data) } ?: true
     val taskMode = selectedGroup?.let { groupTaskMode(it.data) } ?: false
 
     suspend fun reload() {
-        status = runCatching { client.syncStatus() }.getOrNull()
-        plan = runCatching { client.plan() }.getOrNull()
-        if (dndCategoryId.isEmpty()) {
-            dndCategoryId = runCatching { client.dndCategoryId() }.getOrDefault("")
-        }
-        when (collection) {
-            "recent" -> recent = client.recent()
-            "starred" -> starred = client.starred()
-            "trash" -> trashData = client.trash()
-            "dnd" -> dndGroups = client.groups("")
-            "search" -> {}
-            else ->
-                when (level) {
-                    "categories" -> {
-                        categories = client.categories()
-                        dndGroups = client.groups("")
+        supervisorScope {
+            val statusJob = async { runCatching { client.syncStatus() } }
+            val planJob = async { runCatching { client.plan() } }
+            val dndIdJob =
+                if (dndCategoryId.isEmpty()) async { runCatching { client.dndCategoryId() } }
+                else null
+            try {
+                when (collection) {
+                    "recent" -> recent = client.recent()
+                    "starred" -> starred = client.starred()
+                    "archive" -> archiveData = client.archive()
+                    "trash" -> trashData = client.trash()
+                    "dnd" -> {
+                        val loaded = client.groups("")
+                        dndGroups = loaded
+                        groupPreviews = groupPreviews + loadPreviews(client, loaded)
                     }
-                    "groups" -> {
-                        selectedCategory?.let { category -> groups = client.groups(category.id) }
-                    }
-                    "items" -> {
-                        selectedGroup?.let { group -> items = client.items(group.id) }
-                    }
+                    "search" -> {}
+                    else ->
+                        when (level) {
+                            "categories" ->
+                                supervisorScope {
+                                    val catsJob = async { client.categories() }
+                                    val dndGroupsJob = async { client.groups("") }
+                                    val cats = catsJob.await()
+                                    val dnd = dndGroupsJob.await()
+                                    categories = cats
+                                    dndGroups = dnd
+                                    val countsJob =
+                                        cats.map { category ->
+                                            async {
+                                                category.id to
+                                                    runCatching { client.groups(category.id).size }
+                                                        .getOrDefault(0)
+                                            }
+                                        }
+                                    val previewsJob = async { loadPreviews(client, dnd) }
+                                    categoryGroupCounts = countsJob.awaitAll().toMap()
+                                    groupPreviews = groupPreviews + previewsJob.await()
+                                }
+                            "groups" -> {
+                                selectedCategory?.let { category ->
+                                    val loaded = client.groups(category.id)
+                                    groups = loaded
+                                    groupPreviews = groupPreviews + loadPreviews(client, loaded)
+                                }
+                            }
+                            "items" -> {
+                                selectedGroup?.let { group -> items = client.items(group.id) }
+                            }
+                        }
                 }
+            } finally {
+                status = statusJob.await().getOrNull()
+                plan = planJob.await().getOrNull()
+                dndIdJob?.await()?.onSuccess { if (it.isNotEmpty()) dndCategoryId = it }
+            }
         }
     }
 
     suspend fun reloadActiveGroups() {
-        val all = mutableListOf<Group>()
-        val cats = runCatching { client.categories() }.getOrDefault(emptyList())
-        cats.forEach { category ->
-            all += runCatching { client.groups(category.id) }.getOrDefault(emptyList())
+        activeGroups = coroutineScope {
+            val catsJob = async { runCatching { client.categories() }.getOrDefault(emptyList()) }
+            val cats = catsJob.await()
+            val categoryGroups =
+                cats.map { category ->
+                    async { runCatching { client.groups(category.id) }.getOrDefault(emptyList()) }
+                }
+            val dndJob = async { runCatching { client.groups("") }.getOrDefault(emptyList()) }
+            categoryGroups.awaitAll().flatten() + dndJob.await()
         }
-        all += runCatching { client.groups("") }.getOrDefault(emptyList())
-        activeGroups = all
     }
 
     fun runAction(done: (() -> Unit)? = null, action: suspend () -> Unit) {
@@ -219,15 +363,40 @@ fun HomeScreen(
                     reload()
                 }
                 .onSuccess { done?.invoke() }
-                .onFailure { message = it.message ?: "request failed" }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    message = it.message ?: "request failed"
+                }
             busy = false
+        }
+    }
+
+    fun triggerManualSync() {
+        if (manualSyncing) return
+        manualSyncing = true
+        scope.launch {
+            try {
+                runCatching { client.triggerSync() }
+                    .onSuccess { message = null }
+                    .onFailure {
+                        if (it is CancellationException) throw it
+                        message = it.message ?: "sync failed"
+                    }
+                runCatching { reload() }
+            } finally {
+                manualSyncing = false
+            }
         }
     }
 
     LaunchedEffect(level, collection, selectedCategory?.id, selectedGroup?.id) {
         busy = true
         message = null
-        runCatching { reload() }.onFailure { message = it.message ?: "cannot load notes" }
+        runCatching { reload() }
+            .onFailure {
+                if (it is CancellationException) throw it
+                message = it.message ?: "cannot load notes"
+            }
         busy = false
     }
 
@@ -251,7 +420,10 @@ fun HomeScreen(
                         collection = null
                     }
                 }
-                .onFailure { message = it.message }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    message = it.message
+                }
         }
     }
 
@@ -269,8 +441,27 @@ fun HomeScreen(
                 searchResults = it
                 message = null
             }
-            .onFailure { message = it.message ?: "search failed" }
+            .onFailure {
+                if (it is CancellationException) throw it
+                message = it.message ?: "search failed"
+            }
         searching = false
+    }
+
+    LaunchedEffect(online) {
+        if (!online) {
+            wasOffline = true
+        } else if (wasOffline) {
+            wasOffline = false
+            if (accountReady) triggerManualSync()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            runCatching { client.syncStatus() }.onSuccess { status = it }
+            delay(5000)
+        }
     }
 
     LaunchedEffect(collection) {
@@ -375,7 +566,10 @@ fun HomeScreen(
                     replyingTo = null
                     reload()
                 }
-                .onFailure { message = it.message ?: "upload failed" }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    message = it.message ?: "upload failed"
+                }
             busy = false
         }
     }
@@ -403,7 +597,10 @@ fun HomeScreen(
                     file.delete()
                     reload()
                 }
-                .onFailure { message = it.message ?: "upload failed" }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    message = it.message ?: "upload failed"
+                }
             busy = false
         }
     }
@@ -425,7 +622,10 @@ fun HomeScreen(
                     selectedGroup = updated
                     reload()
                 }
-                .onFailure { message = it.message ?: "request failed" }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    message = it.message ?: "request failed"
+                }
             busy = false
         }
     }
@@ -438,6 +638,7 @@ fun HomeScreen(
         border: Boolean,
     ) {
         val targetCategoryId = categoryId.ifEmpty { dndCategoryId }
+        val openFromHome = collection == null && level == "categories"
         val data = groupDataWith(null, dateTime, border)
         scope.launch {
             busy = true
@@ -451,11 +652,15 @@ fun HomeScreen(
                             ?: Category(dndCategoryId, "DND", "#000000", 0, false)
                     selectedCategory = category
                     selectedGroup = updated
+                    openedFromHome = openFromHome
                     collection = null
                     level = "items"
                     reload()
                 }
-                .onFailure { message = it.message ?: "request failed" }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    message = it.message ?: "request failed"
+                }
             busy = false
         }
     }
@@ -464,6 +669,7 @@ fun HomeScreen(
         if (selectedIds.isEmpty()) return
         val ids = selectedIds.toList()
         val tab = trashTab
+        val inArchive = collection == "archive"
         scope.launch {
             busy = true
             message = null
@@ -475,18 +681,27 @@ fun HomeScreen(
                                 "categories" -> client.deleteCategory(id)
                                 else -> client.deleteItem(id)
                             }
-                        } else {
+                        } else if (inArchive) {
                             when (tab) {
                                 "groups" -> client.restoreGroup(id)
                                 "categories" -> client.restoreCategory(id)
                                 else -> client.restoreItem(id)
+                            }
+                        } else {
+                            when (tab) {
+                                "groups" -> client.untrashGroup(id)
+                                "categories" -> client.untrashCategory(id)
+                                else -> client.untrashItem(id)
                             }
                         }
                     }
                     selectedIds = emptySet()
                     reload()
                 }
-                .onFailure { message = it.message ?: "request failed" }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    message = it.message ?: "request failed"
+                }
             busy = false
         }
     }
@@ -518,6 +733,7 @@ fun HomeScreen(
             collection == "recent" -> "Recent notes"
             collection == "search" -> "Search"
             collection == "starred" -> "Starred notes"
+            collection == "archive" -> "Archive"
             collection == "trash" -> "Trash"
             collection == "dnd" -> "DND"
             level == "groups" -> selectedCategory?.title?.ifBlank { "Untitled" } ?: "Tipot"
@@ -552,8 +768,9 @@ fun HomeScreen(
 
     val itemRows: List<ItemListRow> =
         if (showDateTime) {
-            sectionItems(items).flatMap { (date, list) ->
-                listOf(ItemListRow.Header(date, "")) + list.map { ItemListRow.Entry(it) }
+            sectionItems(items).flatMap { section ->
+                section.items.map { ItemListRow.Entry(it) } +
+                    ItemListRow.Header(section.title, section.dateKey)
             }
         } else {
             items.map { ItemListRow.Entry(it) }
@@ -564,10 +781,12 @@ fun HomeScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(title) },
+                title = { Text(title, fontSize = AppDimens.AppBarTitleFontSize.sp) },
                 navigationIcon = {
                     if (reorderMode) {
-                        TextButton(onClick = { reorderMode = false }) { Text("Done") }
+                        TextButton(onClick = { reorderMode = false }) {
+                            Text("\u2190", style = MaterialTheme.typography.titleLarge)
+                        }
                     } else if (collection != null) {
                         TextButton(
                             onClick = {
@@ -575,15 +794,21 @@ fun HomeScreen(
                                 selectedIds = emptySet()
                             }
                         ) {
-                            Text("Back")
+                            Text("\u2190", style = MaterialTheme.typography.titleLarge)
                         }
                     } else if (level != "categories") {
-                        TextButton(
+                        IconButton(
                             onClick = {
                                 when (level) {
                                     "items" -> {
                                         selectedGroup = null
-                                        level = "groups"
+                                        if (openedFromHome) {
+                                            selectedCategory = null
+                                            openedFromHome = false
+                                            level = "categories"
+                                        } else {
+                                            level = "groups"
+                                        }
                                     }
                                     "groups" -> {
                                         selectedCategory = null
@@ -592,15 +817,34 @@ fun HomeScreen(
                                 }
                             }
                         ) {
-                            Text("Back")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                         }
                     }
                 },
                 actions = {
-                    if (status?.offline == true) {
-                        Text("Offline", color = MaterialTheme.colorScheme.error)
+                    if (offline) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(end = 10.dp),
+                        ) {
+                            Icon(
+                                Icons.Filled.CloudOff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                "No internet",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(start = 4.dp),
+                            )
+                        }
                     }
-                    if (collection == "trash" && selectedIds.isNotEmpty()) {
+                    if (
+                        (collection == "trash" || collection == "archive") &&
+                            selectedIds.isNotEmpty()
+                    ) {
                         TextButton(onClick = { deleteTrashSelection(false) }, enabled = !busy) {
                             Text("Restore")
                         }
@@ -609,471 +853,555 @@ fun HomeScreen(
                         }
                     }
                     if (collection == null && level == "groups") {
-                        TextButton(
+                        IconButton(
                             onClick = {
-                                val category = selectedCategory ?: return@TextButton
+                                val category = selectedCategory ?: return@IconButton
                                 editingCategory = category
-                            }
+                            },
+                            modifier = Modifier.padding(AppDimens.CategoryEditIconPadding.dp),
                         ) {
-                            Text("Edit")
+                            Icon(Icons.Filled.Edit, contentDescription = null)
                         }
-                    }
-                    if (collection != "search") {
-                        TextButton(onClick = { collection = "search" }) { Text("Search") }
-                    }
-                    if (collection == null && level == "items") {
-                        TextButton(
-                            onClick = {
-                                updateGroupData { group ->
-                                    groupDataWith(group.data, null, null, !taskMode)
+                    } else {
+                        if (collection == null && level == "categories" && !accountReady) {
+                            Surface(
+                                onClick = onOpenAccountFlow,
+                                shape = RoundedCornerShape(20.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(end = 10.dp),
+                            ) {
+                                Text(
+                                    "Sync",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                        if (collection != "search" && !(collection == null && level == "items")) {
+                            IconButton(onClick = { collection = "search" }) {
+                                Icon(Icons.Filled.Search, contentDescription = "Search")
+                            }
+                        }
+                        if (collection == null && level == "items") {
+                            IconButton(
+                                onClick = {
+                                    updateGroupData { group ->
+                                        groupDataWith(group.data, null, null, !taskMode)
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    Icons.Filled.Checklist,
+                                    contentDescription = "Checklist",
+                                    tint =
+                                        if (taskMode) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                        Box {
+                            IconButton(onClick = { menuOpen = true }) {
+                                Icon(Icons.Filled.MoreVert, contentDescription = null)
+                            }
+                            DropdownMenu(
+                                expanded = menuOpen,
+                                onDismissRequest = { menuOpen = false },
+                            ) {
+                                if (
+                                    level == "items" ||
+                                        collection == "recent" ||
+                                        collection == "starred"
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Go to date") },
+                                        onClick = {
+                                            goToDateOpen = true
+                                            menuOpen = false
+                                        },
+                                    )
+                                }
+                                if (collection == null && level == "items") {
+                                    DropdownMenuItem(
+                                        text = { Text("Edit group") },
+                                        onClick = {
+                                            editingGroup = selectedGroup
+                                            menuOpen = false
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Date and time") },
+                                        trailingIcon = { if (showDateTime) Text("\u2713") },
+                                        onClick = {
+                                            updateGroupData { group ->
+                                                groupDataWith(group.data, !showDateTime, null)
+                                            }
+                                            menuOpen = false
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Checklist mode") },
+                                        trailingIcon = { if (taskMode) Text("\u2713") },
+                                        onClick = {
+                                            updateGroupData { group ->
+                                                groupDataWith(group.data, null, null, !taskMode)
+                                            }
+                                            menuOpen = false
+                                        },
+                                    )
+                                }
+                                if (collection != null || level != "items") {
+                                    DropdownMenuItem(
+                                        text = { Text("Recent notes") },
+                                        onClick = {
+                                            collection = "recent"
+                                            level = "categories"
+                                            menuOpen = false
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Starred notes") },
+                                        onClick = {
+                                            collection = "starred"
+                                            level = "categories"
+                                            menuOpen = false
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Archive") },
+                                        onClick = {
+                                            collection = "archive"
+                                            level = "categories"
+                                            menuOpen = false
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Trash") },
+                                        onClick = {
+                                            collection = "trash"
+                                            level = "categories"
+                                            menuOpen = false
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Sync") },
+                                        onClick = {
+                                            menuOpen = false
+                                            if (accountReady) {
+                                                triggerManualSync()
+                                            } else {
+                                                onOpenAccountFlow()
+                                            }
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Settings") },
+                                        onClick = {
+                                            menuOpen = false
+                                            onOpenSettings()
+                                        },
+                                    )
+                                    if (accountReady) {
+                                        DropdownMenuItem(
+                                            text = { Text("Account") },
+                                            onClick = {
+                                                menuOpen = false
+                                                onOpenAccount()
+                                            },
+                                        )
+                                    }
                                 }
                             }
-                        ) {
-                            Text(if (taskMode) "Tasks" else "Notes")
-                        }
-                    }
-                    Box {
-                        TextButton(onClick = { menuOpen = true }) { Text("More") }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            if (collection == null && level != "items") {
-                                DropdownMenuItem(
-                                    text = { Text("Reorder") },
-                                    onClick = {
-                                        reorderMode = true
-                                        menuOpen = false
-                                    },
-                                )
-                            }
-                            if (collection == null && level == "items") {
-                                DropdownMenuItem(
-                                    text = { Text("Edit group") },
-                                    onClick = {
-                                        editingGroup = selectedGroup
-                                        menuOpen = false
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Date and time") },
-                                    onClick = {
-                                        updateGroupData { group ->
-                                            groupDataWith(group.data, !showDateTime, null)
-                                        }
-                                        menuOpen = false
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Checklist mode") },
-                                    onClick = {
-                                        updateGroupData { group ->
-                                            groupDataWith(group.data, null, null, !taskMode)
-                                        }
-                                        menuOpen = false
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Go to date") },
-                                    onClick = {
-                                        goToDateOpen = true
-                                        menuOpen = false
-                                    },
-                                )
-                            }
-                            if (collection != null && collection != "trash") {
-                                DropdownMenuItem(
-                                    text = { Text("Go to date") },
-                                    onClick = {
-                                        goToDateOpen = true
-                                        menuOpen = false
-                                    },
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = { Text("Recent notes") },
-                                onClick = {
-                                    collection = "recent"
-                                    level = "categories"
-                                    menuOpen = false
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Starred notes") },
-                                onClick = {
-                                    collection = "starred"
-                                    level = "categories"
-                                    menuOpen = false
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Trash") },
-                                onClick = {
-                                    collection = "trash"
-                                    level = "categories"
-                                    menuOpen = false
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("DND") },
-                                onClick = {
-                                    collection = "dnd"
-                                    level = "categories"
-                                    menuOpen = false
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Sync") },
-                                onClick = {
-                                    menuOpen = false
-                                    runAction { client.triggerSync() }
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Settings") },
-                                onClick = {
-                                    menuOpen = false
-                                    onOpenSettings()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Account") },
-                                onClick = {
-                                    menuOpen = false
-                                    onOpenAccount()
-                                },
-                            )
                         }
                     }
                 },
             )
         },
         floatingActionButton = {
-            if (!reorderMode && collection == null && level != "items") {
-                ExtendedFloatingActionButton(
+            if (collection == "dnd" || (collection == null && level != "items")) {
+                FloatingActionButton(
                     onClick = {
-                        when (level) {
-                            "categories" -> creatingCategory = true
-                            "groups" -> creatingGroup = true
+                        when {
+                            reorderMode -> reorderMode = false
+                            collection == "dnd" -> creatingGroup = true
+                            level == "categories" -> creatingGroup = true
+                            level == "groups" -> creatingGroup = true
                         }
-                    }
+                    },
+                    shape = CircleShape,
                 ) {
-                    Text("New")
+                    Icon(
+                        if (reorderMode) Icons.Filled.Check else Icons.Filled.Add,
+                        contentDescription = "New",
+                    )
                 }
-            } else if (collection == "dnd") {
-                ExtendedFloatingActionButton(onClick = { creatingGroup = true }) { Text("New") }
             }
         },
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            if (busy) {
-                CircularProgressIndicator(modifier = Modifier.padding(8.dp).size(24.dp))
+        Column(
+            modifier =
+                Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()
+        ) {
+            if (manualSyncing) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
-            message?.let {
+            val syncMessage = message ?: status?.error
+            syncMessage?.let {
                 Text(
                     text = it,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
             when (collection) {
-                "recent" ->
-                    ItemCollection(client, recent, settings, emptySet(), { editOrOpen(it) }, {})
-                "starred" ->
-                    ItemCollection(client, starred, settings, emptySet(), { editOrOpen(it) }, {})
+                "recent" -> ItemCollection(recent, settings, { editOrOpen(it) }, {})
+                "starred" -> ItemCollection(starred, settings, { editOrOpen(it) }, {})
                 "search" ->
                     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                        LazyColumn(
+                            state = itemListState,
+                            reverseLayout = true,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentPadding =
+                                androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(
+                                count = searchResults.size,
+                                key = { index -> searchResults[index].id },
+                            ) { index ->
+                                val item = searchResults[index]
+                                Box(
+                                    modifier =
+                                        Modifier.fillMaxWidth()
+                                            .background(
+                                                MaterialTheme.colorScheme.surfaceContainerLow,
+                                                RoundedCornerShape(AppDimens.NoteBubbleRadius.dp),
+                                            )
+                                            .clickable { editOrOpen(item) }
+                                            .padding(AppDimens.NoteBubblePadding.dp)
+                                ) {
+                                    Text(
+                                        item.text.ifBlank { typeLabel(item.type) },
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
                         OutlinedTextField(
                             value = query,
                             onValueChange = { query = it },
-                            label = { Text("Search notes") },
-                            singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            shape = RoundedCornerShape(25.dp),
+                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                            placeholder = { Text("Search notes") },
                         )
-                        if (searching) {
-                            CircularProgressIndicator(modifier = Modifier.padding(8.dp).size(24.dp))
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Column(
-                            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                        ) {
-                            if (query.trim().length >= 2 && searchResults.isEmpty() && !searching) {
-                                Text("No results.", style = MaterialTheme.typography.bodyMedium)
-                            }
-                            searchResults.forEach { item ->
-                                NoteCard(
-                                    item = item,
-                                    showTime = false,
-                                    timeFormat = settings.timeFormat,
-                                    selected = false,
-                                    noteBorder = true,
-                                    onClick = { editOrOpen(item) },
-                                    onLongClick = {},
-                                    onToggleComplete = {
-                                        runAction { client.completeItem(item.id, it) }
-                                    },
-                                )
-                            }
-                        }
                     }
-                "trash" ->
-                    Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-                        Row {
-                            TextButton(onClick = { trashTab = "notes" }) {
-                                Text(
-                                    "Notes",
-                                    fontWeight =
-                                        if (trashTab == "notes") FontWeight.Bold
-                                        else FontWeight.Normal,
-                                )
-                            }
-                            TextButton(onClick = { trashTab = "groups" }) {
-                                Text(
-                                    "Groups",
-                                    fontWeight =
-                                        if (trashTab == "groups") FontWeight.Bold
-                                        else FontWeight.Normal,
-                                )
-                            }
-                            TextButton(onClick = { trashTab = "categories" }) {
-                                Text(
-                                    "Categories",
-                                    fontWeight =
-                                        if (trashTab == "categories") FontWeight.Bold
-                                        else FontWeight.Normal,
-                                )
-                            }
+                "trash",
+                "archive" -> {
+                    val source = if (collection == "archive") archiveData else trashData
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        TabRow(
+                            selectedTabIndex =
+                                when (trashTab) {
+                                    "groups" -> 1
+                                    "categories" -> 2
+                                    else -> 0
+                                }
+                        ) {
+                            Tab(
+                                selected = trashTab == "notes",
+                                onClick = { trashTab = "notes" },
+                                text = { Text("Notes") },
+                            )
+                            Tab(
+                                selected = trashTab == "groups",
+                                onClick = { trashTab = "groups" },
+                                text = { Text("Groups") },
+                            )
+                            Tab(
+                                selected = trashTab == "categories",
+                                onClick = { trashTab = "categories" },
+                                text = { Text("Categories") },
+                            )
                         }
-                        val trash = trashData
+                        val trash = source
                         if (trash == null) {
-                            Text("Loading...", modifier = Modifier.padding(16.dp))
-                        } else {
-                            Column(
-                                modifier =
-                                    Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
                             ) {
+                                CircularProgressIndicator()
+                            }
+                        } else {
+                            val rows =
                                 when (trashTab) {
                                     "groups" ->
-                                        trash.groups.forEach { group ->
-                                            TrashRow(
-                                                label = group.title.ifBlank { "Untitled group" },
-                                                checked = group.id in selectedIds,
-                                                onToggle = {
-                                                    selectedIds =
-                                                        if (group.id in selectedIds)
-                                                            selectedIds - group.id
-                                                        else selectedIds + group.id
-                                                },
+                                        trash.groups.map {
+                                            Triple(
+                                                it.id,
+                                                it.title.ifBlank { "Untitled group" },
+                                                it.color,
                                             )
                                         }
                                     "categories" ->
-                                        trash.categories.forEach { category ->
-                                            TrashRow(
-                                                label = category.title.ifBlank { "Category" },
-                                                checked = category.id in selectedIds,
-                                                onToggle = {
-                                                    selectedIds =
-                                                        if (category.id in selectedIds)
-                                                            selectedIds - category.id
-                                                        else selectedIds + category.id
-                                                },
-                                            )
+                                        trash.categories.map {
+                                            Triple(it.id, it.title.ifBlank { "Category" }, it.color)
                                         }
                                     else ->
-                                        trash.items.forEach { item ->
-                                            TrashRow(
-                                                label = item.text.ifBlank { typeLabel(item.type) },
-                                                checked = item.id in selectedIds,
-                                                onToggle = {
-                                                    selectedIds =
-                                                        if (item.id in selectedIds)
-                                                            selectedIds - item.id
-                                                        else selectedIds + item.id
-                                                },
+                                        trash.items.map {
+                                            Triple(
+                                                it.id,
+                                                it.text.ifBlank { typeLabel(it.type) },
+                                                null,
                                             )
                                         }
                                 }
-                                if (
-                                    (trashTab == "notes" && trash.items.isEmpty()) ||
-                                        (trashTab == "groups" && trash.groups.isEmpty()) ||
-                                        (trashTab == "categories" && trash.categories.isEmpty())
+                            if (rows.isEmpty()) {
+                                EmptyHome()
+                            } else {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding =
+                                        androidx.compose.foundation.layout.PaddingValues(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Text("Trash is empty.", modifier = Modifier.padding(16.dp))
+                                    items(
+                                        count = rows.size,
+                                        key = { index -> rows[index].first },
+                                    ) { index ->
+                                        val row = rows[index]
+                                        TrashRow(
+                                            label = row.second,
+                                            color = row.third,
+                                            selected = row.first in selectedIds,
+                                            onToggle = {
+                                                selectedIds =
+                                                    if (row.first in selectedIds)
+                                                        selectedIds - row.first
+                                                    else selectedIds + row.first
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
+                }
                 "dnd" ->
-                    Column(
-                        modifier =
-                            Modifier.fillMaxSize()
-                                .verticalScroll(rememberScrollState())
-                                .padding(12.dp)
+                    PullToRefreshBox(
+                        isRefreshing = manualSyncing,
+                        onRefresh = { if (accountReady) triggerManualSync() },
+                        modifier = Modifier.fillMaxSize(),
                     ) {
-                        if (dndGroups.isEmpty()) {
-                            Text("No groups in DND yet.", modifier = Modifier.padding(8.dp))
-                        }
-                        dndGroups.forEachIndexed { index, group ->
-                            GroupRow(
-                                group = group,
-                                reorder = false,
-                                onUp = null,
-                                onDown = null,
-                                onClick = {
-                                    selectedCategory =
-                                        Category(dndCategoryId, "DND", "#000000", 0, false)
-                                    selectedGroup = group
-                                    collection = null
-                                    level = "items"
-                                },
-                                onLongClick = { editingGroup = group },
-                            )
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            if (dndGroups.isEmpty()) {
+                                EmptyHome()
+                            } else {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding =
+                                        androidx.compose.foundation.layout.PaddingValues(
+                                            top = AppDimens.CategoryGroupsTopPadding.dp
+                                        ),
+                                ) {
+                                    items(
+                                        count = dndGroups.size,
+                                        key = { index -> dndGroups[index].id },
+                                    ) { index ->
+                                        val group = dndGroups[index]
+                                        GroupRow(
+                                            group = group,
+                                            summary = groupPreviews[group.id] ?: "Empty note",
+                                            reorder = false,
+                                            onUp = null,
+                                            onDown = null,
+                                            onClick = {
+                                                selectedCategory =
+                                                    Category(
+                                                        dndCategoryId,
+                                                        "DND",
+                                                        "#000000",
+                                                        0,
+                                                        false,
+                                                    )
+                                                selectedGroup = group
+                                                openedFromHome = false
+                                                collection = null
+                                                level = "items"
+                                            },
+                                            onLongClick = { editingGroup = group },
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 else ->
                     when (level) {
                         "categories" ->
-                            Column(
-                                modifier =
-                                    Modifier.fillMaxSize()
-                                        .verticalScroll(rememberScrollState())
-                                        .padding(12.dp)
+                            PullToRefreshBox(
+                                isRefreshing = manualSyncing,
+                                onRefresh = { if (accountReady) triggerManualSync() },
+                                modifier = Modifier.fillMaxSize(),
                             ) {
-                                if (homeEntries.isEmpty()) {
-                                    Text(
-                                        "No categories yet. Tap New to create one.",
-                                        modifier = Modifier.padding(8.dp),
-                                    )
-                                }
-                                if (reorderMode) {
-                                    categories.forEachIndexed { index, category ->
-                                        ReorderRow(
-                                            title = category.title.ifBlank { "Category" },
-                                            color = category.color,
-                                            canUp = index > 0,
-                                            canDown = index < categories.lastIndex,
-                                            onUp = {
-                                                val list = categories.toMutableList()
-                                                val swap = list[index - 1]
-                                                list[index - 1] = list[index]
-                                                list[index] = swap
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                    if (homeEntries.isEmpty()) {
+                                        EmptyHome()
+                                    } else if (reorderMode) {
+                                        ReorderableList(
+                                            items = categories,
+                                            key = { it.id },
+                                            onReorderFinished = { list ->
                                                 categories = list
                                                 runAction {
                                                     client.reorder("category", list.map { it.id })
                                                 }
                                             },
-                                            onDown = {
-                                                val list = categories.toMutableList()
-                                                val swap = list[index + 1]
-                                                list[index + 1] = list[index]
-                                                list[index] = swap
-                                                categories = list
-                                                runAction {
-                                                    client.reorder("category", list.map { it.id })
-                                                }
-                                            },
-                                        )
-                                    }
-                                } else {
-                                    homeEntries.forEach { entry ->
-                                        HomeEntryRow(
-                                            entry = entry,
-                                            onClick = {
-                                                if (
-                                                    entry.kind == "category" &&
-                                                        entry.category != null
-                                                ) {
-                                                    selectedCategory = entry.category
-                                                    level = "groups"
-                                                } else if (entry.group != null) {
-                                                    selectedCategory =
-                                                        entry.category
-                                                            ?: Category(
-                                                                dndCategoryId,
-                                                                "DND",
-                                                                "#000000",
-                                                                0,
-                                                                false,
-                                                            )
-                                                    selectedGroup = entry.group
-                                                    level = "items"
-                                                }
-                                            },
-                                            onLongClick = { entryOptions = entry },
-                                        )
+                                        ) { category ->
+                                            CategoryGroupRow(
+                                                title = category.title.ifBlank { "Category" },
+                                                color = category.color,
+                                                subtitle = "",
+                                                isGroup = false,
+                                                showChevron = false,
+                                                onClick = {},
+                                                onLongClick = {},
+                                            )
+                                        }
+                                    } else {
+                                        LazyColumn(modifier = Modifier.fillMaxSize()) {
+                                            items(
+                                                count = homeEntries.size,
+                                                key = { index -> homeEntries[index].id },
+                                            ) { index ->
+                                                val entry = homeEntries[index]
+                                                val count = categoryGroupCounts[entry.id] ?: 0
+                                                val summary =
+                                                    if (entry.kind == "category") {
+                                                        if (count == 1) "1 group"
+                                                        else "$count groups"
+                                                    } else {
+                                                        entry.group?.let { groupPreviews[it.id] }
+                                                            ?: "Empty note"
+                                                    }
+                                                HomeEntryRow(
+                                                    entry = entry,
+                                                    summary = summary,
+                                                    onClick = {
+                                                        if (
+                                                            entry.kind == "category" &&
+                                                                entry.category != null
+                                                        ) {
+                                                            selectedCategory = entry.category
+                                                            openedFromHome = false
+                                                            level = "groups"
+                                                        } else if (entry.group != null) {
+                                                            selectedCategory =
+                                                                entry.category
+                                                                    ?: Category(
+                                                                        dndCategoryId,
+                                                                        "DND",
+                                                                        "#000000",
+                                                                        0,
+                                                                        false,
+                                                                    )
+                                                            selectedGroup = entry.group
+                                                            openedFromHome = true
+                                                            level = "items"
+                                                        }
+                                                    },
+                                                    onLongClick = { entryOptions = entry },
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
                         "groups" ->
-                            Column(
-                                modifier =
-                                    Modifier.fillMaxSize()
-                                        .verticalScroll(rememberScrollState())
-                                        .padding(12.dp)
+                            PullToRefreshBox(
+                                isRefreshing = manualSyncing,
+                                onRefresh = { if (accountReady) triggerManualSync() },
+                                modifier = Modifier.fillMaxSize(),
                             ) {
-                                if (groups.isEmpty()) {
-                                    Text(
-                                        "No groups in this category yet.",
-                                        modifier = Modifier.padding(8.dp),
-                                    )
-                                }
-                                val ordered = if (reorderMode) groups else groups
-                                ordered.forEachIndexed { index, group ->
-                                    GroupRow(
-                                        group = group,
-                                        reorder = reorderMode,
-                                        onUp =
-                                            if (index > 0) {
-                                                {
-                                                    val list = groups.toMutableList()
-                                                    val swap = list[index - 1]
-                                                    list[index - 1] = list[index]
-                                                    list[index] = swap
-                                                    groups = list
-                                                    runAction {
-                                                        client.reorder("group", list.map { it.id })
-                                                    }
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                    if (groups.isEmpty()) {
+                                        EmptyHome()
+                                    } else if (reorderMode) {
+                                        ReorderableList(
+                                            items = groups,
+                                            key = { it.id },
+                                            onReorderFinished = { list ->
+                                                groups = list
+                                                runAction {
+                                                    client.reorder("group", list.map { it.id })
                                                 }
-                                            } else null,
-                                        onDown =
-                                            if (index < groups.lastIndex) {
-                                                {
-                                                    val list = groups.toMutableList()
-                                                    val swap = list[index + 1]
-                                                    list[index + 1] = list[index]
-                                                    list[index] = swap
-                                                    groups = list
-                                                    runAction {
-                                                        client.reorder("group", list.map { it.id })
-                                                    }
-                                                }
-                                            } else null,
-                                        onClick = {
-                                            if (!reorderMode) {
-                                                selectedGroup = group
-                                                level = "items"
-                                            }
-                                        },
-                                        onLongClick = {
-                                            entryOptions =
-                                                HomeEntryUi(
-                                                    "group",
-                                                    group.id,
-                                                    group.title,
-                                                    group.color,
-                                                    group.position,
-                                                    selectedCategory,
-                                                    group,
+                                            },
+                                        ) { group ->
+                                            CategoryGroupRow(
+                                                title = group.title.ifBlank { "Untitled group" },
+                                                color = group.color,
+                                                subtitle = "",
+                                                isGroup = true,
+                                                showChevron = false,
+                                                onClick = {},
+                                                onLongClick = {},
+                                            )
+                                        }
+                                    } else {
+                                        LazyColumn(
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentPadding =
+                                                androidx.compose.foundation.layout.PaddingValues(
+                                                    top = AppDimens.CategoryGroupsTopPadding.dp
+                                                ),
+                                        ) {
+                                            items(
+                                                count = groups.size,
+                                                key = { index -> groups[index].id },
+                                            ) { index ->
+                                                val group = groups[index]
+                                                GroupRow(
+                                                    group = group,
+                                                    summary =
+                                                        groupPreviews[group.id] ?: "Empty note",
+                                                    reorder = false,
+                                                    onUp = null,
+                                                    onDown = null,
+                                                    onClick = {
+                                                        selectedGroup = group
+                                                        openedFromHome = false
+                                                        level = "items"
+                                                    },
+                                                    onLongClick = {
+                                                        entryOptions =
+                                                            HomeEntryUi(
+                                                                "group",
+                                                                group.id,
+                                                                group.title,
+                                                                group.color,
+                                                                group.position,
+                                                                selectedCategory,
+                                                                group,
+                                                            )
+                                                    },
                                                 )
-                                        },
-                                    )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         else -> {
                             Column(modifier = Modifier.fillMaxSize()) {
                                 LazyColumn(
                                     state = itemListState,
-                                    modifier =
-                                        Modifier.weight(1f)
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 8.dp),
+                                    reverseLayout = true,
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
                                 ) {
                                     items(
                                         count = itemRows.size,
@@ -1085,18 +1413,7 @@ fun HomeScreen(
                                         },
                                     ) { index ->
                                         when (val row = itemRows[index]) {
-                                            is ItemListRow.Header ->
-                                                Text(
-                                                    text = row.title,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    modifier =
-                                                        Modifier.fillMaxWidth()
-                                                            .padding(
-                                                                vertical = 6.dp,
-                                                                horizontal = 6.dp,
-                                                            ),
-                                                )
+                                            is ItemListRow.Header -> DateHeader(row.title)
                                             is ItemListRow.Entry -> {
                                                 val item = row.item
                                                 NoteCard(
@@ -1106,19 +1423,29 @@ fun HomeScreen(
                                                     selected = item.id in selectedIds,
                                                     noteBorder = noteBorder,
                                                     onClick = { openOrEdit(item) },
-                                                    onLongClick =
-                                                        if (
-                                                            item.type == ITEM_TEXT ||
-                                                                item.type == ITEM_TASK ||
-                                                                item.type == ITEM_COMPLETED_TASK
-                                                        ) {
-                                                            { toggleSelection(item) }
-                                                        } else {
-                                                            { toggleSelection(item) }
-                                                        },
-                                                    onToggleComplete = { checked ->
+                                                    onLongClick = { toggleSelection(item) },
+                                                    onToggleCompleted = { checked ->
                                                         runAction {
                                                             client.completeItem(item.id, checked)
+                                                        }
+                                                    },
+                                                    onPush = { triggerManualSync() },
+                                                    onReply = {
+                                                        replyingTo = item
+                                                        selectedIds = emptySet()
+                                                    },
+                                                    onJumpToReply = { targetId ->
+                                                        val index =
+                                                            itemRows.indexOfFirst { row ->
+                                                                row is ItemListRow.Entry &&
+                                                                    row.item.id == targetId
+                                                            }
+                                                        if (index >= 0) {
+                                                            scope.launch {
+                                                                itemListState.animateScrollToItem(
+                                                                    index
+                                                                )
+                                                            }
                                                         }
                                                     },
                                                 )
@@ -1126,12 +1453,7 @@ fun HomeScreen(
                                         }
                                     }
                                     if (items.isEmpty() && !busy) {
-                                        item {
-                                            Text(
-                                                "No notes in this group yet.",
-                                                modifier = Modifier.padding(16.dp),
-                                            )
-                                        }
+                                        item { EmptyHome() }
                                     }
                                 }
                                 if (selectedIds.isNotEmpty()) {
@@ -1151,6 +1473,7 @@ fun HomeScreen(
                                                             it.type == ITEM_TASK ||
                                                             it.type == ITEM_COMPLETED_TASK
                                                     }
+                                                    .reversed()
                                                     .joinToString("\n") { it.text }
                                             shareText(context, copy)
                                             selectedIds = emptySet()
@@ -1201,53 +1524,33 @@ fun HomeScreen(
                                             selectedIds = emptySet()
                                             runAction { ids.forEach { client.pinItem(it, target) } }
                                         },
-                                        onDelete = {
+                                        onArchive = {
                                             val ids =
                                                 items.filter { it.id in selectedIds }.map { it.id }
                                             selectedIds = emptySet()
                                             runAction { ids.forEach { client.archiveItem(it) } }
                                         },
-                                        onEditGroup = {
-                                            val item =
-                                                items.filter { it.id in selectedIds }.singleOrNull()
-                                            if (item != null) editingItem = item
+                                        onTrash = {
+                                            val ids =
+                                                items.filter { it.id in selectedIds }.map { it.id }
+                                            selectedIds = emptySet()
+                                            runAction { ids.forEach { client.trashItem(it) } }
                                         },
                                     )
                                 } else {
-                                    Column(modifier = Modifier.fillMaxWidth().padding(8.dp)) {
-                                        replyingTo?.let { replyItem ->
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Text(
-                                                    text = "Reply: ${replyPreview(replyItem)}",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    modifier = Modifier.weight(1f),
-                                                )
-                                                TextButton(onClick = { replyingTo = null }) {
-                                                    Text("Cancel")
-                                                }
-                                            }
-                                        }
-                                        Row(verticalAlignment = Alignment.Bottom) {
-                                            OutlinedTextField(
-                                                value = draft,
-                                                onValueChange = { draft = it },
-                                                placeholder = {
-                                                    Text(if (taskMode) "Add task" else "Add note")
-                                                },
-                                                modifier = Modifier.weight(1f),
-                                                maxLines = 5,
-                                            )
-                                            TextButton(onClick = { attachmentsOpen = true }) {
-                                                Text("+")
-                                            }
-                                            TextButton(onClick = { startRecording() }) {
-                                                Text("Mic")
-                                            }
-                                            TextButton(
-                                                onClick = {
-                                                    val text = draft.trim()
-                                                    if (text.isEmpty()) return@TextButton
-                                                    val group = selectedGroup ?: return@TextButton
+                                    val group = selectedGroup
+                                    if (group != null) {
+                                        BottomInputBar(
+                                            draft = draft,
+                                            taskMode = taskMode,
+                                            replyingTo = replyingTo,
+                                            onDraftChange = { draft = it },
+                                            onCancelReply = { replyingTo = null },
+                                            onAttach = { attachmentsOpen = true },
+                                            onMic = { startRecording() },
+                                            onSend = {
+                                                val text = draft.trim()
+                                                if (text.isNotEmpty()) {
                                                     val reply = replyingTo?.let(::replyJson)
                                                     draft = ""
                                                     replyingTo = null
@@ -1261,12 +1564,9 @@ fun HomeScreen(
                                                             replyTo = reply,
                                                         )
                                                     }
-                                                },
-                                                enabled = draft.isNotBlank(),
-                                            ) {
-                                                Text("Send")
-                                            }
-                                        }
+                                                }
+                                            },
+                                        )
                                     }
                                 }
                             }
@@ -1388,17 +1688,6 @@ fun HomeScreen(
         )
     }
 
-    if (creatingCategory) {
-        CategoryEditorDialog(
-            category = null,
-            onDismiss = { creatingCategory = false },
-            onSave = { title, color ->
-                runAction {
-                    client.createCategory(title).also { client.updateCategory(it.id, title, color) }
-                }
-            },
-        )
-    }
     editingCategory?.let { category ->
         CategoryEditorDialog(
             category = category,
@@ -1412,6 +1701,15 @@ fun HomeScreen(
             onArchive = {
                 runAction {
                     client.archiveCategory(category.id)
+                    if (selectedCategory?.id == category.id) {
+                        selectedCategory = null
+                        level = "categories"
+                    }
+                }
+            },
+            onTrash = {
+                runAction {
+                    client.trashCategory(category.id)
                     if (selectedCategory?.id == category.id) {
                         selectedCategory = null
                         level = "categories"
@@ -1437,10 +1735,14 @@ fun HomeScreen(
             initialCategoryId =
                 if (collection == "dnd") dndCategoryId else selectedCategory?.id.orEmpty(),
             initialColor =
-                if (collection == "dnd") "#00BCD4" else selectedCategory?.color ?: "#06b6d4",
+                if (collection == "dnd" || level == "categories") "#00BCD4"
+                else selectedCategory?.color ?: "#06b6d4",
             onDismiss = { creatingGroup = false },
             onSave = { title, color, categoryId, dateTime, border ->
                 createGroupFromEditor(title, color, categoryId, dateTime, border)
+            },
+            onCreateCategory = { title, color ->
+                client.createCategory(title).also { client.updateCategory(it.id, title, color) }
             },
         )
     }
@@ -1452,6 +1754,9 @@ fun HomeScreen(
             initialCategoryId = group.categoryId,
             initialColor = group.color,
             onDismiss = { editingGroup = null },
+            onCreateCategory = { title, color ->
+                client.createCategory(title).also { client.updateCategory(it.id, title, color) }
+            },
             onSave = { title, color, categoryId, dateTime, border ->
                 runAction {
                     val updated =
@@ -1466,6 +1771,7 @@ fun HomeScreen(
                 }
             },
             onArchive = { runAction { client.archiveGroup(group.id) } },
+            onTrash = { runAction { client.trashGroup(group.id) } },
         )
     }
     editingItem?.let { item ->
@@ -1480,6 +1786,7 @@ fun HomeScreen(
             onPin = { value -> runAction { client.pinItem(item.id, value) } },
             onMove = { groupId -> runAction { client.moveItem(item.id, groupId) } },
             onArchive = { runAction { client.archiveItem(item.id) } },
+            onTrash = { runAction { client.trashItem(item.id) } },
             onDelete = { runAction { client.deleteItem(item.id) } },
             onPickLocation = {
                 editingItem = null
@@ -1516,61 +1823,109 @@ fun HomeScreen(
     viewingItem?.let { item -> MediaViewer(item = item, onDismiss = { viewingItem = null }) }
 
     entryOptions?.let { entry ->
-        AlertDialog(
-            onDismissRequest = { entryOptions = null },
-            title = { Text(entry.title.ifBlank { "Untitled" }) },
-            text = {
-                Column {
-                    if (entry.kind == "category" && entry.category != null) {
-                        TextButton(
-                            onClick = {
+        ModalBottomSheet(onDismissRequest = { entryOptions = null }) {
+            Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                ListItem(
+                    leadingContent = {
+                        Icon(
+                            Icons.Filled.Reorder,
+                            contentDescription = null,
+                            tint = AppColors.SubtitleGrey,
+                        )
+                    },
+                    headlineContent = { Text("Reorder") },
+                    modifier =
+                        Modifier.clickable {
+                            entryOptions = null
+                            reorderMode = true
+                        },
+                )
+                if (entry.kind == "category" && entry.category != null) {
+                    ListItem(
+                        leadingContent = {
+                            Icon(
+                                Icons.Filled.Edit,
+                                contentDescription = null,
+                                tint = AppColors.SubtitleGrey,
+                            )
+                        },
+                        headlineContent = { Text("Edit") },
+                        modifier =
+                            Modifier.clickable {
                                 entryOptions = null
                                 editingCategory = entry.category
                             },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Edit")
-                        }
-                    } else if (entry.group != null) {
-                        TextButton(
-                            onClick = {
+                    )
+                } else if (entry.group != null) {
+                    ListItem(
+                        leadingContent = {
+                            Icon(
+                                Icons.Filled.Edit,
+                                contentDescription = null,
+                                tint = AppColors.SubtitleGrey,
+                            )
+                        },
+                        headlineContent = { Text("Edit") },
+                        modifier =
+                            Modifier.clickable {
                                 entryOptions = null
                                 editingGroup = entry.group
                             },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Edit")
-                        }
-                    }
-                    TextButton(
-                        onClick = {
+                    )
+                }
+                ListItem(
+                    leadingContent = {
+                        Icon(
+                            Icons.Filled.Archive,
+                            contentDescription = null,
+                            tint = AppColors.SubtitleGrey,
+                        )
+                    },
+                    headlineContent = { Text("Archive") },
+                    modifier =
+                        Modifier.clickable {
                             entryOptions = null
                             archiveTarget = entry.kind to entry.id
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Archive")
-                    }
-                    TextButton(
-                        onClick = {
+                )
+                ListItem(
+                    leadingContent = {
+                        Icon(
+                            Icons.Filled.Delete,
+                            contentDescription = null,
+                            tint = AppColors.SubtitleGrey,
+                        )
+                    },
+                    headlineContent = { Text("Move to trash") },
+                    modifier =
+                        Modifier.clickable {
+                            entryOptions = null
+                            trashTarget = entry.kind to entry.id
+                        },
+                )
+                ListItem(
+                    leadingContent = {
+                        Icon(
+                            Icons.Filled.Delete,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                    headlineContent = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                    modifier =
+                        Modifier.clickable {
                             entryOptions = null
                             deleteTarget = entry.kind to entry.id
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Delete", color = MaterialTheme.colorScheme.error)
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { entryOptions = null }) { Text("Cancel") } },
-        )
+                )
+            }
+        }
     }
     archiveTarget?.let { (kind, id) ->
         AlertDialog(
             onDismissRequest = { archiveTarget = null },
-            title = { Text("Move to trash?") },
-            text = { Text("You can restore it from Trash later.") },
+            title = { Text("Move to Archive?") },
+            text = { Text("You can restore it from Archive later.") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -1581,10 +1936,33 @@ fun HomeScreen(
                         }
                     }
                 ) {
-                    Text("Move to trash")
+                    Text("Archive")
                 }
             },
             dismissButton = { TextButton(onClick = { archiveTarget = null }) { Text("Cancel") } },
+        )
+    }
+    trashTarget?.let { (kind, id) ->
+        AlertDialog(
+            onDismissRequest = { trashTarget = null },
+            title = { Text("Move to trash?") },
+            text = {
+                Text("Items in Trash are deleted after 30 days. You can restore them before that.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        trashTarget = null
+                        runAction {
+                            if (kind == "category") client.trashCategory(id)
+                            else client.trashGroup(id)
+                        }
+                    }
+                ) {
+                    Text("Move to trash")
+                }
+            },
+            dismissButton = { TextButton(onClick = { trashTarget = null }) { Text("Cancel") } },
         )
     }
     deleteTarget?.let { (kind, id) ->
@@ -1640,48 +2018,166 @@ fun HomeScreen(
 }
 
 @Composable
-private fun ItemCollection(
-    client: CoreClient,
-    items: List<NoteItem>,
-    settings: AppSettings,
-    selectedIds: Set<String>,
-    onClick: (NoteItem) -> Unit,
-    onLongClick: (NoteItem) -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
-        if (items.isEmpty()) {
-            Text("No notes yet.", modifier = Modifier.padding(8.dp))
-        }
-        items.forEach { item ->
-            NoteCard(
-                item = item,
-                showTime = false,
-                timeFormat = settings.timeFormat,
-                selected = item.id in selectedIds,
-                noteBorder = true,
-                onClick = { onClick(item) },
-                onLongClick = { onLongClick(item) },
-                onToggleComplete = {},
+private fun EmptyHome() {
+    Box(
+        modifier = Modifier.fillMaxSize().padding(AppDimens.EmptyStateOuterPadding.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            "No notes yet.",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(AppDimens.EmptyStateInnerPadding.dp),
+        )
+    }
+}
+
+@Composable
+private fun DateHeader(title: String) {
+    Box(
+        modifier =
+            Modifier.fillMaxWidth().padding(vertical = AppDimens.DateHeaderVerticalMargin.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier =
+                Modifier.background(
+                        MaterialTheme.colorScheme.surface,
+                        RoundedCornerShape(AppDimens.DateHeaderRadius.dp),
+                    )
+                    .padding(AppDimens.DateHeaderPadding.dp)
+        ) {
+            Text(
+                title,
+                modifier = Modifier.alpha(AppDimens.DateHeaderAlpha),
+                fontSize = AppDimens.DateHeaderFontSize.sp,
+                fontWeight = FontWeight.Bold,
             )
         }
     }
 }
 
 @Composable
-private fun HomeEntryRow(entry: HomeEntryUi, onClick: () -> Unit, onLongClick: () -> Unit) {
-    Card(
+private fun Dot(color: Color) {
+    Box(modifier = Modifier.size(AppDimens.GroupDotSize.dp).background(color, CircleShape))
+}
+
+@Composable
+private fun CategoryGroupRow(
+    title: String,
+    color: String,
+    subtitle: String,
+    isGroup: Boolean,
+    showChevron: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    Row(
         modifier =
             Modifier.fillMaxWidth()
-                .padding(vertical = 3.dp)
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .padding(
+                    start = AppDimens.ListTileContentStartPadding.dp,
+                    end = AppDimens.ListTileContentEndPadding.dp,
+                    top = AppDimens.ListTileMinVerticalPadding.dp,
+                    bottom = AppDimens.ListTileMinVerticalPadding.dp,
+                ),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.size(12.dp).background(colorOf(entry.color), CircleShape))
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = entry.title.ifBlank { "Untitled" }, fontWeight = FontWeight.SemiBold)
-                if (entry.kind == "group") {
-                    Text("DND group", style = MaterialTheme.typography.bodySmall)
+        val tinted = colorOf(color).copy(alpha = AppDimens.AvatarColorAlpha)
+        if (isGroup) {
+            Box(modifier = Modifier.padding(AppDimens.GroupDotPadding.dp)) {
+                Box(
+                    modifier =
+                        Modifier.size(AppDimens.GroupDotSize.dp).background(tinted, CircleShape)
+                )
+            }
+        } else {
+            Box(modifier = Modifier.padding(AppDimens.CategoryIconPadding.dp)) {
+                Icon(Icons.Filled.Workspaces, contentDescription = null, tint = tinted)
+            }
+        }
+        Spacer(modifier = Modifier.width(AppDimens.ListTileHorizontalTitleGap.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title.ifBlank { "Untitled" },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = AppDimens.RowTitleFontSize.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = subtitle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontSize = AppDimens.RowSubtitleFontSize.sp,
+                color = AppColors.SubtitleGrey,
+            )
+        }
+        if (!isGroup && showChevron) {
+            Icon(
+                Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.outlineVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ItemCollection(
+    items: List<NoteItem>,
+    settings: AppSettings,
+    onClick: (NoteItem) -> Unit,
+    onLongClick: (NoteItem) -> Unit,
+) {
+    if (items.isEmpty()) {
+        EmptyHome()
+        return
+    }
+    val rows: List<Any> =
+        sectionItems(items).flatMap { section -> listOf(section.title) + section.items }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(
+            count = rows.size,
+            key = { index ->
+                when (val row = rows[index]) {
+                    is String -> "date-$row"
+                    else -> (row as NoteItem).id
+                }
+            },
+        ) { index ->
+            when (val row = rows[index]) {
+                is String -> DateHeader(row)
+                else -> {
+                    val item = row as NoteItem
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
+                        Box(
+                            modifier =
+                                Modifier.padding(
+                                        horizontal = AppDimens.NoteBubbleMarginHorizontal.dp,
+                                        vertical = AppDimens.NoteBubbleMarginVertical.dp,
+                                    )
+                                    .background(
+                                        MaterialTheme.colorScheme.surfaceContainerLow,
+                                        RoundedCornerShape(AppDimens.NoteBubbleRadius.dp),
+                                    )
+                                    .clickable { onClick(item) }
+                                    .padding(AppDimens.NoteBubblePadding.dp)
+                        ) {
+                            Text(
+                                item.text.ifBlank { typeLabel(item.type) },
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1689,33 +2185,62 @@ private fun HomeEntryRow(entry: HomeEntryUi, onClick: () -> Unit, onLongClick: (
 }
 
 @Composable
+private fun HomeEntryRow(
+    entry: HomeEntryUi,
+    summary: String,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    CategoryGroupRow(
+        title = entry.title,
+        color = entry.color,
+        subtitle = summary,
+        isGroup = entry.kind == "group",
+        showChevron = entry.kind == "category",
+        onClick = onClick,
+        onLongClick = onLongClick,
+    )
+}
+
+@Composable
 private fun GroupRow(
     group: Group,
+    summary: String,
     reorder: Boolean,
     onUp: (() -> Unit)?,
     onDown: (() -> Unit)?,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    Card(
-        modifier =
-            Modifier.fillMaxWidth()
-                .padding(vertical = 3.dp)
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-    ) {
-        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.size(12.dp).background(colorOf(group.color), CircleShape))
-            Spacer(modifier = Modifier.width(12.dp))
-            Text(
-                text = group.title.ifBlank { "Untitled group" },
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-            if (reorder) {
-                if (onUp != null) TextButton(onClick = onUp) { Text("Up") }
-                if (onDown != null) TextButton(onClick = onDown) { Text("Down") }
+    if (reorder) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                CategoryGroupRow(
+                    title = group.title,
+                    color = group.color,
+                    subtitle = summary,
+                    isGroup = true,
+                    showChevron = false,
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                )
             }
+            if (onUp != null) TextButton(onClick = onUp) { Text("Up") }
+            if (onDown != null) TextButton(onClick = onDown) { Text("Down") }
         }
+    } else {
+        CategoryGroupRow(
+            title = group.title,
+            color = group.color,
+            subtitle = summary,
+            isGroup = true,
+            showChevron = false,
+            onClick = onClick,
+            onLongClick = onLongClick,
+        )
     }
 }
 
@@ -1728,25 +2253,40 @@ private fun ReorderRow(
     onUp: () -> Unit,
     onDown: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.size(12.dp).background(colorOf(color), CircleShape))
-            Spacer(modifier = Modifier.width(12.dp))
-            Text(title, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-            if (canUp) TextButton(onClick = onUp) { Text("Up") }
-            if (canDown) TextButton(onClick = onDown) { Text("Down") }
-        }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        CategoryGroupRow(
+            title = title,
+            color = color,
+            subtitle = "",
+            isGroup = true,
+            showChevron = false,
+            onClick = {},
+            onLongClick = {},
+        )
+        if (canUp) TextButton(onClick = onUp) { Text("Up") }
+        if (canDown) TextButton(onClick = onDown) { Text("Down") }
     }
 }
 
 @Composable
-private fun TrashRow(label: String, checked: Boolean, onToggle: () -> Unit) {
+private fun TrashRow(label: String, color: String?, selected: Boolean, onToggle: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(vertical = 6.dp),
+        modifier =
+            Modifier.fillMaxWidth()
+                .background(
+                    if (selected) MaterialTheme.colorScheme.inversePrimary else Color.Transparent
+                )
+                .combinedClickable(onClick = onToggle, onLongClick = onToggle)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Checkbox(checked = checked, onCheckedChange = { onToggle() })
-        Text(label, style = MaterialTheme.typography.bodyMedium)
+        color?.let { Dot(colorOf(it)) }
+        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
     }
 }
 
@@ -1761,8 +2301,8 @@ private fun SelectionBar(
     onEdit: () -> Unit,
     onToggleStar: () -> Unit,
     onTogglePin: () -> Unit,
-    onDelete: () -> Unit,
-    onEditGroup: () -> Unit,
+    onArchive: () -> Unit,
+    onTrash: () -> Unit,
 ) {
     val textOrTask =
         items.isNotEmpty() &&
@@ -1773,21 +2313,205 @@ private fun SelectionBar(
         items.isNotEmpty() && items.all { it.type == ITEM_TASK || it.type == ITEM_COMPLETED_TASK }
     val allStarred = items.isNotEmpty() && items.all { it.starred }
     val allPinned = items.isNotEmpty() && items.all { it.pinned }
-    Column(modifier = Modifier.fillMaxWidth().padding(6.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            TextButton(onClick = onClear) { Text("Close") }
-            if (items.size == 1) TextButton(onClick = { onReply(items.first()) }) { Text("Reply") }
-            if (textOrTask) {
-                TextButton(onClick = onCopy) { Text("Copy") }
-                TextButton(onClick = onToggleTaskType) { Text(if (allTasks) "Note" else "Task") }
-            }
-            TextButton(onClick = onShare) { Text("Share") }
-            if (items.size == 1 && textOrTask) TextButton(onClick = onEdit) { Text("Edit") }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).heightIn(min = 55.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onClear) {
+            Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(20.dp))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            TextButton(onClick = onToggleStar) { Text(if (allStarred) "Unstar" else "Star") }
-            TextButton(onClick = onTogglePin) { Text(if (allPinned) "Unpin" else "Pin") }
-            TextButton(onClick = onDelete) { Text("Trash") }
+        if (items.size == 1) {
+            IconButton(onClick = { onReply(items.first()) }) {
+                Icon(
+                    Icons.AutoMirrored.Filled.Reply,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        if (textOrTask) {
+            IconButton(onClick = onCopy) {
+                Icon(
+                    Icons.Filled.ContentCopy,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            IconButton(onClick = onToggleTaskType) {
+                Icon(
+                    if (allTasks) Icons.Filled.TextFields else Icons.Filled.CheckCircle,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        IconButton(onClick = onShare) {
+            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(20.dp))
+        }
+        if (textOrTask && items.size == 1) {
+            IconButton(onClick = onEdit) {
+                Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(20.dp))
+            }
+        }
+        IconButton(onClick = onToggleStar) {
+            Icon(
+                if (allStarred) Icons.Filled.StarBorder else Icons.Filled.Star,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        IconButton(onClick = onArchive) {
+            Icon(Icons.Filled.Archive, contentDescription = null, modifier = Modifier.size(20.dp))
+        }
+        IconButton(onClick = onTrash) {
+            Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(20.dp))
+        }
+        IconButton(onClick = onTogglePin) {
+            Icon(
+                Icons.Filled.PushPin,
+                contentDescription = null,
+                tint =
+                    if (allPinned) MaterialTheme.colorScheme.inversePrimary
+                    else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BottomInputBar(
+    draft: String,
+    taskMode: Boolean,
+    replyingTo: NoteItem?,
+    onDraftChange: (String) -> Unit,
+    onCancelReply: () -> Unit,
+    onAttach: () -> Unit,
+    onMic: () -> Unit,
+    onSend: () -> Unit,
+) {
+    val isTyping = draft.trim().isNotEmpty()
+    Column(modifier = Modifier.fillMaxWidth()) {
+        replyingTo?.let { reply ->
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .padding(start = 8.dp, end = 8.dp, top = 6.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier =
+                        Modifier.width(3.dp)
+                            .height(16.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(MaterialTheme.colorScheme.primary)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    replyPreview(reply).ifBlank { "..." },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onCancelReply, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = "Cancel reply",
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+        Row(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .padding(8.dp)
+                    .heightIn(min = AppDimens.BottomInputMinHeight.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Row(
+                modifier =
+                    Modifier.weight(1f)
+                        .border(
+                            width = AppDimens.BottomInputBorderWidth.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                            shape = RoundedCornerShape(AppDimens.BottomInputRadius.dp),
+                        )
+                        .clip(RoundedCornerShape(AppDimens.BottomInputRadius.dp))
+                        .padding(
+                            start = AppDimens.BottomInputPaddingHorizontal.dp,
+                            end = AppDimens.BottomActionOuterPadding.dp,
+                            top = AppDimens.BottomInputPaddingVertical.dp,
+                            bottom = AppDimens.BottomInputPaddingVertical.dp,
+                        ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    if (draft.isEmpty()) {
+                        Text(
+                            if (taskMode) "Add task" else "Add note",
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+                    BasicTextField(
+                        value = draft,
+                        onValueChange = onDraftChange,
+                        maxLines = 10,
+                        textStyle =
+                            MaterialTheme.typography.bodyLarge.copy(
+                                color = MaterialTheme.colorScheme.onSurface
+                            ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { if (isTyping) onSend() }),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (!isTyping) {
+                    IconButton(
+                        onClick = onAttach,
+                        modifier =
+                            Modifier.size(
+                                (AppDimens.BottomActionButtonSize -
+                                        AppDimens.BottomInputPaddingVertical)
+                                    .dp
+                            ),
+                    ) {
+                        Icon(
+                            Icons.Filled.Add,
+                            contentDescription = "Attach",
+                            tint = MaterialTheme.colorScheme.outline,
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+            Box(
+                modifier =
+                    Modifier.padding(4.dp)
+                        .size(AppDimens.BottomActionButtonSize.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .clickable { if (isTyping) onSend() else onMic() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    when {
+                        isTyping && taskMode -> Icons.Filled.Check
+                        isTyping -> Icons.AutoMirrored.Filled.Send
+                        else -> Icons.Filled.Mic
+                    },
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
         }
     }
 }
@@ -1802,122 +2526,571 @@ private fun NoteCard(
     noteBorder: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    onToggleComplete: (Boolean) -> Unit,
+    onToggleCompleted: (Boolean) -> Unit,
+    onPush: () -> Unit,
+    onReply: () -> Unit,
+    onJumpToReply: (String) -> Unit,
 ) {
-    val background =
-        when {
-            selected -> MaterialTheme.colorScheme.inversePrimary
-            noteBorder -> MaterialTheme.colorScheme.surfaceContainerLow
-            else -> Color.Transparent
-        }
+    val completed = item.type == ITEM_COMPLETED_TASK
+    val task = item.type == ITEM_TASK || item.type == ITEM_COMPLETED_TASK
     val media = mediaInfo(item.data)
     val contact = contactInfo(item.data)
-    val reply = replyInfo(item.data)
-    val completed = item.type == ITEM_COMPLETED_TASK
-    val task = item.type == ITEM_TASK || completed
-    Column(
+    val reply = remember(item.data) { replyInfo(item.data) }
+    val thumbnail = remember(item.thumbnail) { decodeThumbnail(item.thumbnail) }
+    val audioSamples =
+        rememberAudioSamples(if (item.type == ITEM_AUDIO && item.state != 50) media?.path else null)
+    val density = LocalDensity.current
+    val maxSwipePx = with(density) { 64.dp.toPx() }
+    val triggerSwipePx = with(density) { 44.dp.toPx() }
+    val swipeOffset = remember(item.id) { Animatable(0f) }
+    val swipeScope = rememberCoroutineScope()
+    Box(
         modifier =
             Modifier.fillMaxWidth()
-                .padding(vertical = 2.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(background)
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-                .padding(10.dp)
+                .background(
+                    if (selected) MaterialTheme.colorScheme.inversePrimary else Color.Transparent
+                )
+                .pointerInput(item.id) {
+                    var triggered = false
+                    detectHorizontalDragGestures(
+                        onDragStart = { triggered = false },
+                        onDragEnd = {
+                            if (triggered) onReply()
+                            swipeScope.launch { swipeOffset.animateTo(0f) }
+                        },
+                        onDragCancel = { swipeScope.launch { swipeOffset.animateTo(0f) } },
+                        onHorizontalDrag = { _, dragAmount ->
+                            val next = (swipeOffset.value + dragAmount).coerceIn(0f, maxSwipePx)
+                            if (next >= triggerSwipePx) triggered = true
+                            swipeScope.launch { swipeOffset.snapTo(next) }
+                        },
+                    )
+                }
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        contentAlignment = Alignment.CenterEnd,
     ) {
-        reply?.let {
-            Text(
-                text = "↪ ${it.text.ifBlank { "..." }}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        if (swipeOffset.value > 4f) {
+            Icon(
+                Icons.AutoMirrored.Filled.Reply,
+                contentDescription = null,
+                tint =
+                    MaterialTheme.colorScheme.primary.copy(
+                        alpha = (swipeOffset.value / triggerSwipePx).coerceIn(0f, 1f)
+                    ),
+                modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp).size(20.dp),
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (item.type == ITEM_IMAGE) {
-                ImageThumb(media?.path, 56)
-                Spacer(modifier = Modifier.width(8.dp))
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                when (item.type) {
-                    ITEM_IMAGE ->
-                        if (item.state == 50) {
-                            Text("Download")
-                        }
-                    ITEM_VIDEO -> {
-                        Text("Video", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            text = media?.size?.let { readableFileSize(it) } ?: "",
-                            style = MaterialTheme.typography.labelSmall,
+        Box(
+            modifier =
+                Modifier.offset { IntOffset(swipeOffset.value.roundToInt(), 0) }
+                    .padding(
+                        horizontal = AppDimens.NoteBubbleMarginHorizontal.dp,
+                        vertical = AppDimens.NoteBubbleMarginVertical.dp,
+                    )
+                    .background(
+                        if (noteBorder) MaterialTheme.colorScheme.surfaceContainerLow
+                        else Color.Transparent,
+                        RoundedCornerShape(AppDimens.NoteBubbleRadius.dp),
+                    )
+                    .padding(AppDimens.NoteBubblePadding.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(AppDimens.NoteTextStartGap.dp),
+            ) {
+                if ((item.type == ITEM_IMAGE || item.type == ITEM_CONTACT) && thumbnail != null) {
+                    Image(
+                        bitmap = thumbnail,
+                        contentDescription = media?.title ?: item.text,
+                        modifier = Modifier.size(56.dp).clip(CircleShape),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+                if (item.type == ITEM_VIDEO && thumbnail != null) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Image(
+                            bitmap = thumbnail,
+                            contentDescription = "Video",
+                            modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)),
+                            contentScale = ContentScale.Crop,
                         )
+                        Text("\u25B6", color = Color.White, fontSize = 18.sp)
                     }
-                    ITEM_AUDIO -> {
-                        Text("Audio", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            text =
-                                media?.duration ?: media?.size?.let { readableFileSize(it) } ?: "",
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    }
-                    ITEM_DOCUMENT -> {
-                        Text(
-                            media?.title ?: media?.name ?: item.text,
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        Text(
-                            readableFileSize(media?.size),
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    }
-                    ITEM_LOCATION -> Text("Location", style = MaterialTheme.typography.bodyLarge)
-                    ITEM_CONTACT -> {
-                        Text(
-                            contact?.name?.ifBlank { item.text } ?: item.text,
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        contact?.phones?.forEach { phone ->
+                }
+                Column(
+                    modifier =
+                        Modifier.weight(1f, fill = false)
+                            .padding(start = AppDimens.NoteTextStartGap.dp)
+                ) {
+                    if (reply != null) {
+                        Row(
+                            modifier =
+                                Modifier.padding(bottom = 4.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(
+                                        MaterialTheme.colorScheme.surfaceContainerHighest.copy(
+                                            alpha = 0.75f
+                                        )
+                                    )
+                                    .clickable { onJumpToReply(reply.id) }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier =
+                                    Modifier.width(3.dp)
+                                        .height(16.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(MaterialTheme.colorScheme.primary)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                phone,
+                                reply.text.ifBlank { "..." },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (item.state == 50) {
+                        Text(
+                            "Download",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    when (item.type) {
+                        ITEM_IMAGE -> {
+                            if (thumbnail == null) {
+                                Text(
+                                    "File is not available yet",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                            }
+                        }
+                        ITEM_VIDEO -> {
+                            Text("Video", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                readableFileSize(media?.size),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            media?.duration?.let { duration ->
+                                Text(
+                                    duration,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        ITEM_AUDIO -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Box(
+                                    modifier =
+                                        Modifier.size(32.dp)
+                                            .background(
+                                                MaterialTheme.colorScheme.primary,
+                                                CircleShape,
+                                            ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        Icons.Filled.PlayArrow,
+                                        contentDescription = "Audio",
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                WaveBars(
+                                    samples = audioSamples ?: FloatArray(0),
+                                    height = 28.dp,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    media?.duration ?: readableFileSize(media?.size),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        ITEM_DOCUMENT -> {
+                            Text(
+                                media?.title ?: media?.name ?: item.text,
+                                style = MaterialTheme.typography.bodyLarge,
+                                textDecoration = if (completed) TextDecoration.LineThrough else null,
+                            )
+                            Text(
+                                readableFileSize(media?.size),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        contact?.emails?.forEach { email ->
+                        ITEM_LOCATION ->
+                            Text("Location", style = MaterialTheme.typography.bodyLarge)
+                        ITEM_CONTACT -> {
                             Text(
-                                email,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                contact?.name?.ifBlank { item.text } ?: item.text,
+                                style = MaterialTheme.typography.bodyLarge,
                             )
+                            contact?.phones?.forEach { phone ->
+                                Text(
+                                    phone,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            contact?.emails?.forEach { email ->
+                                Text(
+                                    email,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            contact?.addresses?.forEach { address ->
+                                Text(
+                                    address,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        else ->
+                            Text(
+                                item.text.ifBlank { "Empty note" },
+                                style = MaterialTheme.typography.bodyLarge,
+                                textDecoration = if (completed) TextDecoration.LineThrough else null,
+                            )
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.alpha(AppDimens.NoteMetaAlpha),
+                ) {
+                    if (item.pinned) {
+                        Icon(
+                            Icons.Filled.PushPin,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.inversePrimary,
+                            modifier = Modifier.size(AppDimens.NoteMetaIconSize.dp),
+                        )
+                        Spacer(modifier = Modifier.width(AppDimens.NoteMetaIconGap.dp))
+                    }
+                    if (item.starred) {
+                        Icon(
+                            Icons.Filled.Star,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.inversePrimary,
+                            modifier = Modifier.size(AppDimens.NoteMetaIconSize.dp),
+                        )
+                        Spacer(modifier = Modifier.width(AppDimens.NoteMetaIconGap.dp))
+                    }
+                    when (item.state) {
+                        10 -> {
+                            Icon(
+                                Icons.Filled.CloudUpload,
+                                contentDescription = "Uploading",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier =
+                                    Modifier.size(AppDimens.NoteMetaIconSize.dp).clickable {
+                                        onPush()
+                                    },
+                            )
+                            Spacer(modifier = Modifier.width(AppDimens.NoteMetaTimeGap.dp))
+                        }
+                        30 -> {
+                            CircularProgressIndicator(
+                                strokeWidth = 1.5.dp,
+                                modifier = Modifier.size(AppDimens.NoteMetaIconSize.dp),
+                            )
+                            Spacer(modifier = Modifier.width(AppDimens.NoteMetaTimeGap.dp))
+                        }
+                        20,
+                        40,
+                        50 -> {
+                            Icon(
+                                Icons.Filled.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(AppDimens.NoteMetaIconSize.dp),
+                            )
+                            Spacer(modifier = Modifier.width(AppDimens.NoteMetaTimeGap.dp))
                         }
                     }
-                    else ->
+                    if (showTime && item.at > 0) {
                         Text(
-                            text = item.text.ifBlank { "Empty note" },
-                            style = MaterialTheme.typography.bodyLarge,
-                            textDecoration = if (completed) TextDecoration.LineThrough else null,
+                            formatTime(item.at, timeFormat),
+                            fontSize = AppDimens.NoteMetaTimeFontSize.sp,
                         )
+                    }
                 }
-                val meta = buildList {
-                    if (item.pinned) add("Pinned")
-                    if (item.starred) add("Starred")
-                    if (item.state == 10) add("Uploading")
-                    if (item.state == 20 || item.state == 40) add("Synced")
-                    if (item.state == 50) add("Downloadable")
-                }
-                if (meta.isNotEmpty() || (showTime && item.at > 0)) {
-                    Text(
-                        text =
-                            (meta +
-                                    if (showTime && item.at > 0)
-                                        listOf(formatTime(item.at, timeFormat))
-                                    else emptyList())
-                                .joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                if (task) {
+                    val boxSize =
+                        with(density) { MaterialTheme.typography.bodyLarge.fontSize.toDp() }
+                    Checkbox(
+                        checked = completed,
+                        onCheckedChange = onToggleCompleted,
+                        modifier =
+                            Modifier.align(Alignment.CenterVertically)
+                                .padding(start = AppDimens.NoteMetaTimeGap.dp)
+                                .size(boxSize),
                     )
                 }
             }
-            if (task) {
-                Checkbox(checked = completed, onCheckedChange = onToggleComplete)
+        }
+    }
+}
+
+@Composable
+private fun rememberOnline(context: Context): Boolean {
+    val manager = remember { context.getSystemService(ConnectivityManager::class.java) }
+    var online by remember { mutableStateOf(manager.hasValidatedInternet()) }
+    DisposableEffect(manager) {
+        val callback =
+            object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    online = manager.hasValidatedInternet()
+                }
+
+                override fun onLost(network: Network) {
+                    online = manager.hasValidatedInternet()
+                }
+
+                override fun onCapabilitiesChanged(
+                    network: Network,
+                    capabilities: NetworkCapabilities,
+                ) {
+                    online = manager.hasValidatedInternet()
+                }
+            }
+        runCatching { manager.registerDefaultNetworkCallback(callback) }
+        onDispose { runCatching { manager.unregisterNetworkCallback(callback) } }
+    }
+    return online
+}
+
+private fun ConnectivityManager.hasValidatedInternet(): Boolean {
+    val network = activeNetwork ?: return false
+    val capabilities = getNetworkCapabilities(network) ?: return false
+    return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+}
+
+@Composable
+private fun <T> ReorderableList(
+    items: List<T>,
+    key: (T) -> String,
+    onReorderFinished: (List<T>) -> Unit,
+    itemContent: @Composable (T) -> Unit,
+) {
+    val local = remember(items) { items.toMutableStateList() }
+    val listState = rememberLazyListState()
+    var dragging by remember { mutableStateOf<Int?>(null) }
+    var offset by remember { mutableStateOf(0f) }
+
+    fun dragStep(delta: Float) {
+        val index = dragging ?: return
+        offset += delta
+        val height =
+            listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.size ?: return
+        if (height <= 0) return
+        var current = index
+        while (offset > height / 2f && current < local.lastIndex) {
+            local.add(current + 1, local.removeAt(current))
+            current++
+            offset -= height
+        }
+        while (offset < -height / 2f && current > 0) {
+            local.add(current - 1, local.removeAt(current))
+            current--
+            offset += height
+        }
+        dragging = current
+    }
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        itemsIndexed(local, key = { _, item -> key(item) }) { index, item ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Box(modifier = Modifier.weight(1f)) { itemContent(item) }
+                val itemKey = key(item)
+                Text(
+                    "\u2261",
+                    modifier =
+                        Modifier.padding(horizontal = 12.dp).pointerInput(itemKey) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    val at = local.indexOfFirst { key(it) == itemKey }
+                                    if (at >= 0) {
+                                        dragging = at
+                                        offset = 0f
+                                    }
+                                },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    dragStep(amount.y)
+                                },
+                                onDragEnd = {
+                                    if (dragging != null) {
+                                        onReorderFinished(local.toList())
+                                    }
+                                    dragging = null
+                                    offset = 0f
+                                },
+                                onDragCancel = {
+                                    dragging = null
+                                    offset = 0f
+                                },
+                            )
+                        },
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
+}
+
+private fun decodeThumbnail(encoded: String?): ImageBitmap? {
+    if (encoded.isNullOrBlank()) return null
+    return runCatching {
+            val bytes = Base64.decode(encoded, Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        }
+        .getOrNull()
+}
+
+@Composable
+private fun rememberAudioSamples(path: String?): FloatArray? {
+    var samples by remember(path) { mutableStateOf<FloatArray?>(null) }
+    LaunchedEffect(path) {
+        samples =
+            if (path == null) null
+            else
+                withContext(Dispatchers.IO) {
+                    runCatching { WaveformSamples.fromWav(File(path).readBytes()) }.getOrNull()
+                }
+    }
+    return samples
+}
+
+@Composable
+private fun WaveBars(
+    samples: FloatArray,
+    modifier: Modifier = Modifier,
+    height: Dp = 32.dp,
+    barCount: Int = 32,
+) {
+    val idleColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+    Canvas(modifier = modifier.height(height)) {
+        val count = barCount.coerceAtLeast(1)
+        val slot = size.width / count
+        val stroke = (slot * 0.6f).coerceAtLeast(1f)
+        val first = (samples.size - count).coerceAtLeast(0)
+        for (i in 0 until count) {
+            val sampleIndex = first + i
+            val value =
+                if (sampleIndex >= 0 && sampleIndex < samples.size) {
+                    samples[sampleIndex].coerceIn(0.05f, 1f)
+                } else {
+                    0.08f
+                }
+            val barHeight = (size.height * value).coerceAtLeast(3.dp.toPx())
+            val x = slot * i + slot / 2f
+            val top = (size.height - barHeight) / 2f
+            drawLine(
+                color = idleColor,
+                start = Offset(x, top),
+                end = Offset(x, top + barHeight),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+        }
+    }
+}
+
+private object WaveformSamples {
+    private const val RIFF_HEADER_BYTES = 12
+    private const val FMT_CHUNK_BYTES = 16
+    private const val DEFAULT_BUCKETS = 96
+
+    fun fromWav(bytes: ByteArray?, buckets: Int = DEFAULT_BUCKETS): FloatArray? {
+        if (bytes == null || bytes.size < RIFF_HEADER_BYTES + 8) return null
+        if (ascii(bytes, 0) != "RIFF" || ascii(bytes, 8) != "WAVE") return null
+        var offset = RIFF_HEADER_BYTES
+        var channels = 1
+        var bitsPerSample = 16
+        var dataStart = -1
+        var dataSize = 0
+        while (offset + 8 <= bytes.size) {
+            val id = ascii(bytes, offset)
+            val size = readInt(bytes, offset + 4)
+            val body = offset + 8
+            if (size < 0) return null
+            when (id) {
+                "fmt " -> {
+                    if (size < FMT_CHUNK_BYTES || body + FMT_CHUNK_BYTES > bytes.size) return null
+                    if (readShort(bytes, body) != 1) return null
+                    channels = readShort(bytes, body + 2)
+                    bitsPerSample = readShort(bytes, body + 14)
+                }
+                "data" -> {
+                    dataStart = body
+                    dataSize = min(size, bytes.size - body)
+                }
+            }
+            if (dataStart >= 0) break
+            offset = body + size + (size and 1)
+        }
+        if (dataStart < 0 || bitsPerSample != 16 || channels < 1) return null
+        val frameBytes = channels * 2
+        if (dataSize < frameBytes) return null
+        val frames = dataSize / frameBytes
+        val count = min(buckets.coerceAtLeast(1), frames)
+        val peaks = FloatArray(count)
+        var maxPeak = 0f
+        for (i in 0 until count) {
+            val start = (i.toLong() * frames / count).toInt()
+            val end =
+                (((i + 1L) * frames / count).toInt()).coerceAtLeast(start + 1).coerceAtMost(frames)
+            var bucketPeak = 0f
+            for (frame in start until end) {
+                for (channel in 0 until channels) {
+                    val at = dataStart + frame * frameBytes + channel * 2
+                    if (at + 1 >= bytes.size) break
+                    val raw = readShort(bytes, at)
+                    val sample = (if (raw >= 32_768) raw - 65_536 else raw) / 32_768f
+                    val value = sample.absoluteValue
+                    if (value > bucketPeak) bucketPeak = value
+                }
+            }
+            peaks[i] = bucketPeak
+            if (bucketPeak > maxPeak) maxPeak = bucketPeak
+        }
+        if (maxPeak <= 0f) return peaks
+        for (i in peaks.indices) peaks[i] = peaks[i] / maxPeak
+        return peaks
+    }
+
+    private fun ascii(bytes: ByteArray, at: Int): String = String(bytes, at, 4, Charsets.US_ASCII)
+
+    private fun readInt(bytes: ByteArray, at: Int): Int =
+        (bytes[at].toInt() and 0xFF) or
+            ((bytes[at + 1].toInt() and 0xFF) shl 8) or
+            ((bytes[at + 2].toInt() and 0xFF) shl 16) or
+            ((bytes[at + 3].toInt() and 0xFF) shl 24)
+
+    private fun readShort(bytes: ByteArray, at: Int): Int =
+        (bytes[at].toInt() and 0xFF) or ((bytes[at + 1].toInt() and 0xFF) shl 8)
 }

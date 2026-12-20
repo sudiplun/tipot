@@ -149,6 +149,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/account/unlock/password", s.handleUnlockPassword)
 	mux.HandleFunc("POST /v1/account/unlock/access-key", s.handleUnlockAccessKey)
 	mux.HandleFunc("GET /v1/account/plan", s.handlePlan)
+	mux.HandleFunc("GET /v1/account/email", s.handleAccountEmail)
 	mux.HandleFunc("GET /v1/account/devices", s.handleDevices)
 	mux.HandleFunc("POST /v1/account/devices/{id}/disable", s.handleDisableDevice)
 	mux.HandleFunc("GET /v1/account/access-key", s.handleAccessKeyWords)
@@ -164,12 +165,16 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /v1/notes/categories/{id}", s.handleUpdateCategory)
 	mux.HandleFunc("POST /v1/notes/categories/{id}/archive", s.handleArchiveCategory)
 	mux.HandleFunc("POST /v1/notes/categories/{id}/restore", s.handleRestoreCategory)
+	mux.HandleFunc("POST /v1/notes/categories/{id}/trash", s.handleTrashCategory)
+	mux.HandleFunc("POST /v1/notes/categories/{id}/untrash", s.handleUntrashCategory)
 	mux.HandleFunc("DELETE /v1/notes/categories/{id}", s.handleDeleteCategory)
 	mux.HandleFunc("GET /v1/notes/groups", s.handleGroups)
 	mux.HandleFunc("POST /v1/notes/groups", s.handleCreateGroup)
 	mux.HandleFunc("PUT /v1/notes/groups/{id}", s.handleUpdateGroup)
 	mux.HandleFunc("POST /v1/notes/groups/{id}/archive", s.handleArchiveGroup)
 	mux.HandleFunc("POST /v1/notes/groups/{id}/restore", s.handleRestoreGroup)
+	mux.HandleFunc("POST /v1/notes/groups/{id}/trash", s.handleTrashGroup)
+	mux.HandleFunc("POST /v1/notes/groups/{id}/untrash", s.handleUntrashGroup)
 	mux.HandleFunc("DELETE /v1/notes/groups/{id}", s.handleDeleteGroup)
 	mux.HandleFunc("GET /v1/notes/items", s.handleItems)
 	mux.HandleFunc("POST /v1/notes/items", s.handleCreateItem)
@@ -179,9 +184,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/notes/items/{id}/complete", s.handleCompleteItem)
 	mux.HandleFunc("POST /v1/notes/items/{id}/archive", s.handleArchiveItem)
 	mux.HandleFunc("POST /v1/notes/items/{id}/restore", s.handleRestoreItem)
+	mux.HandleFunc("POST /v1/notes/items/{id}/trash", s.handleTrashItem)
+	mux.HandleFunc("POST /v1/notes/items/{id}/untrash", s.handleUntrashItem)
 	mux.HandleFunc("DELETE /v1/notes/items/{id}", s.handleDeleteItem)
 	mux.HandleFunc("GET /v1/notes/search", s.handleSearchNotes)
 	mux.HandleFunc("GET /v1/notes/starred", s.handleStarredNotes)
+	mux.HandleFunc("GET /v1/notes/archive", s.handleArchive)
 	mux.HandleFunc("GET /v1/notes/trash", s.handleTrash)
 	mux.HandleFunc("GET /v1/notes/recent", s.handleRecentNotes)
 	mux.HandleFunc("GET /v1/notes/dnd-category", s.handleDndCategory)
@@ -378,6 +386,15 @@ func (s *Server) handlePlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, plan)
+}
+
+func (s *Server) handleAccountEmail(w http.ResponseWriter, r *http.Request) {
+	email, err := s.Account.SignedInEmail()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"email": email})
 }
 
 func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {

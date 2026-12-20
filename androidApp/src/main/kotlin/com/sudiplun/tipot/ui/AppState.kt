@@ -5,9 +5,14 @@ import com.sudiplun.tipot.core.CoreClient
 import com.sudiplun.tipot.core.Group
 import com.sudiplun.tipot.core.NoteItem
 import java.text.SimpleDateFormat
-import java.util.Calendar
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -48,15 +53,26 @@ data class AppSettings(
     val locale: String? = null,
 )
 
-suspend fun loadSettings(client: CoreClient): AppSettings {
-    val theme = client.getPreference("theme")
-    val amoled = client.getPreference("amoled_dark")
-    val fontScale = client.getPreference("fontScale")?.toDoubleOrNull() ?: 1.2
-    val localAuth = client.getPreference("local_auth")
-    val timeFormat = client.getPreference("time_format") ?: "H12"
-    val autoOpen = client.getPreference("autoopengroup") ?: ""
-    val locale = client.getPreference("app_locale")?.takeIf { it.isNotEmpty() }
-    return AppSettings(
+suspend fun loadSettings(client: CoreClient): AppSettings = coroutineScope {
+    val keys =
+        listOf(
+            "theme",
+            "amoled_dark",
+            "fontScale",
+            "local_auth",
+            "time_format",
+            "autoopengroup",
+            "app_locale",
+        )
+    val values = keys.map { key -> async { client.getPreference(key) } }.awaitAll()
+    val theme = values[0]
+    val amoled = values[1]
+    val fontScale = values[2]?.toDoubleOrNull() ?: 1.2
+    val localAuth = values[3]
+    val timeFormat = values[4] ?: "H12"
+    val autoOpen = values[5] ?: ""
+    val locale = values[6]?.takeIf { it.isNotEmpty() }
+    AppSettings(
         theme = theme,
         amoled = amoled == "yes" || amoled == "true",
         fontScale = fontScale.coerceIn(0.7, 1.8),
@@ -107,23 +123,32 @@ fun readableFileSize(bytes: Long?): String {
 }
 
 fun formatTime(millis: Long, timeFormat: String): String {
-    val pattern = if (timeFormat == "H24") "HH:mm" else "h:mm a"
+    val pattern = if (timeFormat == "H24") "HH:mm" else "hh:mm a"
     return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(millis))
 }
 
-fun formatDateTime(millis: Long): String =
-    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(millis))
+fun formatDateTime(millis: Long, timeFormat: String = "H12"): String {
+    val pattern = if (timeFormat == "H24") "MMM d, yyyy HH:mm" else "MMM d, yyyy h:mm a"
+    return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(millis))
+}
+
+fun formatGroupDateTitle(): String =
+    SimpleDateFormat("MMM dd, EEEE", Locale.getDefault()).format(Date())
 
 fun dateKey(millis: Long): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(millis))
 
 fun dateTitle(millis: Long): String {
-    val now = Calendar.getInstance()
-    val target = Calendar.getInstance().apply { timeInMillis = millis }
-    val today = now.get(Calendar.YEAR) to now.get(Calendar.DAY_OF_YEAR)
-    val day = target.get(Calendar.YEAR) to target.get(Calendar.DAY_OF_YEAR)
-    if (today == day) return "Today"
-    if (today.first == day.first && today.second - day.second == 1) return "Yesterday"
-    return SimpleDateFormat("EEE, MMM d, yyyy", Locale.getDefault()).format(Date(millis))
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone).toEpochDay()
+    val day = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate().toEpochDay()
+    val daysAgo = today - day
+    if (daysAgo <= 0L) return "Today"
+    if (daysAgo == 1L) return "Yesterday"
+    if (daysAgo in 2L..6L) {
+        return SimpleDateFormat("EEEE", Locale.getDefault()).format(Date(millis))
+    }
+    return java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG, Locale.getDefault())
+        .format(Date(millis))
 }
 
 data class MediaInfo(
@@ -275,13 +300,21 @@ fun groupDataWith(
 
 fun activeItems(items: List<NoteItem>): List<NoteItem> = items.filter { !it.archived }
 
-fun sectionItems(items: List<NoteItem>): List<Pair<String, List<NoteItem>>> {
-    val groups = linkedMapOf<String, MutableList<NoteItem>>()
+data class DateSectionUi(val dateKey: String, val title: String, val items: List<NoteItem>)
+
+fun sectionItems(items: List<NoteItem>): List<DateSectionUi> {
+    val groups = linkedMapOf<String, Pair<Long, MutableList<NoteItem>>>()
     for (item in items) {
-        val key = dateTitle(if (item.at > 0) item.at else item.updatedAt)
-        groups.getOrPut(key) { mutableListOf() }.add(item)
+        val time = if (item.at > 0) item.at else item.updatedAt
+        val key = dateKey(time)
+        val existing = groups[key]
+        if (existing == null) {
+            groups[key] = time to mutableListOf(item)
+        } else {
+            existing.second.add(item)
+        }
     }
-    return groups.map { it.key to it.value.toList() }
+    return groups.map { (key, value) -> DateSectionUi(key, dateTitle(value.first), value.second) }
 }
 
 fun groupSummary(group: Group): String = group.data.orEmpty()

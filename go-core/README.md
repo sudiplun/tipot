@@ -45,10 +45,10 @@ All endpoints return JSON.
 | `GET`, `PUT`, `DELETE /v1/preferences/{key}` | Local preferences |
 | `GET /v1/changes/count` | Pending change count |
 | `POST /v1/media/download` | On-demand media download |
-| `GET`, `POST /v1/notes/categories`, `PUT`, `DELETE /v1/notes/categories/{id}`, `POST .../archive`, `.../restore` | Local categories with change queue |
-| `GET`, `POST /v1/notes/groups`, `PUT`, `DELETE /v1/notes/groups/{id}`, `POST .../archive`, `.../restore` | Local groups with change queue |
-| `GET`, `POST /v1/notes/items`, `PUT`, `DELETE /v1/notes/items/{id}`, `POST .../star`, `.../pin`, `.../complete`, `.../archive`, `.../restore` | Local notes and tasks with change queue |
-| `GET /v1/notes/search?q=`, `starred`, `trash`, `recent` | Search, starred notes, recent notes, and archived items |
+| `GET`, `POST /v1/notes/categories`, `PUT`, `DELETE /v1/notes/categories/{id}`, `POST .../archive`, `.../restore`, `.../trash`, `.../untrash` | Local categories with change queue |
+| `GET`, `POST /v1/notes/groups`, `PUT`, `DELETE /v1/notes/groups/{id}`, `POST .../archive`, `.../restore`, `.../trash`, `.../untrash` | Local groups with change queue |
+| `GET`, `POST /v1/notes/items`, `PUT`, `DELETE /v1/notes/items/{id}`, `POST .../star`, `.../pin`, `.../complete`, `.../archive`, `.../restore`, `.../trash`, `.../untrash` | Local notes and tasks with change queue |
+| `GET /v1/notes/search?q=`, `starred`, `archive`, `trash`, `recent` | Search, starred notes, recent notes, archived items, and trashed items |
 | `POST /v1/notes/items/{id}/type`, `.../move` | Change item type and move an item to another group |
 | `POST /v1/notes/reorder` | Save category or group order |
 | `GET /v1/notes/dnd-category` | Get the DND category id |

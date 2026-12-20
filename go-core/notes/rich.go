@@ -50,7 +50,7 @@ func (s *Service) RecentItems(limit int) ([]map[string]any, error) {
 	}
 	return queryMaps(
 		s.DB.DB(),
-		"SELECT "+itemColumns+" FROM item WHERE archived_at = 0 ORDER BY at DESC LIMIT ?",
+		"SELECT "+itemColumns+" FROM item WHERE archived_at = 0 AND trashed_at = 0 ORDER BY at DESC LIMIT ?",
 		limit,
 	)
 }

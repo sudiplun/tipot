@@ -58,9 +58,10 @@ type Service struct {
 }
 
 const (
-	categoryColumns = "id, profile_id, title, color, position, archived_at, at, state, updated_at, thumbnail"
-	groupColumns    = "id, category_id, title, pinned, position, archived_at, color, at, updated_at, thumbnail, data, state"
-	itemColumns     = "id, group_id, text, starred, pinned, archived_at, type, data, at, updated_at, thumbnail, state"
+	categoryColumns      = "id, profile_id, title, color, position, archived_at, trashed_at, at, state, updated_at, thumbnail"
+	groupColumns         = "id, category_id, title, pinned, position, archived_at, trashed_at, color, at, updated_at, thumbnail, data, state"
+	itemColumns          = "id, group_id, text, starred, pinned, archived_at, trashed_at, type, data, at, updated_at, thumbnail, state"
+	TrashRetentionMillis = int64(30 * 24 * 60 * 60 * 1000)
 )
 
 func (s *Service) now() int64 {
@@ -123,7 +124,7 @@ func (s *Service) one(query string, args ...any) (map[string]any, bool, error) {
 func (s *Service) Categories() ([]map[string]any, error) {
 	return queryMaps(
 		s.DB.DB(),
-		"SELECT "+categoryColumns+" FROM category WHERE archived_at = 0 AND title != ? ORDER BY position ASC",
+		"SELECT "+categoryColumns+" FROM category WHERE archived_at = 0 AND trashed_at = 0 AND title != ? ORDER BY position ASC",
 		DndTitle,
 	)
 }
@@ -131,7 +132,15 @@ func (s *Service) Categories() ([]map[string]any, error) {
 func (s *Service) ArchivedCategories() ([]map[string]any, error) {
 	return queryMaps(
 		s.DB.DB(),
-		"SELECT "+categoryColumns+" FROM category WHERE archived_at > 0 AND title != ? ORDER BY position ASC",
+		"SELECT "+categoryColumns+" FROM category WHERE archived_at > 0 AND trashed_at = 0 AND title != ? ORDER BY position ASC",
+		DndTitle,
+	)
+}
+
+func (s *Service) TrashedCategories() ([]map[string]any, error) {
+	return queryMaps(
+		s.DB.DB(),
+		"SELECT "+categoryColumns+" FROM category WHERE trashed_at > 0 AND title != ? ORDER BY position ASC",
 		DndTitle,
 	)
 }
@@ -139,7 +148,7 @@ func (s *Service) ArchivedCategories() ([]map[string]any, error) {
 func (s *Service) Groups(categoryID string) ([]map[string]any, error) {
 	return queryMaps(
 		s.DB.DB(),
-		"SELECT "+groupColumns+" FROM itemgroup WHERE category_id = ? AND archived_at = 0 ORDER BY position ASC",
+		"SELECT "+groupColumns+" FROM itemgroup WHERE category_id = ? AND archived_at = 0 AND trashed_at = 0 ORDER BY position ASC",
 		categoryID,
 	)
 }
@@ -147,9 +156,9 @@ func (s *Service) Groups(categoryID string) ([]map[string]any, error) {
 func (s *Service) DndGroups() ([]map[string]any, error) {
 	return queryMaps(
 		s.DB.DB(),
-		"SELECT g.id, g.category_id, g.title, g.pinned, g.position, g.archived_at, g.color, g.at, g.updated_at, g.thumbnail, g.data, g.state "+
+		"SELECT g.id, g.category_id, g.title, g.pinned, g.position, g.archived_at, g.trashed_at, g.color, g.at, g.updated_at, g.thumbnail, g.data, g.state "+
 			"FROM itemgroup g INNER JOIN category c ON g.category_id = c.id "+
-			"WHERE c.title = ? AND g.archived_at = 0 ORDER BY g.position ASC",
+			"WHERE c.title = ? AND g.archived_at = 0 AND g.trashed_at = 0 ORDER BY g.position ASC",
 		DndTitle,
 	)
 }
@@ -157,14 +166,21 @@ func (s *Service) DndGroups() ([]map[string]any, error) {
 func (s *Service) ArchivedGroups() ([]map[string]any, error) {
 	return queryMaps(
 		s.DB.DB(),
-		"SELECT "+groupColumns+" FROM itemgroup WHERE archived_at > 0 ORDER BY position ASC",
+		"SELECT "+groupColumns+" FROM itemgroup WHERE archived_at > 0 AND trashed_at = 0 ORDER BY position ASC",
+	)
+}
+
+func (s *Service) TrashedGroups() ([]map[string]any, error) {
+	return queryMaps(
+		s.DB.DB(),
+		"SELECT "+groupColumns+" FROM itemgroup WHERE trashed_at > 0 ORDER BY position ASC",
 	)
 }
 
 func (s *Service) Items(groupID string) ([]map[string]any, error) {
 	return queryMaps(
 		s.DB.DB(),
-		"SELECT "+itemColumns+" FROM item WHERE group_id = ? AND archived_at = 0 ORDER BY at DESC",
+		"SELECT "+itemColumns+" FROM item WHERE group_id = ? AND archived_at = 0 AND trashed_at = 0 ORDER BY at DESC",
 		groupID,
 	)
 }
@@ -172,14 +188,21 @@ func (s *Service) Items(groupID string) ([]map[string]any, error) {
 func (s *Service) StarredItems() ([]map[string]any, error) {
 	return queryMaps(
 		s.DB.DB(),
-		"SELECT "+itemColumns+" FROM item WHERE starred = 1 AND archived_at = 0 ORDER BY at DESC",
+		"SELECT "+itemColumns+" FROM item WHERE starred = 1 AND archived_at = 0 AND trashed_at = 0 ORDER BY at DESC",
 	)
 }
 
 func (s *Service) ArchivedItems() ([]map[string]any, error) {
 	return queryMaps(
 		s.DB.DB(),
-		"SELECT "+itemColumns+" FROM item WHERE archived_at > 0 ORDER BY at DESC",
+		"SELECT "+itemColumns+" FROM item WHERE archived_at > 0 AND trashed_at = 0 ORDER BY at DESC",
+	)
+}
+
+func (s *Service) TrashedItems() ([]map[string]any, error) {
+	return queryMaps(
+		s.DB.DB(),
+		"SELECT "+itemColumns+" FROM item WHERE trashed_at > 0 ORDER BY at DESC",
 	)
 }
 
@@ -190,7 +213,7 @@ func (s *Service) Search(query string) ([]map[string]any, error) {
 	}
 	return queryMaps(
 		s.DB.DB(),
-		"SELECT "+itemColumns+" FROM item WHERE text LIKE ? ORDER BY at DESC LIMIT ?",
+		"SELECT "+itemColumns+" FROM item WHERE text LIKE ? AND archived_at = 0 AND trashed_at = 0 ORDER BY at DESC LIMIT ?",
 		"%"+trimmed+"%", SearchLimit,
 	)
 }
@@ -369,7 +392,7 @@ func (s *Service) ArchiveCategory(id string) (map[string]any, error) {
 	}
 	now := s.now()
 	if _, err := s.DB.DB().Exec(
-		"UPDATE category SET archived_at = ?, updated_at = ? WHERE id = ?", now, now, id,
+		"UPDATE category SET archived_at = ?, trashed_at = 0, updated_at = ? WHERE id = ?", now, now, id,
 	); err != nil {
 		return nil, err
 	}
@@ -390,6 +413,50 @@ func (s *Service) RestoreCategory(id string) (map[string]any, error) {
 	}
 	if _, err := s.DB.DB().Exec(
 		"UPDATE category SET archived_at = 0, updated_at = ? WHERE id = ?", s.now(), id,
+	); err != nil {
+		return nil, err
+	}
+	row, _, err := s.getCategory(id)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.enqueue(TableCategory, row, 0); err != nil {
+		return nil, err
+	}
+	return row, nil
+}
+
+func (s *Service) TrashCategory(id string) (map[string]any, error) {
+	existing, ok, err := s.getCategory(id)
+	if err != nil || !ok {
+		return nil, err
+	}
+	if wire.GetString(existing, "title", "") == DndTitle {
+		return nil, nil
+	}
+	now := s.now()
+	if _, err := s.DB.DB().Exec(
+		"UPDATE category SET trashed_at = ?, archived_at = 0, updated_at = ? WHERE id = ?", now, now, id,
+	); err != nil {
+		return nil, err
+	}
+	row, _, err := s.getCategory(id)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.enqueue(TableCategory, row, 0); err != nil {
+		return nil, err
+	}
+	return row, nil
+}
+
+func (s *Service) UntrashCategory(id string) (map[string]any, error) {
+	_, ok, err := s.getCategory(id)
+	if err != nil || !ok {
+		return nil, err
+	}
+	if _, err := s.DB.DB().Exec(
+		"UPDATE category SET trashed_at = 0, updated_at = ? WHERE id = ?", s.now(), id,
 	); err != nil {
 		return nil, err
 	}
@@ -530,7 +597,7 @@ func (s *Service) ArchiveGroup(id string) (map[string]any, error) {
 	}
 	now := s.now()
 	if _, err := s.DB.DB().Exec(
-		"UPDATE itemgroup SET archived_at = ?, updated_at = ? WHERE id = ?", now, now, id,
+		"UPDATE itemgroup SET archived_at = ?, trashed_at = 0, updated_at = ? WHERE id = ?", now, now, id,
 	); err != nil {
 		return nil, err
 	}
@@ -551,6 +618,47 @@ func (s *Service) RestoreGroup(id string) (map[string]any, error) {
 	}
 	if _, err := s.DB.DB().Exec(
 		"UPDATE itemgroup SET archived_at = 0, updated_at = ? WHERE id = ?", s.now(), id,
+	); err != nil {
+		return nil, err
+	}
+	row, _, err := s.getGroup(id)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.enqueue(TableGroup, row, 0); err != nil {
+		return nil, err
+	}
+	return row, nil
+}
+
+func (s *Service) TrashGroup(id string) (map[string]any, error) {
+	_, ok, err := s.getGroup(id)
+	if err != nil || !ok {
+		return nil, err
+	}
+	now := s.now()
+	if _, err := s.DB.DB().Exec(
+		"UPDATE itemgroup SET trashed_at = ?, archived_at = 0, updated_at = ? WHERE id = ?", now, now, id,
+	); err != nil {
+		return nil, err
+	}
+	row, _, err := s.getGroup(id)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.enqueue(TableGroup, row, 0); err != nil {
+		return nil, err
+	}
+	return row, nil
+}
+
+func (s *Service) UntrashGroup(id string) (map[string]any, error) {
+	_, ok, err := s.getGroup(id)
+	if err != nil || !ok {
+		return nil, err
+	}
+	if _, err := s.DB.DB().Exec(
+		"UPDATE itemgroup SET trashed_at = 0, updated_at = ? WHERE id = ?", s.now(), id,
 	); err != nil {
 		return nil, err
 	}
@@ -696,11 +804,71 @@ func (s *Service) SetItemCompleted(id string, completed bool) (map[string]any, e
 }
 
 func (s *Service) ArchiveItem(id string) (map[string]any, error) {
-	return s.setItemField(id, "archived_at", s.now())
+	row, err := s.setItemField(id, "archived_at", s.now())
+	if err != nil || row == nil {
+		return row, err
+	}
+	return s.setItemField(id, "trashed_at", 0)
 }
 
 func (s *Service) RestoreItem(id string) (map[string]any, error) {
 	return s.setItemField(id, "archived_at", 0)
+}
+
+func (s *Service) TrashItem(id string) (map[string]any, error) {
+	row, err := s.setItemField(id, "trashed_at", s.now())
+	if err != nil || row == nil {
+		return row, err
+	}
+	return s.setItemField(id, "archived_at", 0)
+}
+
+func (s *Service) UntrashItem(id string) (map[string]any, error) {
+	return s.setItemField(id, "trashed_at", 0)
+}
+
+func (s *Service) PurgeTrash() error {
+	cutoff := s.now() - TrashRetentionMillis
+	categories, err := queryMaps(
+		s.DB.DB(),
+		"SELECT id FROM category WHERE trashed_at > 0 AND trashed_at <= ? AND title != ?",
+		cutoff, DndTitle,
+	)
+	if err != nil {
+		return err
+	}
+	for _, category := range categories {
+		if _, err := s.DeleteCategoryCascade(wire.GetString(category, "id", "")); err != nil {
+			return err
+		}
+	}
+	groups, err := queryMaps(
+		s.DB.DB(),
+		"SELECT id FROM itemgroup WHERE trashed_at > 0 AND trashed_at <= ?",
+		cutoff,
+	)
+	if err != nil {
+		return err
+	}
+	for _, group := range groups {
+		if _, err := s.DeleteGroupCascade(wire.GetString(group, "id", "")); err != nil {
+			return err
+		}
+	}
+	items, err := queryMaps(
+		s.DB.DB(),
+		"SELECT id FROM item WHERE trashed_at > 0 AND trashed_at <= ?",
+		cutoff,
+	)
+	if err != nil {
+		return err
+	}
+	for _, item := range items {
+		if _, err := s.DeleteItem(wire.GetString(item, "id", "")); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) DeleteItem(id string) (bool, error) {
@@ -717,6 +885,83 @@ func (s *Service) DeleteItem(id string) (bool, error) {
 	existing["updated_at"] = s.now()
 	if err := s.enqueue(TableItem, existing, DeleteTask); err != nil {
 		return false, err
+	}
+	return true, nil
+}
+
+func (s *Service) SeedDefaults() (bool, error) {
+	if s.Preferences != nil {
+		value, ok, err := s.Preferences.Get("seeded_defaults")
+		if err != nil {
+			return false, err
+		}
+		if ok && value == "yes" {
+			return false, nil
+		}
+	}
+	var count int
+	if err := s.DB.DB().QueryRow("SELECT COUNT(*) FROM category").Scan(&count); err != nil {
+		return false, err
+	}
+	if count > 0 {
+		return false, nil
+	}
+	tx, err := s.DB.DB().Begin()
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	at := s.now()
+	dndID := randomID()
+	if _, err := tx.Exec(
+		"INSERT INTO category(id, profile_id, title, color, position, archived_at, at, state, updated_at, thumbnail) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		dndID, nil, DndTitle, ColorFor(0), 0, 0, at, 0, at, nil,
+	); err != nil {
+		return false, err
+	}
+	notesGroupID := randomID()
+	if _, err := tx.Exec(
+		"INSERT INTO itemgroup(id, category_id, title, pinned, position, archived_at, color, at, updated_at, thumbnail, data, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		notesGroupID, dndID, "Notes", 0, 0, 0, ColorFor(0), at, at, nil, nil, 0,
+	); err != nil {
+		return false, err
+	}
+	welcome := "Welcome to Tipot!\nIdeas, lists or anything on your mind, put it all in here.\n\nLong press on this note for delete, edit and other options."
+	if _, err := tx.Exec(
+		"INSERT INTO item(id, group_id, text, starred, pinned, archived_at, type, data, at, updated_at, thumbnail, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		randomID(), notesGroupID, welcome, 0, 0, 0, int(wire.ItemTypeText), nil, at, at, nil, 0,
+	); err != nil {
+		return false, err
+	}
+	tasksCategoryID := randomID()
+	if _, err := tx.Exec(
+		"INSERT INTO category(id, profile_id, title, color, position, archived_at, at, state, updated_at, thumbnail) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		tasksCategoryID, nil, "Tasks", ColorFor(4), 4, 0, at, 0, at, nil,
+	); err != nil {
+		return false, err
+	}
+	fitnessGroupID := randomID()
+	if _, err := tx.Exec(
+		"INSERT INTO itemgroup(id, category_id, title, pinned, position, archived_at, color, at, updated_at, thumbnail, data, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		fitnessGroupID, tasksCategoryID, "Fitness", 0, 0, 0, ColorFor(0), at, at, nil, nil, 0,
+	); err != nil {
+		return false, err
+	}
+	for _, task := range []string{"Morning workout", "10 minutes meditation", "2L of water a day", "Walk 10,000 steps"} {
+		if _, err := tx.Exec(
+			"INSERT INTO item(id, group_id, text, starred, pinned, archived_at, type, data, at, updated_at, thumbnail, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			randomID(), fitnessGroupID, task, 0, 0, 0, int(wire.ItemTypeTask), nil, at, at, nil, 0,
+		); err != nil {
+			return false, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	if s.Preferences != nil {
+		if err := s.Preferences.Put("seeded_defaults", "yes"); err != nil {
+			return false, err
+		}
 	}
 	return true, nil
 }

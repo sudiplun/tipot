@@ -9,18 +9,44 @@ import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Brightness6
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,11 +60,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.sudiplun.tipot.core.CoreClient
 import com.sudiplun.tipot.core.Group
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -46,26 +77,26 @@ import kotlinx.coroutines.withContext
 private val languages =
     listOf(
         "ar" to "Arabic",
-        "zh" to "Chinese (Simplified)",
-        "nl" to "Dutch",
-        "en" to "English",
-        "fr" to "French",
         "de" to "German",
         "el" to "Greek",
+        "en" to "English",
+        "es" to "Spanish",
+        "fa" to "Persian",
+        "fr" to "French",
         "he" to "Hebrew",
         "hi" to "Hindi",
         "id" to "Indonesian",
         "it" to "Italian",
         "ja" to "Japanese",
         "ko" to "Korean",
-        "fa" to "Persian",
+        "nl" to "Dutch",
         "pt" to "Portuguese",
         "ru" to "Russian",
-        "es" to "Spanish",
         "th" to "Thai",
         "tr" to "Turkish",
         "uk" to "Ukrainian",
         "vi" to "Vietnamese",
+        "zh" to "Chinese (Simplified)",
     )
 
 private fun authenticate(context: Context, onSuccess: () -> Unit, onFailure: () -> Unit) {
@@ -102,43 +133,56 @@ private fun authenticate(context: Context, onSuccess: () -> Unit, onFailure: () 
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     client: CoreClient,
     settings: AppSettings,
     darkMode: Boolean,
-    timeFormatForDisplay: String,
     onChanged: (AppSettings) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    var busy by remember { mutableStateOf(false) }
     var alert by remember { mutableStateOf<Pair<String, String>?>(null) }
     var timeMenu by remember { mutableStateOf(false) }
-    var languageMenu by remember { mutableStateOf(false) }
-    var groupMenu by remember { mutableStateOf(false) }
+    var languagePicker by remember { mutableStateOf(false) }
+    var groupPicker by remember { mutableStateOf(false) }
     var groups by remember { mutableStateOf<List<Group>>(emptyList()) }
 
     LaunchedEffect(Unit) {
         runCatching {
-                val all = mutableListOf<Group>()
-                client.categories().forEach { category -> all += client.groups(category.id) }
-                all += client.groups("")
-                groups = all
-            }
-            .onFailure { alert = "Error" to (it.message ?: "cannot load groups") }
+            val all = mutableListOf<Group>()
+            client.categories().forEach { category -> all += client.groups(category.id) }
+            all += client.groups("")
+            groups = all
+        }
     }
 
     fun persist(action: suspend () -> Unit) {
         scope.launch {
-            busy = true
             runCatching {
                     action()
                     onChanged(loadSettings(client))
                 }
-                .onFailure { alert = "Error" to (it.message ?: "request failed") }
-            busy = false
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    alert = "Error" to (it.message ?: "request failed")
+                }
+        }
+    }
+
+    fun createBackup() {
+        scope.launch {
+            runCatching {
+                    val path = client.createBackup()
+                    if (path == null) throw IllegalStateException("could not create backup")
+                    shareFile(context, path, "application/zip", "Here is the backup file")
+                }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    alert = "Error" to (it.message ?: "could not create backup")
+                }
         }
     }
 
@@ -146,7 +190,6 @@ fun SettingsScreen(
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri == null) return@rememberLauncherForActivityResult
             scope.launch {
-                busy = true
                 runCatching {
                         val bytes =
                             withContext(Dispatchers.IO) {
@@ -161,274 +204,255 @@ fun SettingsScreen(
                         temp.delete()
                         if (!ok) throw IllegalStateException("restore failed")
                         onChanged(loadSettings(client))
-                        client.triggerSync()
+                        runCatching {
+                            val all = mutableListOf<Group>()
+                            client.categories().forEach { category ->
+                                all += client.groups(category.id)
+                            }
+                            all += client.groups("")
+                            groups = all
+                        }
+                        runCatching { client.triggerSync() }
                     }
-                    .onFailure { alert = "Restore failed" to (it.message ?: "request failed") }
-                busy = false
+                    .onFailure {
+                        if (it is CancellationException) throw it
+                        alert = "Restore failed" to (it.message ?: "request failed")
+                    }
             }
         }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Settings") },
-                navigationIcon = { TextButton(onClick = onDismiss) { Text("Back") } },
-            )
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
-        ) {
-            if (busy) {
-                CircularProgressIndicator(modifier = Modifier.padding(8.dp).width(24.dp))
-            }
-            SettingsRow(
-                label = "Theme",
-                subtitle =
-                    when (settings.theme) {
-                        "dark" -> "Dark"
-                        "light" -> "Light"
-                        else -> "System"
-                    },
-                trailing = {
-                    TextButton(
-                        onClick = {
-                            val next = if (darkMode) "light" else "dark"
-                            persist { saveSetting(client, "theme", next) }
-                        }
-                    ) {
-                        Text(if (darkMode) "Light" else "Dark")
+                title = { Text("Settings", fontSize = AppDimens.AppBarTitleFontSize.sp) },
+                navigationIcon = {
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                     }
                 },
             )
-            if (settings.theme != null) {
+        }
+    ) { padding ->
+        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 SettingsRow(
-                    label = "Follow system theme",
+                    icon = Icons.Filled.Brightness6,
+                    label = "Theme",
                     trailing = {
-                        TextButton(onClick = { persist { saveSetting(client, "theme", null) } }) {
-                            Text("Use")
+                        IconButton(
+                            onClick = {
+                                persist {
+                                    saveSetting(client, "theme", if (darkMode) "light" else "dark")
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector =
+                                    if (darkMode) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                                contentDescription = null,
+                                tint = if (darkMode) Color(0xFFFF9800) else Color.Black,
+                            )
                         }
                     },
+                    onClick = {
+                        persist { saveSetting(client, "theme", if (darkMode) "light" else "dark") }
+                    },
                 )
-            }
-            if (darkMode) {
+                if (darkMode) {
+                    SettingsRow(
+                        icon = Icons.Filled.DarkMode,
+                        label = "AMOLED black",
+                        trailing = {
+                            Switch(
+                                checked = settings.amoled,
+                                onCheckedChange = { enabled ->
+                                    persist {
+                                        saveSetting(
+                                            client,
+                                            "amoled_dark",
+                                            if (enabled) "yes" else "no",
+                                        )
+                                    }
+                                },
+                            )
+                        },
+                        onClick = {
+                            persist {
+                                saveSetting(
+                                    client,
+                                    "amoled_dark",
+                                    if (!settings.amoled) "yes" else "no",
+                                )
+                            }
+                        },
+                    )
+                }
                 SettingsRow(
-                    label = "AMOLED black",
+                    icon = Icons.Filled.Lock,
+                    label = "App lock",
                     trailing = {
                         Switch(
-                            checked = settings.amoled,
-                            onCheckedChange = { enabled ->
-                                persist {
-                                    saveSetting(client, "amoled_dark", if (enabled) "yes" else "no")
+                            checked = settings.localAuth,
+                            onCheckedChange = { want ->
+                                if (!want) {
+                                    persist { saveSetting(client, "local_auth", "no") }
+                                } else {
+                                    authenticate(
+                                        context,
+                                        onSuccess = {
+                                            persist { saveSetting(client, "local_auth", "yes") }
+                                        },
+                                        onFailure = {
+                                            alert =
+                                                "Error" to
+                                                    "Authentication is not available or failed."
+                                        },
+                                    )
                                 }
                             },
                         )
                     },
                 )
-            }
-            SettingsRow(
-                label = "App lock",
-                subtitle = if (settings.localAuth) "On" else "Off",
-                trailing = {
-                    Switch(
-                        checked = settings.localAuth,
-                        onCheckedChange = { want ->
-                            if (!want) {
-                                persist { saveSetting(client, "local_auth", "no") }
-                            } else {
-                                authenticate(
-                                    context,
-                                    onSuccess = {
-                                        scope.launch {
-                                            saveSetting(client, "local_auth", "yes")
-                                            onChanged(loadSettings(client))
-                                        }
-                                    },
-                                    onFailure = {
-                                        alert =
-                                            "Error" to "Authentication is not available or failed."
-                                    },
-                                )
+                Box {
+                    SettingsRow(
+                        icon = Icons.Filled.Timer,
+                        label = "Time format",
+                        onClick = { timeMenu = true },
+                        trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(if (settings.timeFormat == "H24") "24 h" else "12 h")
+                                Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
                             }
                         },
                     )
-                },
-            )
-            SettingsRow(
-                label = "Time format",
-                subtitle = if (settings.timeFormat == "H24") "24-hour" else "12-hour",
-                trailing = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (settings.timeFormat == "H24") "24 h" else "12 h")
-                    }
-                },
-                onClick = { timeMenu = true },
-            )
-            SettingsRow(
-                label = "Font size",
-                trailing = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(
+                    DropdownMenu(expanded = timeMenu, onDismissRequest = { timeMenu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("12 h") },
                             onClick = {
-                                val next = ((settings.fontScale - 0.1) * 10 + 0.5).toInt() / 10.0
-                                if (next >= 0.7)
-                                    persist { saveSetting(client, "fontScale", next.toString()) }
-                            }
-                        ) {
-                            Text("-")
-                        }
-                        Text(String.format(java.util.Locale.US, "%.1f", settings.fontScale))
-                        TextButton(
+                                timeMenu = false
+                                persist { saveSetting(client, "time_format", "H12") }
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("24 h") },
                             onClick = {
-                                val next = ((settings.fontScale + 0.1) * 10 + 0.5).toInt() / 10.0
-                                if (next <= 1.8)
-                                    persist { saveSetting(client, "fontScale", next.toString()) }
+                                timeMenu = false
+                                persist { saveSetting(client, "time_format", "H24") }
+                            },
+                        )
+                    }
+                }
+                SettingsRow(
+                    icon = Icons.Filled.TextFields,
+                    label = "Font size",
+                    trailing = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = {
+                                    val next =
+                                        ((settings.fontScale - 0.1) * 10 + 0.5).toInt() / 10.0
+                                    if (next >= 0.7)
+                                        persist {
+                                            saveSetting(client, "fontScale", next.toString())
+                                        }
+                                }
+                            ) {
+                                Icon(Icons.Filled.Remove, contentDescription = null)
                             }
-                        ) {
-                            Text("+")
-                        }
-                    }
-                },
-            )
-            SettingsRow(
-                label = "Language",
-                subtitle =
-                    settings.locale?.let { code ->
-                        languages.firstOrNull { it.first == code }?.second ?: code
-                    } ?: "System",
-                trailing = {
-                    if (settings.locale != null) {
-                        TextButton(
-                            onClick = { persist { saveSetting(client, "app_locale", null) } }
-                        ) {
-                            Text("Reset")
-                        }
-                    }
-                },
-                onClick = { languageMenu = true },
-            )
-            SettingsRow(
-                label = "Auto open group",
-                subtitle = groups.firstOrNull { it.id == settings.autoOpenGroupId }?.title,
-                trailing = {
-                    if (settings.autoOpenGroupId.isNotEmpty()) {
-                        TextButton(
-                            onClick = { persist { saveSetting(client, "autoopengroup", null) } }
-                        ) {
-                            Text("Clear")
-                        }
-                    }
-                },
-                onClick = { if (groups.isNotEmpty()) groupMenu = true },
-            )
-            SettingsRow(
-                label = "Backup",
-                onClick = {
-                    scope.launch {
-                        busy = true
-                        runCatching {
-                                val path = client.createBackup()
-                                if (path == null)
-                                    throw IllegalStateException("could not create backup")
-                                shareFile(
-                                    context,
-                                    path,
-                                    "application/zip",
-                                    "Here is the backup file",
-                                )
+                            IconButton(
+                                onClick = {
+                                    val next =
+                                        ((settings.fontScale + 0.1) * 10 + 0.5).toInt() / 10.0
+                                    if (next <= 1.8)
+                                        persist {
+                                            saveSetting(client, "fontScale", next.toString())
+                                        }
+                                }
+                            ) {
+                                Icon(Icons.Filled.Add, contentDescription = null)
                             }
-                            .onFailure {
-                                alert = "Error" to (it.message ?: "could not create backup")
+                        }
+                    },
+                )
+                SettingsRow(
+                    icon = Icons.Filled.Translate,
+                    label = "Language",
+                    subtitle =
+                        settings.locale?.let { code ->
+                            languages.firstOrNull { it.first == code }?.second
+                        },
+                    trailing =
+                        if (settings.locale == null) {
+                            null
+                        } else {
+                            {
+                                IconButton(
+                                    onClick = {
+                                        persist { saveSetting(client, "app_locale", null) }
+                                    }
+                                ) {
+                                    Icon(Icons.Filled.Refresh, contentDescription = null)
+                                }
                             }
-                        busy = false
-                    }
-                },
-            )
-            SettingsRow(
-                label = "Restore",
-                onClick = { restorePicker.launch(arrayOf("application/zip", "*/*")) },
-            )
+                        },
+                    onClick = { languagePicker = true },
+                )
+                SettingsRow(
+                    icon = Icons.Filled.FolderOpen,
+                    label = "Auto open group",
+                    subtitle = groups.firstOrNull { it.id == settings.autoOpenGroupId }?.title,
+                    trailing =
+                        if (settings.autoOpenGroupId.isEmpty()) {
+                            null
+                        } else {
+                            {
+                                IconButton(
+                                    onClick = {
+                                        persist { saveSetting(client, "autoopengroup", null) }
+                                    }
+                                ) {
+                                    Icon(Icons.Filled.Close, contentDescription = null)
+                                }
+                            }
+                        },
+                    onClick = if (groups.isEmpty()) null else ({ groupPicker = true }),
+                )
+                SettingsRow(
+                    icon = Icons.Filled.Backup,
+                    label = "Backup",
+                    onClick = ({ createBackup() }),
+                )
+                SettingsRow(
+                    icon = Icons.Filled.Restore,
+                    label = "Restore",
+                    onClick = { restorePicker.launch(arrayOf("application/zip", "*/*")) },
+                )
+            }
         }
     }
 
-    if (timeMenu) {
-        AlertDialog(
-            onDismissRequest = { timeMenu = false },
-            title = { Text("Time format") },
-            text = {
-                Column {
-                    TextButton(
-                        onClick = {
-                            timeMenu = false
-                            persist { saveSetting(client, "time_format", "H12") }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("12-hour" + if (settings.timeFormat == "H12") "  ✓" else "")
-                    }
-                    TextButton(
-                        onClick = {
-                            timeMenu = false
-                            persist { saveSetting(client, "time_format", "H24") }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("24-hour" + if (settings.timeFormat == "H24") "  ✓" else "")
-                    }
-                }
+    if (languagePicker) {
+        PickerDialog(
+            title = "Select language",
+            rows = languages,
+            selected = settings.locale,
+            onDismiss = { languagePicker = false },
+            onPick = { code ->
+                languagePicker = false
+                persist { saveSetting(client, "app_locale", code) }
             },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { timeMenu = false }) { Text("Cancel") } },
         )
     }
-    if (languageMenu) {
-        AlertDialog(
-            onDismissRequest = { languageMenu = false },
-            title = { Text("Select language") },
-            text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    languages.forEach { (code, label) ->
-                        Text(
-                            text = label + if (settings.locale == code) "  ✓" else "",
-                            modifier =
-                                Modifier.fillMaxWidth()
-                                    .clickable {
-                                        languageMenu = false
-                                        persist { saveSetting(client, "app_locale", code) }
-                                    }
-                                    .padding(vertical = 8.dp),
-                        )
-                    }
-                }
+    if (groupPicker) {
+        PickerDialog(
+            title = "Select group",
+            rows = groups.map { it.id to it.title },
+            selected = settings.autoOpenGroupId.takeIf { it.isNotEmpty() },
+            onDismiss = { groupPicker = false },
+            onPick = { id ->
+                groupPicker = false
+                persist { saveSetting(client, "autoopengroup", id) }
             },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { languageMenu = false }) { Text("Cancel") } },
-        )
-    }
-    if (groupMenu) {
-        AlertDialog(
-            onDismissRequest = { groupMenu = false },
-            title = { Text("Select group") },
-            text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    groups.forEach { group ->
-                        Text(
-                            text =
-                                group.title +
-                                    if (settings.autoOpenGroupId == group.id) "  ✓" else "",
-                            modifier =
-                                Modifier.fillMaxWidth()
-                                    .clickable {
-                                        groupMenu = false
-                                        persist { saveSetting(client, "autoopengroup", group.id) }
-                                    }
-                                    .padding(vertical = 8.dp),
-                        )
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { groupMenu = false }) { Text("Cancel") } },
         )
     }
     alert?.let { (title, message) ->
@@ -442,7 +466,44 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun PickerDialog(
+    title: String,
+    rows: List<Pair<String, String>>,
+    selected: String?,
+    onDismiss: () -> Unit,
+    onPick: (String) -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = MaterialTheme.shapes.large) {
+            Column(modifier = Modifier.padding(vertical = 16.dp)) {
+                Text(
+                    title,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                    items(count = rows.size, key = { index -> rows[index].first }) { index ->
+                        val (code, name) = rows[index]
+                        Row(
+                            modifier =
+                                Modifier.fillMaxWidth()
+                                    .clickable { onPick(code) }
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(name, modifier = Modifier.weight(1f))
+                            if (code == selected) Text("\u2713")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SettingsRow(
+    icon: ImageVector,
     label: String,
     subtitle: String? = null,
     trailing: (@Composable () -> Unit)? = null,
@@ -451,14 +512,26 @@ private fun SettingsRow(
     Row(
         modifier =
             Modifier.fillMaxWidth()
+                .heightIn(min = 64.dp)
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(
+                    start = AppDimens.ListTileContentStartPadding.dp,
+                    end = AppDimens.ListTileContentEndPadding.dp,
+                    top = AppDimens.ListTileMinVerticalPadding.dp,
+                    bottom = AppDimens.ListTileMinVerticalPadding.dp,
+                ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Icon(imageVector = icon, contentDescription = null, tint = AppColors.SubtitleGrey)
+        Spacer(modifier = Modifier.width(24.dp))
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
             Text(label, style = MaterialTheme.typography.bodyLarge)
-            if (!subtitle.isNullOrBlank()) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall)
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         trailing?.invoke()
