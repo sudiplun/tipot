@@ -101,6 +101,12 @@ otp_length = 6
 
 otp_expiry = 3600
 
+[auth.email.template.recovery]
+
+subject = "Reset your Tipot password"
+
+content_path = "./supabase/templates/recovery.html"
+
 [auth.sms]
 
 enable_signup = false
