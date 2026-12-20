@@ -1521,7 +1521,7 @@ fun HomeScreen(
                                                     }
                                                     .reversed()
                                                     .joinToString("\n") { it.text }
-                                            shareText(context, copy)
+                                            copyText(context, copy)
                                             selectedIds = emptySet()
                                         },
                                         onToggleTaskType = {
