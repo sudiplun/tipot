@@ -7,7 +7,7 @@ plugins {
 kotlin {
     jvm()
     android {
-        namespace = "com.sudiplun.notes.crypto"
+        namespace = "com.sudiplun.tipot.crypto"
         compileSdk { version = release(37) { minorApiLevel = 1 } }
         minSdk = 31
         compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }

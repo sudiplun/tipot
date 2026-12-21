@@ -1,0 +1,23 @@
+package com.sudiplun.tipot.sync
+
+import java.io.File
+
+class AndroidFileSystem : LocalFileSystem {
+    override suspend fun read(path: String): ByteArray? {
+        val file = File(path)
+        if (!file.isFile) return null
+        return runCatching { file.readBytes() }.getOrNull()
+    }
+
+    override suspend fun write(path: String, bytes: ByteArray) {
+        val file = File(path)
+        file.parentFile?.mkdirs()
+        file.writeBytes(bytes)
+    }
+
+    override suspend fun exists(path: String): Boolean = File(path).isFile
+
+    override suspend fun delete(path: String) {
+        File(path).delete()
+    }
+}

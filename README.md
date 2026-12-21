@@ -19,7 +19,7 @@ End-to-end encrypted, offline-first notes and tasks app with encrypted sync powe
 
 The `go-core/` module now owns crypto, auth, account keys, devices, sync, media, local notes, backup, preferences, the CLI, and the desktop control socket. Native Android in `androidApp/` calls the embedded Go core over `http://127.0.0.1:8787`.
 
-The legacy KMP app in `composeApp/` and `shared/` still builds from this tree. Plan: merge `go-core` to `main` after a native Android device check, build Rust GPUI on a branch from updated `main`, and remove KMP in one separate commit after native Android works and the Rust desktop has basic parity. Tag the last KMP release before removal. See [docs/RUST_GPUI_PLAN.md](docs/RUST_GPUI_PLAN.md) and [docs/ANDROID_UI_MAP.md](docs/ANDROID_UI_MAP.md).
+The legacy KMP modules in `shared/` still build from this tree. Plan: merge `go-core` to `main` after a native Android device check, build Rust GPUI on a branch from updated `main`, and remove the remaining KMP modules in one separate commit after native Android works and the Rust desktop has basic parity. See [docs/RUST_GPUI_PLAN.md](docs/RUST_GPUI_PLAN.md) and [docs/ANDROID_UI_MAP.md](docs/ANDROID_UI_MAP.md).
 
 ## Modules
 
@@ -28,7 +28,6 @@ The legacy KMP app in `composeApp/` and `shared/` still builds from this tree. P
 | `go-core` | Go core HTTP API, embedded Android AAR, CLI, and Unix control socket |
 | `androidApp` | Native Jetpack Compose Android app on the embedded Go core; signing/R8 config and `BuildConfig` Supabase keys |
 | `omarchy-plugin/lun.tipot` | Omarchy bar widget for sync status and quick notes through the Go core control socket |
-| `composeApp` | Legacy KMP Compose UI and JVM desktop entry point, kept as fallback during migration |
 | `shared:*` | Legacy KMP core, crypto, database, auth, and sync modules, kept as fallback during migration |
 | `desktop` | Planned Rust GPUI Linux desktop crate; not created yet |
 
@@ -48,7 +47,7 @@ See [go-core/README.md](go-core/README.md) for packages, endpoints, CLI commands
 
 ## Prerequisites
 
-- **JDK 21** (verified with `/usr/lib/jvm/java-21-openjdk`). A **full JDK with `jmods/`** is required for legacy Linux desktop packaging (`jlink`/`jpackage`).
+- **JDK 21** (verified with `/usr/lib/jvm/java-21-openjdk`).
 - **Go** with `gomobile` on `PATH` for rebuilding the Android AAR.
 - **Rust and Cargo** for the planned GPUI desktop app.
 - **Gradle 9.9.3** via the included `./gradlew` wrapper.
@@ -63,19 +62,6 @@ See [BUILD.md](BUILD.md) for the concise agent build reference.
 scripts/build_go_core_android.sh         # Rebuild the Android Go core AAR
 ./gradlew :androidApp:assembleDebug      # Debug native Android APK
 ./gradlew :androidApp:assembleRelease    # Release native Android APKs (split per ABI)
-./gradlew :composeApp:run                # Run legacy Compose desktop app
-./gradlew :composeApp:jvmJar             # Build legacy desktop jar
-```
-
-### Legacy Linux desktop packaging
-
-```bash
-# Self-contained app image (no fakeroot/dpkg required):
-./gradlew :composeApp:createDistributable
-# Output: composeApp/build/compose/binaries/main/app/tipot/
-
-# Debian package (requires dpkg-deb and fakeroot):
-./gradlew :composeApp:packageDeb
 ```
 
 ## Configuration
@@ -86,7 +72,7 @@ Tipot reads `SUPABASE_URL` and `SUPABASE_KEY` from environment variables or a `.
 
 - **Android**: `androidApp/build.gradle.kts` reads `SUPABASE_URL` and `SUPABASE_KEY` from environment variables (or `../.env` relative to the root project) into `BuildConfig`. Rebuild the APK after changing values.
 - **Go core**: Reads environment variables first, then walks up from the working directory for `.env`.
-- **Legacy KMP desktop**: Reads environment variables first, then walks up from the working directory for `.env`.
+- **Legacy KMP modules**: Read environment variables first, then walk up from the working directory for `.env`.
 
 If the keys are empty, the app runs offline-only and background sync remains a no-op until signed in.
 
@@ -109,7 +95,7 @@ Without signing credentials, release APKs are built unsigned.
 
 - **Sync (`shared:sync`)**: `ChangeEnqueuer` builds encrypted `change.data` envelopes; `ChangeQueue` manages local batched changes; `SyncStateMachine` handles state transitions and media upload preservation; `MapSyncService` and `DefaultSyncEngine` coordinate push → fetch → media cycles; `RealtimeSyncCoordinator` listens on `sync_events` with retry backoff and fallback polling.
 - **Auth (`shared:auth`)**: `SupabaseAuthGateway` and `SecureStorageSessionManager` manage sessions; `AccountService` drives sign-in/sign-up, device registration (`register_device`), and master-key setup/unlock (`OnboardingStep`).
-- **Database (`shared:database`)**: `configureNoteSafeDatabase` enables `foreign_keys = ON`, `journal_mode = WAL`, and `busy_timeout = 5000`. Because SQLDelight does not model FTS virtual tables directly, `FtsManager` creates and maintains FTS5/FTS4 tables and triggers at runtime.
+- **Database (`shared:database`)**: `configureTipotDatabase` enables `foreign_keys = ON`, `journal_mode = WAL`, and `busy_timeout = 5000`. Because SQLDelight does not model FTS virtual tables directly, `FtsManager` creates and maintains FTS5/FTS4 tables and triggers at runtime.
 - **Localization**: `scripts/arb_to_compose_resources.py` converts ARB string files into Compose Multiplatform `composeResources/values*/` XML resources for the legacy KMP app only.
 - **Native Android**: `androidApp` is Jetpack Compose and talks to the embedded Go core. `docs/ANDROID_UI_MAP.md` lists parity and gaps.
 - **Rust desktop**: planned in `docs/RUST_GPUI_PLAN.md`. It will call the Go core over HTTP and share the core control socket with the Omarchy plugin.
@@ -120,4 +106,4 @@ Without signing credentials, release APKs are built unsigned.
 - **LazySodium 5.2.0** (`lazysodium-java` + `lazysodium-android` via `jvmAndroidMain`).
 - **Ktor 3.6.2** & **supabase-kt 3.9.0** (`SecureStorageSessionManager` implements both `loadSession()` and `loadSessionOrNull()`).
 - **kotlinx-datetime 0.8.0** (`kotlin.time.Clock` / `Instant`).
-- **soundscape 0.4.0** (`soundscape-player`, `soundscape-recorder`, `soundscape-ui-compose`; Android recordings are PCM/WAV with `RECORD_AUDIO` permission and `AndroidContextHolder.install(this)` in `NoteSafeApplication`).
+- **soundscape 0.4.0** (`soundscape-player`, `soundscape-recorder`, `soundscape-ui-compose`; Android recordings are PCM/WAV with `RECORD_AUDIO` permission and `AndroidContextHolder.install(this)` in `TipotApplication`).
