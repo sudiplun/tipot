@@ -33,7 +33,7 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: gradle
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
       - run: sdkmanager "platform-tools" "platforms;android-37.1"
       - run: ./gradlew testAll
       - run: ./gradlew :androidApp:assembleDebug

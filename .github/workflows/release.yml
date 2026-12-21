@@ -22,7 +22,7 @@ jobs:
         with:
           go-version-file: go-core/go.mod
           cache-dependency-path: go-core/go.sum
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
       - run: yes | sdkmanager --licenses > /dev/null || true
       - run: sdkmanager "platform-tools" "platforms;android-37.1" "ndk;28.2.13676358"
       - run: go install golang.org/x/mobile/cmd/gomobile@latest
