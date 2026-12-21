@@ -605,8 +605,8 @@ private fun SignedOutScreen(client: CoreClient, onClose: () -> Unit, onDone: () 
                             busy = true
                             message = null
                             runCatching { client.updatePassword(password) }
-                                .onSuccess { ok ->
-                                    if (ok) {
+                                .onSuccess { outcome ->
+                                    if (outcome.kind == "success") {
                                         mode = "signin"
                                         password = ""
                                         confirm = ""
@@ -614,7 +614,7 @@ private fun SignedOutScreen(client: CoreClient, onClose: () -> Unit, onDone: () 
                                         message = null
                                         info = "Password updated. Sign in."
                                     } else {
-                                        message = "Could not update password."
+                                        message = outcome.reason ?: "Could not update password."
                                     }
                                 }
                                 .onFailure {

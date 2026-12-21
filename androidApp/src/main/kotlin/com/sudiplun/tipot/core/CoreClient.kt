@@ -736,11 +736,10 @@ class CoreClient(private val baseUrl: String = "http://127.0.0.1:8787") {
             .optBoolean("ok")
     }
 
-    suspend fun updatePassword(newPassword: String): Boolean = io {
-        JSONObject(
-                request("POST", "/v1/auth/password", JSONObject().put("newPassword", newPassword))
-            )
-            .optBoolean("ok")
+    suspend fun updatePassword(newPassword: String): Outcome = io {
+        parseOutcome(
+            request("POST", "/v1/auth/password", JSONObject().put("newPassword", newPassword))
+        )
     }
 
     suspend fun createBackup(): String? = io {
