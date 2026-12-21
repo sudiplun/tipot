@@ -1,15 +1,46 @@
 name: CI
 
 on:
+  pull_request:
   push:
     branches:
       - main
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
+  changes:
+    runs-on: instabox-medium
+    outputs:
+      go: ${{ steps.filter.outputs.go }}
+      android: ${{ steps.filter.outputs.android }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            go:
+              - 'go-core/**'
+              - '.github/workflows/ci.yml'
+            android:
+              - 'androidApp/**'
+              - 'shared/**'
+              - 'gradle/**'
+              - 'gradlew'
+              - 'gradlew.bat'
+              - 'build.gradle.kts'
+              - 'settings.gradle.kts'
+              - 'gradle.properties'
+              - '.github/workflows/ci.yml'
+
   go:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     runs-on: instabox-medium
     defaults:
       run:
@@ -25,6 +56,8 @@ jobs:
       - run: go build ./cmd/tipot-core
 
   android:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
     runs-on: instabox-medium
     steps:
       - uses: actions/checkout@v4
