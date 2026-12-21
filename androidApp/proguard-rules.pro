@@ -8,8 +8,8 @@
 -keep class org.maplibre.** { *; }
 
 -keep class app.cash.sqldelight.** { *; }
--keep class com.sudiplun.notes.database.** { *; }
--keepclassmembers class com.sudiplun.notes.database.** { *; }
+-keep class com.sudiplun.tipot.database.** { *; }
+-keepclassmembers class com.sudiplun.tipot.database.** { *; }
 
 -dontwarn org.bytedeco.**
 -dontwarn org.slf4j.**

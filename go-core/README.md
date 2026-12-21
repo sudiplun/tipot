@@ -96,7 +96,7 @@ go run ./cmd/tipot-core socket -db tipot.db
 - Native Android in `androidApp/` embeds the core through `androidApp/libs/tipotcore.aar` and calls the HTTP API.
 - The Omarchy plugin in `omarchy-plugin/lun.tipot` calls the Unix control socket and reads `sync-status.json`.
 - The Rust GPUI desktop app is planned in `docs/RUST_GPUI_PLAN.md`. It will call the HTTP API and can share the same running core process as the plugin.
-- The legacy KMP app in `composeApp/` and `shared/` remains as a fallback until the native clients reach parity.
+- The legacy KMP modules in `shared/` remain as a fallback until the native clients reach parity.
 
 ## Known gaps
 

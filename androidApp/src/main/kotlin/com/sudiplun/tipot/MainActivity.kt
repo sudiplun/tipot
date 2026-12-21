@@ -10,7 +10,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val coreError = (application as NoteSafeApplication).coreError
+        val coreError = (application as TipotApplication).coreError
         setContent { TipotApp(coreError) }
     }
 }

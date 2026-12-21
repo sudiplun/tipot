@@ -3,7 +3,7 @@
 ## Build and verify
 
 - JDK 21 (`JAVA_HOME=/usr/lib/jvm/java-21`); use the Gradle wrapper only.
-- Verify with `./gradlew testAll`; build with `./gradlew :androidApp:assembleDebug` or `./gradlew :composeApp:run`.
+- Verify with `./gradlew testAll`; build with `./gradlew :androidApp:assembleDebug`.
 - One focused check after a change is enough. Report skipped or failed checks as such.
 - `.env`, `local.properties` and keystores stay untracked; never commit secrets.
 

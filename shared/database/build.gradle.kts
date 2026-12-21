@@ -7,7 +7,7 @@ plugins {
 kotlin {
     jvm()
     android {
-        namespace = "com.sudiplun.notes.database"
+        namespace = "com.sudiplun.tipot.database"
         compileSdk { version = release(37) { minorApiLevel = 1 } }
         minSdk = 31
         compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
@@ -31,8 +31,8 @@ kotlin {
 
 sqldelight {
     databases {
-        create("NoteSafeDatabase") {
-            packageName.set("com.sudiplun.notes.database")
+        create("TipotDatabase") {
+            packageName.set("com.sudiplun.tipot.database")
             dialect("app.cash.sqldelight:sqlite-3-38-dialect:${libs.versions.sqldelight.get()}")
             schemaOutputDirectory.set(file("src/commonMain/sqldelight/databases"))
         }

@@ -7,7 +7,7 @@ plugins {
 kotlin {
     jvm()
     android {
-        namespace = "com.sudiplun.notes.auth"
+        namespace = "com.sudiplun.tipot.auth"
         compileSdk { version = release(37) { minorApiLevel = 1 } }
         minSdk = 31
         compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }

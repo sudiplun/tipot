@@ -20,8 +20,6 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 include(":androidApp")
 
-include(":composeApp")
-
 include(":shared:core")
 
 include(":shared:crypto")

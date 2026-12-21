@@ -28,7 +28,7 @@ This plan covers the research, architecture, phases, and known gaps. No Rust cod
 - `tipot-core socket` serves HTTP and a Unix socket at `$XDG_STATE_HOME/tipot/tipot.sock`. It writes `$XDG_STATE_HOME/tipot/sync-status.json`.
 - The Omarchy plugin uses the same socket with JSON lines: `status`, `sync`, `list`, `groups`, `create`, `update`, `delete`, `complete`, `quit`.
 - `androidApp` is the native Android port on the same Go core. `docs/ANDROID_UI_MAP.md` lists parity and gaps.
-- The KMP desktop app is still the Compose JVM app under `composeApp`.
+- The KMP desktop app under `composeApp` was removed.
 - There is no Rust project in the repo yet.
 
 ### KMP desktop features to port
