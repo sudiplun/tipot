@@ -58,10 +58,8 @@ object DesktopPaths {
     fun ensureStateDir(): File = stateDir.apply { mkdirs() }
 }
 
-class InstanceLock private constructor(
-    private val channel: FileChannel,
-    private val lock: FileLock,
-) : AutoCloseable {
+class InstanceLock
+private constructor(private val channel: FileChannel, private val lock: FileLock) : AutoCloseable {
     override fun close() {
         runCatching { lock.release() }
         runCatching { channel.close() }
@@ -106,16 +104,18 @@ class DesktopControlServer(
         channel.bind(UnixDomainSocketAddress.of(socket.toPath()))
         serverChannel = channel
         writeStatusFile()
-        statusJob = scope.launch(Dispatchers.IO) {
-            val container = services.sync
-            if (container == null) return@launch
-            val accountState = services.account?.state
-            if (accountState == null) {
-                container.status.collect { writeStatusFile() }
-            } else {
-                combine(container.status, accountState) { _, _ -> Unit }.collect { writeStatusFile() }
+        statusJob =
+            scope.launch(Dispatchers.IO) {
+                val container = services.sync
+                if (container == null) return@launch
+                val accountState = services.account?.state
+                if (accountState == null) {
+                    container.status.collect { writeStatusFile() }
+                } else {
+                    combine(container.status, accountState) { _, _ -> Unit }
+                        .collect { writeStatusFile() }
+                }
             }
-        }
         scope.launch(Dispatchers.IO) {
             while (!stopped) {
                 val client = runCatching { channel.accept() }.getOrNull() ?: break
@@ -145,8 +145,7 @@ class DesktopControlServer(
                 quit = shouldQuit
                 writeLine(channel, response)
             }
-        } catch (_: Throwable) {
-        } finally {
+        } catch (_: Throwable) {} finally {
             if (quit) requestQuit()
         }
     }
@@ -213,8 +212,7 @@ class DesktopControlServer(
             put("configured", container != null)
             put("signedIn", accountState is AccountUiState.Ready)
             put("running", status.running)
-            status.lastSyncedAt?.let { put("lastSyncedAt", it) }
-                ?: put("lastSyncedAt", JsonNull)
+            status.lastSyncedAt?.let { put("lastSyncedAt", it) } ?: put("lastSyncedAt", JsonNull)
             put("pendingChanges", status.pendingChanges)
             put("error", status.error)
             put("offline", status.offline)
@@ -239,47 +237,49 @@ class DesktopControlServer(
     private suspend fun syncResponse(): String {
         val container = services.sync ?: return errorJson("not_configured")
         return runCatching {
-            container.syncOnce()
-            writeStatusFile()
-            okJson("status" to statusJson())
-        }.getOrElse { errorJson("sync_failed", it.message ?: it::class.simpleName) }
+                container.syncOnce()
+                writeStatusFile()
+                okJson("status" to statusJson())
+            }
+            .getOrElse { errorJson("sync_failed", it.message ?: it::class.simpleName) }
     }
 
     private suspend fun listResponse(request: JsonObject): String {
         val notes = services.sync?.notes ?: return errorJson("not_configured")
         val groupId = request.string("groupId")
         return runCatching {
-            withContext(Dispatchers.IO) {
-                val groups = activeGroups(notes)
-                val titles = groups.associate { (it.id ?: "") to it.title }
-                val items = if (groupId != null) notes.items(groupId) else notes.recentItems()
-                val filtered =
-                    items
-                        .filter { it.archivedAt == 0L && isTextItem(it) }
-                        .take(MAX_ITEMS)
-                val defaultGroup = pickDefaultGroup(groups)
-                okJson(
-                    "defaultGroupId" to (defaultGroup?.id?.let { JsonPrimitive(it) } ?: JsonNull),
-                    "defaultGroupTitle" to
-                        (defaultGroup?.title?.let { JsonPrimitive(it) } ?: JsonNull),
-                    "groups" to groupsJson(groups),
-                    "items" to
-                        buildJsonArray {
-                            filtered.forEach { add(itemJson(it, titles[it.groupId])) }
-                        },
-                )
+                withContext(Dispatchers.IO) {
+                    val groups = activeGroups(notes)
+                    val titles = groups.associate { (it.id ?: "") to it.title }
+                    val items = if (groupId != null) notes.items(groupId) else notes.recentItems()
+                    val filtered =
+                        items.filter { it.archivedAt == 0L && isTextItem(it) }.take(MAX_ITEMS)
+                    val defaultGroup = pickDefaultGroup(groups)
+                    okJson(
+                        "defaultGroupId" to
+                            (defaultGroup?.id?.let { JsonPrimitive(it) } ?: JsonNull),
+                        "defaultGroupTitle" to
+                            (defaultGroup?.title?.let { JsonPrimitive(it) } ?: JsonNull),
+                        "groups" to groupsJson(groups),
+                        "items" to
+                            buildJsonArray {
+                                filtered.forEach { add(itemJson(it, titles[it.groupId])) }
+                            },
+                    )
+                }
             }
-        }.getOrElse { errorJson("list_failed", it.message ?: it::class.simpleName) }
+            .getOrElse { errorJson("list_failed", it.message ?: it::class.simpleName) }
     }
 
     private suspend fun groupsResponse(): String {
         val notes = services.sync?.notes ?: return errorJson("not_configured")
         return runCatching {
-            withContext(Dispatchers.IO) {
-                val groups = activeGroups(notes)
-                okJson("groups" to groupsJson(groups))
+                withContext(Dispatchers.IO) {
+                    val groups = activeGroups(notes)
+                    okJson("groups" to groupsJson(groups))
+                }
             }
-        }.getOrElse { errorJson("groups_failed", it.message ?: it::class.simpleName) }
+            .getOrElse { errorJson("groups_failed", it.message ?: it::class.simpleName) }
     }
 
     private suspend fun createResponse(request: JsonObject): String {
@@ -289,21 +289,26 @@ class DesktopControlServer(
         if (text.length > MAX_TEXT_LENGTH) return errorJson("text_too_long")
         val type = if (request.string("type") == "task") ItemType.TASK else ItemType.TEXT
         return runCatching {
-            withContext(Dispatchers.IO) {
-                val requestedGroupId = request.string("groupId")?.takeIf { it.isNotBlank() }
-                val group =
-                    if (requestedGroupId != null) {
-                        activeGroups(notes).firstOrNull { it.id == requestedGroupId }
-                            ?: return@withContext errorJson("group_not_found")
-                    } else {
-                        ensureDefaultGroup(notes)
-                    }
-                val groupId = group.id?.takeIf { it.isNotBlank() }
-                    ?: return@withContext errorJson("no_group")
-                val item = notes.createItem(groupId = groupId, text = text, type = type)
-                okJson("item" to itemJson(item, group.title), "groupId" to JsonPrimitive(groupId))
+                withContext(Dispatchers.IO) {
+                    val requestedGroupId = request.string("groupId")?.takeIf { it.isNotBlank() }
+                    val group =
+                        if (requestedGroupId != null) {
+                            activeGroups(notes).firstOrNull { it.id == requestedGroupId }
+                                ?: return@withContext errorJson("group_not_found")
+                        } else {
+                            ensureDefaultGroup(notes)
+                        }
+                    val groupId =
+                        group.id?.takeIf { it.isNotBlank() }
+                            ?: return@withContext errorJson("no_group")
+                    val item = notes.createItem(groupId = groupId, text = text, type = type)
+                    okJson(
+                        "item" to itemJson(item, group.title),
+                        "groupId" to JsonPrimitive(groupId),
+                    )
+                }
             }
-        }.getOrElse { errorJson("create_failed", it.message ?: it::class.simpleName) }
+            .getOrElse { errorJson("create_failed", it.message ?: it::class.simpleName) }
     }
 
     private suspend fun updateResponse(request: JsonObject): String {
@@ -313,23 +318,25 @@ class DesktopControlServer(
         if (text.isNullOrEmpty()) return errorJson("empty_text")
         if (text.length > MAX_TEXT_LENGTH) return errorJson("text_too_long")
         return runCatching {
-            withContext(Dispatchers.IO) {
-                val updated =
-                    notes.updateItem(id, text) ?: return@withContext errorJson("not_found")
-                okJson("item" to itemJson(updated, groupTitle(notes, updated.groupId)))
+                withContext(Dispatchers.IO) {
+                    val updated =
+                        notes.updateItem(id, text) ?: return@withContext errorJson("not_found")
+                    okJson("item" to itemJson(updated, groupTitle(notes, updated.groupId)))
+                }
             }
-        }.getOrElse { errorJson("update_failed", it.message ?: it::class.simpleName) }
+            .getOrElse { errorJson("update_failed", it.message ?: it::class.simpleName) }
     }
 
     private suspend fun deleteResponse(request: JsonObject): String {
         val notes = services.sync?.notes ?: return errorJson("not_configured")
         val id = request.string("id") ?: return errorJson("missing_id")
         return runCatching {
-            withContext(Dispatchers.IO) {
-                notes.deleteItem(id) ?: return@withContext errorJson("not_found")
-                okJson()
+                withContext(Dispatchers.IO) {
+                    notes.deleteItem(id) ?: return@withContext errorJson("not_found")
+                    okJson()
+                }
             }
-        }.getOrElse { errorJson("delete_failed", it.message ?: it::class.simpleName) }
+            .getOrElse { errorJson("delete_failed", it.message ?: it::class.simpleName) }
     }
 
     private suspend fun completeResponse(request: JsonObject): String {
@@ -337,13 +344,14 @@ class DesktopControlServer(
         val id = request.string("id") ?: return errorJson("missing_id")
         val completed = request.bool("completed") ?: return errorJson("missing_completed")
         return runCatching {
-            withContext(Dispatchers.IO) {
-                val updated =
-                    notes.setItemCompleted(id, completed)
-                        ?: return@withContext errorJson("not_found")
-                okJson("item" to itemJson(updated, groupTitle(notes, updated.groupId)))
+                withContext(Dispatchers.IO) {
+                    val updated =
+                        notes.setItemCompleted(id, completed)
+                            ?: return@withContext errorJson("not_found")
+                    okJson("item" to itemJson(updated, groupTitle(notes, updated.groupId)))
+                }
             }
-        }.getOrElse { errorJson("complete_failed", it.message ?: it::class.simpleName) }
+            .getOrElse { errorJson("complete_failed", it.message ?: it::class.simpleName) }
     }
 
     private suspend fun activeGroups(notes: NotesStore): List<Group> {
@@ -351,11 +359,12 @@ class DesktopControlServer(
         return notes.activeGroups().filter { it.id !in dndIds }
     }
 
-    private fun pickDefaultGroup(groups: List<Group>): Group? =
-        groups.maxByOrNull { it.updatedAt }
+    private fun pickDefaultGroup(groups: List<Group>): Group? = groups.maxByOrNull { it.updatedAt }
 
     private suspend fun ensureDefaultGroup(notes: NotesStore): Group {
-        pickDefaultGroup(activeGroups(notes))?.let { return it }
+        pickDefaultGroup(activeGroups(notes))?.let {
+            return it
+        }
         val categoryId =
             notes.categories().firstOrNull { it.id.isNotBlank() }?.id
                 ?: notes.createCategory("Notes").id
@@ -370,41 +379,39 @@ class DesktopControlServer(
             item.type == ItemType.TASK ||
             item.type == ItemType.COMPLETED_TASK
 
-    private fun itemJson(item: Item, groupTitle: String?): JsonObject =
-        buildJsonObject {
-            put("id", item.id ?: "")
-            put("groupId", item.groupId)
-            put("text", item.text)
-            put(
-                "type",
-                when (item.type) {
-                    ItemType.TASK -> "task"
-                    ItemType.COMPLETED_TASK -> "completed_task"
-                    ItemType.TEXT -> "text"
-                    else -> item.type.name.lowercase()
-                },
-            )
-            put("completed", item.type == ItemType.COMPLETED_TASK)
-            put("starred", item.starred)
-            put("pinned", item.pinned)
-            put("at", item.at)
-            put("updatedAt", item.updatedAt)
-            if (groupTitle != null) put("groupTitle", groupTitle)
-        }
+    private fun itemJson(item: Item, groupTitle: String?): JsonObject = buildJsonObject {
+        put("id", item.id ?: "")
+        put("groupId", item.groupId)
+        put("text", item.text)
+        put(
+            "type",
+            when (item.type) {
+                ItemType.TASK -> "task"
+                ItemType.COMPLETED_TASK -> "completed_task"
+                ItemType.TEXT -> "text"
+                else -> item.type.name.lowercase()
+            },
+        )
+        put("completed", item.type == ItemType.COMPLETED_TASK)
+        put("starred", item.starred)
+        put("pinned", item.pinned)
+        put("at", item.at)
+        put("updatedAt", item.updatedAt)
+        if (groupTitle != null) put("groupTitle", groupTitle)
+    }
 
-    private fun groupsJson(groups: List<Group>): JsonElement =
-        buildJsonArray {
-            groups.forEach { group ->
-                add(
-                    buildJsonObject {
-                        put("id", group.id ?: "")
-                        put("title", group.title)
-                        put("categoryId", group.categoryId)
-                        put("updatedAt", group.updatedAt)
-                    }
-                )
-            }
+    private fun groupsJson(groups: List<Group>): JsonElement = buildJsonArray {
+        groups.forEach { group ->
+            add(
+                buildJsonObject {
+                    put("id", group.id ?: "")
+                    put("title", group.title)
+                    put("categoryId", group.categoryId)
+                    put("updatedAt", group.updatedAt)
+                }
+            )
         }
+    }
 
     private fun JsonObject.string(name: String): String? =
         (this[name] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull

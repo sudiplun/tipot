@@ -70,7 +70,9 @@ private fun startGuiInstance(): InstanceLock? {
     quitRunningDaemon()
     val deadline = System.currentTimeMillis() + LOCK_WAIT_MILLIS
     while (System.currentTimeMillis() < deadline) {
-        InstanceLock.tryAcquire()?.let { return it }
+        InstanceLock.tryAcquire()?.let {
+            return it
+        }
         Thread.sleep(100)
     }
     return InstanceLock.tryAcquire()
@@ -80,10 +82,7 @@ private fun quitRunningDaemon() {
     runCatching {
         SocketChannel.open(StandardProtocolFamily.UNIX).use { channel ->
             channel.connect(UnixDomainSocketAddress.of(DesktopPaths.socketFile.toPath()))
-            val buffer =
-                ByteBuffer.wrap(
-                    "{\"cmd\":\"quit\"}\n".toByteArray(StandardCharsets.UTF_8)
-                )
+            val buffer = ByteBuffer.wrap("{\"cmd\":\"quit\"}\n".toByteArray(StandardCharsets.UTF_8))
             while (buffer.hasRemaining()) channel.write(buffer)
         }
     }
@@ -99,9 +98,7 @@ private fun runBackground() {
         runBlocking {
             runCatching {
                 container.start()
-                withTimeoutOrNull(NOTES_WAIT_MILLIS) {
-                    container.notesFlow.first { it != null }
-                }
+                withTimeoutOrNull(NOTES_WAIT_MILLIS) { container.notesFlow.first { it != null } }
             }
         }
         runCatching { services.account?.start() }
@@ -120,7 +117,9 @@ private fun runBackground() {
 
 private fun acquireBackgroundLock(): InstanceLock {
     while (true) {
-        InstanceLock.tryAcquire()?.let { return it }
+        InstanceLock.tryAcquire()?.let {
+            return it
+        }
         Thread.sleep(200)
     }
 }
