@@ -94,25 +94,30 @@ func (st *streamState) updateAfterFrame(tag byte, mac []byte) error {
 	return nil
 }
 
-func (st *streamState) keystream(polyKeyNonce, nonce []byte, counter uint32, length int) ([]byte, error) {
+func (st *streamState) xorKeyStream(nonce []byte, counter uint32, dst, src []byte) error {
 	cipher, err := chacha20.NewUnauthenticatedCipher(st.k[:], nonce)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	cipher.SetCounter(counter)
-	out := make([]byte, length)
-	cipher.XORKeyStream(out, out)
-	return out, nil
+	cipher.XORKeyStream(dst, src)
+	return nil
 }
 
 func (st *streamState) polyKey() ([32]byte, error) {
 	var key [32]byte
-	stream, err := st.keystream(nil, st.nonce[:], 0, 64)
-	if err != nil {
+	var stream [64]byte
+	if err := st.xorKeyStream(st.nonce[:], 0, stream[:], stream[:]); err != nil {
 		return key, err
 	}
 	copy(key[:], stream[:32])
 	return key, nil
+}
+
+func (st *streamState) tagMask() ([64]byte, error) {
+	var mask [64]byte
+	err := st.xorKeyStream(st.nonce[:], 1, mask[:], mask[:])
+	return mask, err
 }
 
 func encryptFrame(st *streamState, message []byte, tag byte) ([]byte, error) {
@@ -120,38 +125,34 @@ func encryptFrame(st *streamState, message []byte, tag byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	tagBlock := make([]byte, 64)
-	tagBlock[0] = tag
-	tagMask, err := st.keystream(nil, st.nonce[:], 1, 64)
+	tagMask, err := st.tagMask()
 	if err != nil {
 		return nil, err
 	}
+	var tagBlock [64]byte
+	tagBlock[0] = tag
 	for i := range tagBlock {
 		tagBlock[i] ^= tagMask[i]
 	}
-	messageMask, err := st.keystream(nil, st.nonce[:], 2, len(message))
-	if err != nil {
+	out := make([]byte, 1+len(message)+SecretBoxMACBytes)
+	ciphertext := out[1 : 1+len(message)]
+	if err := st.xorKeyStream(st.nonce[:], 2, ciphertext, message); err != nil {
 		return nil, err
-	}
-	ciphertext := make([]byte, len(message))
-	for i := range message {
-		ciphertext[i] = message[i] ^ messageMask[i]
 	}
 	padLen := len(message) & 0xf
 	macInput := make([]byte, 0, 64+len(ciphertext)+padLen+16)
-	macInput = append(macInput, tagBlock...)
+	macInput = append(macInput, tagBlock[:]...)
 	macInput = append(macInput, ciphertext...)
-	macInput = append(macInput, make([]byte, padLen)...)
+	var padding [15]byte
+	macInput = append(macInput, padding[:padLen]...)
 	var lengths [16]byte
 	binary.LittleEndian.PutUint64(lengths[0:8], 0)
 	binary.LittleEndian.PutUint64(lengths[8:16], uint64(64+len(message)))
 	macInput = append(macInput, lengths[:]...)
 	var mac [16]byte
 	poly1305.Sum(&mac, macInput, &polyKey)
-	out := make([]byte, 0, 1+len(ciphertext)+16)
-	out = append(out, tagBlock[0])
-	out = append(out, ciphertext...)
-	out = append(out, mac[:]...)
+	out[0] = tagBlock[0]
+	copy(out[1+len(message):], mac[:])
 	if err := st.updateAfterFrame(tag, mac[:]); err != nil {
 		return nil, err
 	}
@@ -169,19 +170,20 @@ func decryptFrame(st *streamState, frame []byte) ([]byte, byte, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	tagMask, err := st.keystream(nil, st.nonce[:], 1, 64)
+	tagMask, err := st.tagMask()
 	if err != nil {
 		return nil, 0, err
 	}
 	tag := frame[0] ^ tagMask[0]
-	encryptedTagBlock := make([]byte, 64)
-	copy(encryptedTagBlock, tagMask)
+	var encryptedTagBlock [64]byte
+	copy(encryptedTagBlock[:], tagMask[:])
 	encryptedTagBlock[0] = frame[0]
 	padLen := messageLen & 0xf
 	macInput := make([]byte, 0, 64+len(ciphertext)+padLen+16)
-	macInput = append(macInput, encryptedTagBlock...)
+	macInput = append(macInput, encryptedTagBlock[:]...)
 	macInput = append(macInput, ciphertext...)
-	macInput = append(macInput, make([]byte, padLen)...)
+	var padding [15]byte
+	macInput = append(macInput, padding[:padLen]...)
 	var lengths [16]byte
 	binary.LittleEndian.PutUint64(lengths[0:8], 0)
 	binary.LittleEndian.PutUint64(lengths[8:16], uint64(64+messageLen))
@@ -191,13 +193,9 @@ func decryptFrame(st *streamState, frame []byte) ([]byte, byte, error) {
 	if subtle.ConstantTimeCompare(mac[:], storedMAC) != 1 {
 		return nil, 0, errors.New("secretstream authentication failed")
 	}
-	messageMask, err := st.keystream(nil, st.nonce[:], 2, messageLen)
-	if err != nil {
-		return nil, 0, err
-	}
 	plain := make([]byte, messageLen)
-	for i := range ciphertext {
-		plain[i] = ciphertext[i] ^ messageMask[i]
+	if err := st.xorKeyStream(st.nonce[:], 2, plain, ciphertext); err != nil {
+		return nil, 0, err
 	}
 	if err := st.updateAfterFrame(tag, mac[:]); err != nil {
 		return nil, 0, err

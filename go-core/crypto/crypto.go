@@ -145,7 +145,12 @@ func (s *Service) EncryptFile(plain []byte, key []byte) (FileEncryptionResult, e
 	if err != nil {
 		return FileEncryptionResult{}, err
 	}
-	out := append([]byte{}, header...)
+	frames := (len(plain) + SecretStreamChunkSize - 1) / SecretStreamChunkSize
+	if frames == 0 {
+		frames = 1
+	}
+	out := make([]byte, 0, SecretStreamHeaderLen+len(plain)+frames*(1+SecretBoxMACBytes))
+	out = append(out, header...)
 	offset := 0
 	finalWritten := false
 	for offset < len(plain) {
@@ -191,7 +196,7 @@ func (s *Service) DecryptFile(cipher []byte, key []byte) ([]byte, error) {
 		return nil, err
 	}
 	frameLen := SecretStreamChunkSize + SecretStreamABytes
-	out := []byte{}
+	out := make([]byte, 0, len(cipher))
 	offset := SecretStreamHeaderLen
 	sawFinal := false
 	for offset < len(cipher) {
