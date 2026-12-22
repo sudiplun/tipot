@@ -5,10 +5,10 @@ Postgres for encrypted rows, Storage for encrypted media and thumbnails, and
 Realtime for cross-device notifications. There are no proprietary services and
 no B2/RevenueCat/FCM dependencies.
 
-The Kotlin client talks to this backend in only two ways:
+The Go core talks to this backend in only two ways:
 
 - **Edge Functions** — `push_changes`, `fetch_changes`, `register_device`,
-  `remove_device` (called from `shared/sync` and `shared/auth`).
+  `remove_device` (called from `go-core/sync` and `go-core/auth`).
 - **PostgREST / Storage with the anon key** — `files`, `thmbs`, `keys`,
   `devices`, `plans`, `storage` rows and the `media` / `thmbs` buckets. RLS is
   what keeps users apart.

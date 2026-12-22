@@ -57,12 +57,12 @@ All endpoints return JSON.
 
 ## Compatibility
 
-The Go crypto and wire code is tested against the existing Kotlin fixtures:
+The Go crypto and wire code is tested against compatibility fixtures:
 
-- `shared/crypto/src/jvmTest/resources/crypto_fixtures.json`
-- `shared/sync/src/jvmTest/resources/change_fixture.json`
+- `crypto/testdata/crypto_fixtures.json`
+- `wire/testdata/change_fixture.json`
 
-The SQLite schema matches `shared/database/src/commonMain/sqldelight/com/sudiplun/notes/database/Notes.sq`.
+The SQLite schema matches the legacy app schema.
 
 ## CLI and desktop control socket
 
@@ -96,7 +96,6 @@ go run ./cmd/tipot-core socket -db tipot.db
 - Native Android in `androidApp/` embeds the core through `androidApp/libs/tipotcore.aar` and calls the HTTP API.
 - The Omarchy plugin in `omarchy-plugin/lun.tipot` calls the Unix control socket and reads `sync-status.json`.
 - The Rust GPUI desktop app is planned in `docs/RUST_GPUI_PLAN.md`. It will call the HTTP API and can share the same running core process as the plugin.
-- The legacy KMP modules in `shared/` remain as a fallback until the native clients reach parity.
 
 ## Known gaps
 

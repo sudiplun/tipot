@@ -3,7 +3,7 @@
 ## Build and verify
 
 - JDK 21 (`JAVA_HOME=/usr/lib/jvm/java-21`); use the Gradle wrapper only.
-- Verify with `./gradlew testAll`; build with `./gradlew :androidApp:assembleDebug`.
+- Verify locally with `cd go-core && go test ./... && go vet ./...` and `./gradlew spotlessCheck`. Do not run `./gradlew :androidApp:assembleDebug` on this laptop. Push and check CI on the PR instead; fix errors here.
 - One focused check after a change is enough. Report skipped or failed checks as such.
 - `.env`, `local.properties` and keystores stay untracked; never commit secrets.
 

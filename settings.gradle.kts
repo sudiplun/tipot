@@ -16,16 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "tipot"
 
-enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
-
 include(":androidApp")
-
-include(":shared:core")
-
-include(":shared:crypto")
-
-include(":shared:database")
-
-include(":shared:sync")
-
-include(":shared:auth")
