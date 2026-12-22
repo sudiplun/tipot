@@ -69,7 +69,7 @@ func TestStateMachineMatchesKotlin(t *testing.T) {
 }
 
 func TestChangeEnvelopeMatchesFixture(t *testing.T) {
-	data, err := os.ReadFile("../../shared/sync/src/jvmTest/resources/change_fixture.json")
+	data, err := os.ReadFile("testdata/change_fixture.json")
 	if err != nil {
 		t.Fatal(err)
 	}

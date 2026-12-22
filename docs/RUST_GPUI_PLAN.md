@@ -4,7 +4,7 @@
 
 Build the Tipot Linux desktop app with Rust and GPUI. The desktop app is a local frontend. The Go core owns auth, encryption, sync, notes, media, backup, and the local database.
 
-The app must match the useful desktop features of the KMP Compose app. It must also work with the Omarchy bar plugin through the Go core control socket.
+The app must match the useful desktop features of the Android app. It must also work with the Omarchy bar plugin through the Go core control socket.
 
 This plan covers the research, architecture, phases, and known gaps. No Rust code is written yet.
 
@@ -13,9 +13,7 @@ This plan covers the research, architecture, phases, and known gaps. No Rust cod
 - Keep the Go core, native Android app, Rust desktop app, and Omarchy plugin in one repo. They share the API, crypto, backup format, and release version.
 - Merge the `go-core` branch into `main` after a short real-device check of the native Android app.
 - Start Rust work on a new branch from updated `main`, for example `feat/rust-gpui`.
-- Keep the legacy KMP app in the tree for a short time as a fallback.
-- Tag the last working KMP release before removal.
-- Remove KMP in one separate commit after native Android works and the Rust desktop has basic parity. Keep add-stack and remove-stack changes separate so each can be reverted alone.
+- The legacy KMP modules were removed from the repository.
 - Move the core to another repo only if another product will use it as a separate package with its own release cycle.
 
 ## Research summary

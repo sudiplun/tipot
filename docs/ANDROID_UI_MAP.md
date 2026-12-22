@@ -1,6 +1,6 @@
-# KMP UI to native Android map
+# Native Android UI map
 
-This file maps the Jetpack Compose KMP screens to the native Android app in `androidApp`. The native app calls the Go core through the embedded AAR. The legacy KMP modules stay in `shared/` during migration.
+This file maps the legacy Jetpack Compose KMP screens to the native Android app in `androidApp`. The native app calls the Go core through the embedded AAR. The legacy KMP modules were removed.
 
 ## Onboarding and account
 

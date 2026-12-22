@@ -21,7 +21,7 @@ jobs:
       go: ${{ steps.filter.outputs.go }}
       android: ${{ steps.filter.outputs.android }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: dorny/paths-filter@v4
@@ -33,7 +33,6 @@ jobs:
               - '.github/workflows/ci.yml'
             android:
               - 'androidApp/**'
-              - 'shared/**'
               - 'gradle/**'
               - 'gradlew'
               - 'gradlew.bat'
@@ -71,6 +70,6 @@ jobs:
           java-version: "21"
           cache: gradle
       - uses: android-actions/setup-android@v4
-      - run: sdkmanager "platform-tools" "platforms;android-37.1"
-      - run: ./gradlew testAll
+      - run: yes | sdkmanager --licenses > /dev/null || true
+      - run: sdkmanager "platform-tools" "platforms;android-37.1" "build-tools;37.0.0"
       - run: ./gradlew :androidApp:assembleDebug

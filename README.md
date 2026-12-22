@@ -1,11 +1,11 @@
 # Tipot
 
-End-to-end encrypted, offline-first notes and tasks app with encrypted sync powered by Supabase. The active stack is a shared **Go core**, a **native Android** app, and a planned **Rust GPUI** Linux desktop app. The legacy **Kotlin Multiplatform** app remains in the tree as a fallback during migration.
+End-to-end encrypted, offline-first notes and tasks app with encrypted sync powered by Supabase. The active stack is a shared **Go core**, a **native Android** app, and a planned **Rust GPUI** Linux desktop app.
 
 ## Features
 
 - **End-to-End Encryption**: Argon2id13 key derivation, XSalsa20-Poly1305 (`secretbox`), XChaCha20-Poly1305 (`secretstream`) for media, and BIP39 24-word or password-based master keys.
-- **Offline-First Storage & Search**: Local SQLite database via SQLDelight with runtime FTS5/FTS4 full-text search (and `LIKE` fallback), WAL mode, and automatic seeding on first launch.
+- **Offline-First Storage & Search**: Local SQLite database with WAL mode, full-text search, and automatic seeding on first launch.
 - **Notes & Tasks**: Categories, groups, text notes, and checklist tasks (including per-group Task Mode), starring, pinning, archiving/trash with restore and cascade delete, and drag-and-drop reordering.
 - **Rich Media & Attachments**:
   - **Images & Video**: SHA-256 deduplicated media storage, 200 px PNG thumbnails, vertical paged media viewer with 3.5x pinch-to-zoom, and ExoPlayer playback on Android (system player on desktop).
@@ -15,11 +15,11 @@ End-to-end encrypted, offline-first notes and tasks app with encrypted sync powe
 - **Encrypted Sync**: Debounced push/fetch sync cycle, Realtime `sync_events` subscription with exponential backoff, encrypted thumbnail/file transfers, and on-demand download for large files.
 - **Settings & Portability**: Light/dark theme, biometric lock, font scaling, language switcher, auto-open group, zip Backup & Restore, and in-app logging.
 
-## Migration status
+## Status
 
-The `go-core/` module now owns crypto, auth, account keys, devices, sync, media, local notes, backup, preferences, the CLI, and the desktop control socket. Native Android in `androidApp/` calls the embedded Go core over `http://127.0.0.1:8787`.
+The `go-core/` module owns crypto, auth, account keys, devices, sync, media, local notes, backup, preferences, the CLI, and the desktop control socket. Native Android in `androidApp/` calls the embedded Go core over `http://127.0.0.1:8787`.
 
-The legacy KMP modules in `shared/` still build from this tree. Plan: merge `go-core` to `main` after a native Android device check, build Rust GPUI on a branch from updated `main`, and remove the remaining KMP modules in one separate commit after native Android works and the Rust desktop has basic parity. See [docs/RUST_GPUI_PLAN.md](docs/RUST_GPUI_PLAN.md) and [docs/ANDROID_UI_MAP.md](docs/ANDROID_UI_MAP.md).
+The legacy Kotlin Multiplatform modules were removed from the repository. See [docs/RUST_GPUI_PLAN.md](docs/RUST_GPUI_PLAN.md) and [docs/ANDROID_UI_MAP.md](docs/ANDROID_UI_MAP.md).
 
 ## Modules
 
@@ -28,7 +28,6 @@ The legacy KMP modules in `shared/` still build from this tree. Plan: merge `go-
 | `go-core` | Go core HTTP API, embedded Android AAR, CLI, and Unix control socket |
 | `androidApp` | Native Jetpack Compose Android app on the embedded Go core; signing/R8 config and `BuildConfig` Supabase keys |
 | `omarchy-plugin/lun.tipot` | Omarchy bar widget for sync status and quick notes through the Go core control socket |
-| `shared:*` | Legacy KMP core, crypto, database, auth, and sync modules, kept as fallback during migration |
 | `desktop` | Planned Rust GPUI Linux desktop crate; not created yet |
 
 ## Run the Go core
@@ -58,7 +57,7 @@ See [go-core/README.md](go-core/README.md) for packages, endpoints, CLI commands
 See [BUILD.md](BUILD.md) for the concise agent build reference.
 
 ```bash
-./gradlew testAll                        # Legacy KMP JVM unit tests
+cd go-core && go test ./...              # Go core unit tests
 scripts/build_go_core_android.sh         # Rebuild the Android Go core AAR
 ./gradlew :androidApp:assembleDebug      # Debug native Android APK
 ./gradlew :androidApp:assembleRelease    # Release native Android APKs (split per ABI)
@@ -72,7 +71,6 @@ Tipot reads `SUPABASE_URL` and `SUPABASE_KEY` from environment variables or a `.
 
 - **Android**: `androidApp/build.gradle.kts` reads `SUPABASE_URL` and `SUPABASE_KEY` from environment variables (or `../.env` relative to the root project) into `BuildConfig`. Rebuild the APK after changing values.
 - **Go core**: Reads environment variables first, then walks up from the working directory for `.env`.
-- **Legacy KMP modules**: Read environment variables first, then walk up from the working directory for `.env`.
 
 If the keys are empty, the app runs offline-only and background sync remains a no-op until signed in.
 
@@ -80,7 +78,7 @@ If the keys are empty, the app runs offline-only and background sync remains a n
 
 `assembleRelease` enables R8 (`androidApp/proguard-rules.pro`) and splits APKs by ABI (`arm64-v8a`, `armeabi-v7a`, `x86_64`).
 
-To sign release builds, create `androidApp/keystore.properties` (or export the same keys as environment variables):
+To sign release builds, create `androidApp/keystore.properties` or export environment variables:
 
 ```properties
 storeFile=/path/to/keystore.jks
@@ -89,21 +87,15 @@ keyAlias=...
 keyPassword=...
 ```
 
-Without signing credentials, release APKs are built unsigned.
+Environment aliases: `STORE_FILE`, `STORE_PASSWORD` or `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`. Missing signing credentials fail the release build so unsigned APKs cannot be published.
 
 ## Architecture Notes
 
-- **Sync (`shared:sync`)**: `ChangeEnqueuer` builds encrypted `change.data` envelopes; `ChangeQueue` manages local batched changes; `SyncStateMachine` handles state transitions and media upload preservation; `MapSyncService` and `DefaultSyncEngine` coordinate push → fetch → media cycles; `RealtimeSyncCoordinator` listens on `sync_events` with retry backoff and fallback polling.
-- **Auth (`shared:auth`)**: `SupabaseAuthGateway` and `SecureStorageSessionManager` manage sessions; `AccountService` drives sign-in/sign-up, device registration (`register_device`), and master-key setup/unlock (`OnboardingStep`).
-- **Database (`shared:database`)**: `configureTipotDatabase` enables `foreign_keys = ON`, `journal_mode = WAL`, and `busy_timeout = 5000`. Because SQLDelight does not model FTS virtual tables directly, `FtsManager` creates and maintains FTS5/FTS4 tables and triggers at runtime.
-- **Localization**: `scripts/arb_to_compose_resources.py` converts ARB string files into Compose Multiplatform `composeResources/values*/` XML resources for the legacy KMP app only.
+- **Go core**: owns crypto, auth, sync, media, local notes, backup, preferences, the CLI, and the desktop control socket. See [go-core/README.md](go-core/README.md).
 - **Native Android**: `androidApp` is Jetpack Compose and talks to the embedded Go core. `docs/ANDROID_UI_MAP.md` lists parity and gaps.
 - **Rust desktop**: planned in `docs/RUST_GPUI_PLAN.md`. It will call the Go core over HTTP and share the core control socket with the Omarchy plugin.
 
 ## Toolchain Notes
 
 - **AGP 9.5.3 / Gradle 9.9.3 / Kotlin 2.5.0 / Compose 1.13.0** (requires `compileSdk 37.1`; Android app plugin lives in `androidApp/`).
-- **LazySodium 5.2.0** (`lazysodium-java` + `lazysodium-android` via `jvmAndroidMain`).
-- **Ktor 3.6.2** & **supabase-kt 3.9.0** (`SecureStorageSessionManager` implements both `loadSession()` and `loadSessionOrNull()`).
-- **kotlinx-datetime 0.8.0** (`kotlin.time.Clock` / `Instant`).
-- **soundscape 0.4.0** (`soundscape-player`, `soundscape-recorder`, `soundscape-ui-compose`; Android recordings are PCM/WAV with `RECORD_AUDIO` permission and `AndroidContextHolder.install(this)` in `TipotApplication`).
+- **Go 1.27** for `go-core` and the gomobile Android AAR.

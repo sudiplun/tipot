@@ -7,8 +7,8 @@ cd "$REPO_ROOT"
 GRADLE_ARGS=(--console=plain)
 if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
     GRADLE_ARGS+=("-Dorg.gradle.java.home=$JAVA_HOME")
-elif [ -d /usr/lib/jvm/java-27-openjdk ]; then
-    GRADLE_ARGS+=("-Dorg.gradle.java.home=/usr/lib/jvm/java-27-openjdk")
+elif [ -d /usr/lib/jvm/java-21-openjdk ]; then
+    GRADLE_ARGS+=("-Dorg.gradle.java.home=/usr/lib/jvm/java-21-openjdk")
 elif command -v java >/dev/null 2>&1; then
     JAVA_BIN="$(readlink -f "$(command -v java)")"
     GRADLE_ARGS+=("-Dorg.gradle.java.home=$(dirname "$(dirname "$JAVA_BIN")")")
@@ -25,7 +25,10 @@ if ! git diff --quiet; then
     exit 1
 fi
 
-echo ">>> Running all tests (testAll)..."
-./gradlew testAll "${GRADLE_ARGS[@]}"
+echo ">>> Running Go core tests..."
+(cd go-core && go test ./... && go vet ./...)
+
+echo ">>> Building Android debug APK..."
+./gradlew :androidApp:assembleDebug "${GRADLE_ARGS[@]}"
 
 echo ">>> pre-push checks passed."

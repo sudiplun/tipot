@@ -63,7 +63,7 @@ type fixtures struct {
 
 func loadFixtures(t *testing.T) fixtures {
 	t.Helper()
-	data, err := os.ReadFile("../../shared/crypto/src/jvmTest/resources/crypto_fixtures.json")
+	data, err := os.ReadFile("testdata/crypto_fixtures.json")
 	if err != nil {
 		t.Fatalf("read fixtures: %v", err)
 	}
