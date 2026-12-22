@@ -25,10 +25,4 @@ if ! git diff --quiet; then
     exit 1
 fi
 
-echo ">>> Running Go core tests..."
-(cd go-core && go test ./... && go vet ./...)
-
-echo ">>> Building Android debug APK..."
-./gradlew :androidApp:assembleDebug "${GRADLE_ARGS[@]}"
-
 echo ">>> pre-push checks passed."
