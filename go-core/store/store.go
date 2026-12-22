@@ -281,17 +281,11 @@ func (s *Store) GetBoolSetting(key string, defaultValue bool) (bool, error) {
 }
 
 func (s *Store) PutSetting(key, value string) error {
-	var exists int
-	err := s.db.QueryRow("SELECT COUNT(*) FROM setting WHERE id = ?", key).Scan(&exists)
-	if err != nil {
-		return err
-	}
 	now := wire.NowMillis()
-	if exists == 0 {
-		_, err = s.db.Exec("INSERT INTO setting(id, value, at) VALUES (?, ?, ?)", key, value, now)
-	} else {
-		_, err = s.db.Exec("UPDATE setting SET value = ?, at = ? WHERE id = ?", value, now, key)
-	}
+	_, err := s.db.Exec(
+		"INSERT INTO setting(id, value, at) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET value = excluded.value, at = excluded.at",
+		key, value, now,
+	)
 	return err
 }
 
@@ -437,20 +431,9 @@ func (s *Store) ChangesForTableAndTypes(table string, tasks []wire.SyncChangeTas
 }
 
 func (s *Store) UpsertChange(change wire.Change) error {
-	existing, err := s.GetChange(change.ID)
-	if err != nil {
-		return err
-	}
-	if existing == nil {
-		_, err = s.db.Exec(
-			"INSERT INTO change(id, name, data, type, thumbnail, map) VALUES (?, ?, ?, ?, ?, ?)",
-			change.ID, change.Name, change.Data, change.Type, nullable(change.Thumbnail), nullable(change.Map),
-		)
-		return err
-	}
-	_, err = s.db.Exec(
-		"UPDATE change SET name = ?, data = ?, type = ?, thumbnail = ?, map = ? WHERE id = ?",
-		change.Name, change.Data, change.Type, nullable(change.Thumbnail), nullable(change.Map), change.ID,
+	_, err := s.db.Exec(
+		"INSERT INTO change(id, name, data, type, thumbnail, map) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, data = excluded.data, type = excluded.type, thumbnail = excluded.thumbnail, map = excluded.map",
+		change.ID, change.Name, change.Data, change.Type, nullable(change.Thumbnail), nullable(change.Map),
 	)
 	return err
 }
@@ -471,21 +454,16 @@ func (s *Store) UpsertChanges(changes []wire.Change) error {
 		return err
 	}
 	defer tx.Rollback()
+	stmt, err := tx.Prepare(
+		"INSERT INTO change(id, name, data, type, thumbnail, map) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, data = excluded.data, type = excluded.type, thumbnail = excluded.thumbnail, map = excluded.map",
+	)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
 	for _, change := range changes {
-		var exists int
-		if err := tx.QueryRow("SELECT COUNT(*) FROM change WHERE id = ?", change.ID).Scan(&exists); err != nil {
-			return err
-		}
-		if exists == 0 {
-			if _, err := tx.Exec(
-				"INSERT INTO change(id, name, data, type, thumbnail, map) VALUES (?, ?, ?, ?, ?, ?)",
-				change.ID, change.Name, change.Data, change.Type, nullable(change.Thumbnail), nullable(change.Map),
-			); err != nil {
-				return err
-			}
-		} else if _, err := tx.Exec(
-			"UPDATE change SET name = ?, data = ?, type = ?, thumbnail = ?, map = ? WHERE id = ?",
-			change.Name, change.Data, change.Type, nullable(change.Thumbnail), nullable(change.Map), change.ID,
+		if _, err := stmt.Exec(
+			change.ID, change.Name, change.Data, change.Type, nullable(change.Thumbnail), nullable(change.Map),
 		); err != nil {
 			return err
 		}

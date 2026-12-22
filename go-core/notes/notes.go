@@ -77,6 +77,18 @@ func randomID() string {
 	return hex.EncodeToString(buf)
 }
 
+func rowMap(columns []string, values []any) map[string]any {
+	row := make(map[string]any, len(columns))
+	for i, column := range columns {
+		if bytes, ok := values[i].([]byte); ok {
+			row[column] = string(bytes)
+		} else {
+			row[column] = values[i]
+		}
+	}
+	return row
+}
+
 func queryMaps(db *sql.DB, query string, args ...any) ([]map[string]any, error) {
 	rows, err := db.Query(query, args...)
 	if err != nil {
@@ -87,38 +99,43 @@ func queryMaps(db *sql.DB, query string, args ...any) ([]map[string]any, error) 
 	if err != nil {
 		return nil, err
 	}
+	values := make([]any, len(columns))
+	pointers := make([]any, len(columns))
+	for i := range values {
+		pointers[i] = &values[i]
+	}
 	out := []map[string]any{}
 	for rows.Next() {
-		values := make([]any, len(columns))
-		pointers := make([]any, len(columns))
-		for i := range values {
-			pointers[i] = &values[i]
-		}
 		if err := rows.Scan(pointers...); err != nil {
 			return nil, err
 		}
-		row := map[string]any{}
-		for i, column := range columns {
-			if bytes, ok := values[i].([]byte); ok {
-				row[column] = string(bytes)
-			} else {
-				row[column] = values[i]
-			}
-		}
-		out = append(out, row)
+		out = append(out, rowMap(columns, values))
 	}
 	return out, rows.Err()
 }
 
 func (s *Service) one(query string, args ...any) (map[string]any, bool, error) {
-	rows, err := queryMaps(s.DB.DB(), query, args...)
+	rows, err := s.DB.DB().Query(query, args...)
 	if err != nil {
 		return nil, false, err
 	}
-	if len(rows) == 0 {
-		return nil, false, nil
+	defer rows.Close()
+	columns, err := rows.Columns()
+	if err != nil {
+		return nil, false, err
 	}
-	return rows[0], true, nil
+	if !rows.Next() {
+		return nil, false, rows.Err()
+	}
+	values := make([]any, len(columns))
+	pointers := make([]any, len(columns))
+	for i := range values {
+		pointers[i] = &values[i]
+	}
+	if err := rows.Scan(pointers...); err != nil {
+		return nil, false, err
+	}
+	return rowMap(columns, values), true, nil
 }
 
 func (s *Service) Categories() ([]map[string]any, error) {
@@ -326,14 +343,14 @@ func (s *Service) CreateCategory(title string, color string) (map[string]any, er
 	if trimmed == "" {
 		return nil, errors.New("a category needs a title")
 	}
-	countRows, err := queryMaps(s.DB.DB(), "SELECT id FROM category")
-	if err != nil {
+	var count int
+	if err := s.DB.DB().QueryRow("SELECT COUNT(*) FROM category").Scan(&count); err != nil {
 		return nil, err
 	}
 	id := randomID()
 	at := s.now()
 	if color == "" {
-		color = ColorFor(len(countRows))
+		color = ColorFor(count)
 	}
 	position, err := s.nextTopHomePosition()
 	if err != nil {
@@ -524,11 +541,10 @@ func (s *Service) CreateGroup(categoryID, title, color string) (map[string]any, 
 	if !ok {
 		return nil, errors.New("category not found")
 	}
-	countRows, err := queryMaps(s.DB.DB(), "SELECT id FROM itemgroup WHERE category_id = ?", categoryID)
-	if err != nil {
+	var count int
+	if err := s.DB.DB().QueryRow("SELECT COUNT(*) FROM itemgroup WHERE category_id = ?", categoryID).Scan(&count); err != nil {
 		return nil, err
 	}
-	count := len(countRows)
 	position := count * 1000
 	if wire.GetString(category, "title", "") == DndTitle {
 		position, err = s.nextTopHomePosition()
