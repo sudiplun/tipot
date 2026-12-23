@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-project_file="$repo_root/.mutagen.yml"
+project_file="$repo_root/mutagen.yml"
 
 usage() {
     printf '%s\n' \

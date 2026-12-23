@@ -10,8 +10,8 @@ sync:
         - build
         - '**/build'
         - .env
-        - .mutagen.yml
-        - .mutagen.yml.lock
+        - mutagen.yml
+        - mutagen.yml.lock
         - local.properties
         - androidApp/keystore.properties
         - androidApp/libs/tipotcore.aar

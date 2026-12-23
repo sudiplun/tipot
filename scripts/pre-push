@@ -17,6 +17,9 @@ fi
 echo ">>> Formatting codebase (spotlessApply)..."
 ./gradlew spotlessApply "${GRADLE_ARGS[@]}"
 
+echo ">>> Stopping Gradle daemons..."
+./gradlew --stop --no-daemon
+
 if ! git diff --quiet; then
     echo ""
     echo "Error: spotlessApply formatted files in the working tree." >&2

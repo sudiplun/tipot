@@ -6,5 +6,5 @@ keystore.properties
 local.properties
 .DS_Store
 .env
-.mutagen.yml
-.mutagen.yml.lock
+mutagen.yml
+mutagen.yml.lock
