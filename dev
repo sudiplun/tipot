@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+project_file="$repo_root/.mutagen.yml"
+
+usage() {
+    printf '%s\n' \
+        'Usage:' \
+        '  ./dev setup' \
+        '  ./dev status' \
+        '  ./dev android [debug|release|all]' \
+        '  ./dev tipot-core' \
+        '  ./dev all'
+}
+
+if [[ $# -eq 0 ]]; then
+    usage
+    exit 2
+fi
+
+action="$1"
+shift
+
+if [[ "$action" == help || "$action" == -h || "$action" == --help ]]; then
+    usage
+    exit 0
+fi
+
+if [[ ! -f "$project_file" ]]; then
+    printf 'Create %s from mutagen.yml.example and set your SSH alias.\n' "$project_file" >&2
+    exit 1
+fi
+
+remote_endpoint="$(awk '$1 == "beta:" { print $2; exit }' "$project_file")"
+remote_host="${remote_endpoint%%:*}"
+remote_root="${remote_endpoint#*:}"
+if [[ -z "$remote_host" || -z "$remote_root" ]]; then
+    printf 'Set beta in %s to an SSH alias and remote project path.\n' "$project_file" >&2
+    exit 1
+fi
+
+case "$action" in
+    setup)
+        exec mutagen project start --project-file "$project_file"
+        ;;
+    status)
+        exec mutagen project list --project-file "$project_file" --long
+        ;;
+esac
+
+if [[ "$action" == android ]]; then
+    target="${1:-debug}"
+    if [[ $# -gt 1 ]]; then
+        usage
+        exit 2
+    fi
+    case "$target" in
+        debug) target=android-debug ;;
+        release) target=android-release ;;
+        all) target=android-all ;;
+        *) usage; exit 2 ;;
+    esac
+elif [[ "$action" == tipot-core || "$action" == all ]]; then
+    if [[ $# -ne 0 ]]; then
+        usage
+        exit 2
+    fi
+    target="$action"
+else
+    usage
+    exit 2
+fi
+
+command -v mutagen >/dev/null
+command -v ssh >/dev/null
+command -v scp >/dev/null
+
+run_id="$(date -u +%Y%m%dT%H%M%SZ)-$$"
+artifact_root="$repo_root/build/remote-artifacts/$run_id"
+remote_artifact_root="$remote_root/build/remote-artifacts/$run_id"
+
+mutagen project resume --project-file "$project_file"
+mutagen project flush --project-file "$project_file"
+build_status=0
+if ssh "$remote_host" "cd $remote_root && bash scripts/remote_build.sh '$target' '$run_id'"; then
+    build_status=0
+else
+    build_status=$?
+fi
+mkdir -p "$artifact_root"
+if ! scp -r "$remote_host:$remote_artifact_root/." "$artifact_root/"; then
+    if [[ "$build_status" -eq 0 ]]; then
+        exit 1
+    fi
+fi
+printf 'Artifacts: %s\n' "$artifact_root"
+exit "$build_status"

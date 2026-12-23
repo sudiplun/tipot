@@ -56,6 +56,8 @@ See [go-core/README.md](go-core/README.md) for packages, endpoints, CLI commands
 
 See [BUILD.md](BUILD.md) for the concise agent build reference.
 
+See [docs/BUILD_LOCAL.md](docs/BUILD_LOCAL.md) for direct laptop builds and [docs/BUILD_MUTAGEN.md](docs/BUILD_MUTAGEN.md) for builds on a remote machine with Mutagen.
+
 ```bash
 cd go-core && go test ./...              # Go core unit tests
 scripts/build_go_core_android.sh         # Rebuild the Android Go core AAR
