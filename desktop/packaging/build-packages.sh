@@ -16,6 +16,8 @@ rm -rf "$stage"
 mkdir -p "$stage" "$out"
 install -m 0755 "$root/desktop/target/release/tipot-desktop" "$stage/tipot-desktop"
 install -m 0755 "$root/build/tipot-core" "$stage/tipot-core"
+install -m 0755 "$root/desktop/packaging/tipot-service" "$stage/tipot-service"
+install -m 0644 "$root/desktop/packaging/tipot.service" "$stage/tipot.service"
 install -m 0644 "$root/desktop/packaging/tipot-desktop.desktop" "$stage/tipot-desktop.desktop"
 install -m 0644 "$root/desktop/packaging/tipot-icon.svg" "$stage/tipot.svg"
 

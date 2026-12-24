@@ -89,7 +89,9 @@ bash desktop/packaging/build-packages.sh
 - `tipot-desktop-0.1.0-1.x86_64.rpm` for Fedora and openSUSE: `sudo dnf install ./tipot-desktop-0.1.0-1.x86_64.rpm`
 - `tipot-desktop-0.1.0-1-x86_64.pkg.tar.zst` for Arch and Omarchy: `sudo pacman -U tipot-desktop-0.1.0-1-x86_64.pkg.tar.zst`
 
-The version comes from `Cargo.toml`. Each package installs `tipot-desktop` and `tipot-core` in `/usr/bin`, the desktop entry, and the icon. The packages need `nfpm` on `PATH`: `go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest`.
+The version comes from `Cargo.toml`. Each package installs `tipot-desktop`, `tipot-core`, and `tipot-service` in `/usr/bin`, the systemd user unit `tipot.service` in `/usr/lib/systemd/user`, the desktop entry, and the icon. The packages need `nfpm` on `PATH`: `go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest`.
+
+Use `tipot-service start|stop|restart|status|enable|disable|logs` to manage the `tipot.service` user unit.
 
 The packages do not include the Omarchy bar plugin. Install it with the steps in `omarchy-plugin/lun.tipot/README.md`.
 
