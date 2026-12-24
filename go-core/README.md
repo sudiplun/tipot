@@ -81,9 +81,12 @@ go run ./cmd/tipot-core complete -addr 127.0.0.1:8787 <id>
 go run ./cmd/tipot-core delete -addr 127.0.0.1:8787 <id>
 ```
 
-All commands print JSON. `socket` starts the HTTP API and a Unix control socket at `$XDG_STATE_HOME/tipot/tipot.sock` (fallback `~/.local/state/tipot/tipot.sock`). It also writes `sync-status.json` in the same folder. The socket uses the same JSON-line protocol as the Omarchy plugin in `omarchy-plugin/lun.tipot`: `status`, `sync`, `list`, `groups`, `create`, `update`, `delete`, `complete`, `quit`.
+All commands print JSON. `socket` starts the HTTP API and a Unix control socket at `$XDG_RUNTIME_DIR/tipot/tipot.sock` (fallback `$XDG_STATE_HOME/tipot/tipot.sock`, then `~/.local/state/tipot/tipot.sock`). It also writes `$XDG_STATE_HOME/tipot/sync-status.json`. The socket uses the same JSON-line protocol as the Omarchy plugin in `omarchy-plugin/lun.tipot`: `status`, `sync`, `list`, `groups`, `create`, `update`, `delete`, `complete`, `quit`.
+
+`-db` defaults to `$XDG_DATA_HOME/tipot/tipot.db` (fallback `~/.local/share/tipot/tipot.db`), and the command creates the data folder before it opens the database. A new XDG tree works without extra setup.
 
 ```bash
+go run ./cmd/tipot-core socket
 go run ./cmd/tipot-core socket -db tipot.db
 ```
 
@@ -95,14 +98,13 @@ go run ./cmd/tipot-core socket -db tipot.db
 
 - Native Android in `androidApp/` embeds the core through `androidApp/libs/tipotcore.aar` and calls the HTTP API.
 - The Omarchy plugin in `omarchy-plugin/lun.tipot` calls the Unix control socket and reads `sync-status.json`.
-- The Rust GPUI desktop app is planned in `docs/RUST_GPUI_PLAN.md`. It will call the HTTP API and can share the same running core process as the plugin.
+- The Rust GPUI desktop app in `desktop/` calls the HTTP API and can share the same running core process as the plugin. See `docs/RUST_GPUI_PLAN.md` and `desktop/README.md`.
 
 ## Known gaps
 
 - FTS search (`FtsManager`); the Go search uses `LIKE` on local rows.
 - UI translations, the logs screen, and launch-time app lock on Android. See `docs/ANDROID_UI_MAP.md`.
-- Rust GPUI desktop shell; no Rust crate exists yet.
 - Automatic background sync and realtime updates in the HTTP server; sync runs on manual trigger or socket `sync` for now.
-- XDG data and state path defaults for desktop and stable backup output paths.
+- Backup create writes into the media parent folder; there is no backup output path setting.
 - Platform secure storage for Android Keystore and desktop secret storage; the core uses `0600` files.
 - Image thumbnails on upload, audio waveform bars, drag reorder, and media probes.

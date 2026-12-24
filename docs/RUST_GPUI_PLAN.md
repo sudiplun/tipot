@@ -6,7 +6,21 @@ Build the Tipot Linux desktop app with Rust and GPUI. The desktop app is a local
 
 The app must match the useful desktop features of the Android app. It must also work with the Omarchy bar plugin through the Go core control socket.
 
-This plan covers the research, architecture, phases, and known gaps. No Rust code is written yet.
+This plan covers the research, architecture, phases, and known gaps. The crate in `desktop/` now covers Phases 0 to 3 and parts of Phases 4 to 6. See [Current state](#current-state) for what works and what is still open. The app reference is in [desktop/README.md](../desktop/README.md).
+
+## Current state
+
+| Phase | State |
+| --- | --- |
+| 0: foundation | Done. Window, text input, health check, core start, single-instance lock. |
+| 1: onboarding and unlock | Done against the core endpoints. Google sign-in is not included. |
+| 2: notes core | Done for categories, groups, items, tasks, star, pin, complete, archive, trash, search, starred, recent, and reorder. |
+| 3: editors and organization | Done for category and group forms, move item, and up/down reorder. |
+| 4: settings, account, backup | Partial. Themes, plan, storage, devices, access key, sync, and backup work. Font scale, language, and the logs view are open. |
+| 5: rich notes | Partial. Attach by file path and Open with `xdg-open` work. Inline preview, recording, location, and contact are open. |
+| 6: integration and packaging | Partial. Desktop entry, icon, and the single-instance lock exist. Release builds and the Omarchy socket are not checked yet. |
+
+Checks: `cargo fmt --check`, `cargo clippy -- -D warnings`, and `cargo test`. The layout was checked on a Wayland session at 957 px of window width. The default 1180x760 window and X11 are not checked.
 
 ## Repository and merge strategy
 
@@ -23,11 +37,11 @@ This plan covers the research, architecture, phases, and known gaps. No Rust cod
 - `go-core` is a local HTTP API on `127.0.0.1:8787`.
 - The core owns the SQLite queue, crypto, Supabase auth, account keys, devices, sync, notes, media upload/download, backup, and preferences.
 - `tipot-core` is also a CLI and a desktop control socket server.
-- `tipot-core socket` serves HTTP and a Unix socket at `$XDG_STATE_HOME/tipot/tipot.sock`. It writes `$XDG_STATE_HOME/tipot/sync-status.json`.
+- `tipot-core socket` serves HTTP and a Unix socket at `$XDG_RUNTIME_DIR/tipot/tipot.sock` (fallback `$XDG_STATE_HOME/tipot/tipot.sock`). It writes `$XDG_STATE_HOME/tipot/sync-status.json`.
 - The Omarchy plugin uses the same socket with JSON lines: `status`, `sync`, `list`, `groups`, `create`, `update`, `delete`, `complete`, `quit`.
 - `androidApp` is the native Android port on the same Go core. `docs/ANDROID_UI_MAP.md` lists parity and gaps.
 - The KMP desktop app under `composeApp` was removed.
-- There is no Rust project in the repo yet.
+- `desktop/` holds the Rust GPUI app. It opens a real window only when `gpui_platform` has the `wayland` or `x11` feature; without them it runs headless.
 
 ### KMP desktop features to port
 
@@ -59,7 +73,7 @@ This plan covers the research, architecture, phases, and known gaps. No Rust cod
 
 ### Go core gaps for desktop
 
-- `tipot-core` defaults `-db` to `tipot.db` in the current directory. Desktop needs stable XDG paths.
+- `tipot-core socket` defaults `-db` to `$XDG_DATA_HOME/tipot/tipot.db` and the socket to `$XDG_RUNTIME_DIR/tipot/tipot.sock`, and creates the data folder at startup. The desktop passes explicit paths, so this is no longer a gap.
 - The core has a sync engine and realtime code, but the HTTP server only syncs on an explicit trigger or socket `sync` command. Desktop needs periodic or automatic sync, or a clear manual sync and background timer.
 - There is no log API or log file for the desktop logs screen.
 - Backup create writes into the media parent directory and returns that local path. The desktop must show or share that path, and restore needs a path chosen by the user.
@@ -72,7 +86,7 @@ This plan covers the research, architecture, phases, and known gaps. No Rust cod
 - Current crate: `gpui = "0.3.0"` with `gpui-platform = "0.3.0"`.
 - Rust toolchain: `rustc 1.100.1`, `cargo 1.100.1`. GPUI targets current stable Rust and edition 2024.
 - GPUI is pre-1.0, so pin the exact version and check API changes on upgrade.
-- GPUI supports Wayland and X11 on Linux. A working GPU/EGL/Vulkan stack is needed at runtime.
+- GPUI supports Wayland and X11 on Linux, but `gpui_platform` does not turn those backends on by default. Without the `wayland` or `x11` feature the app runs headless and opens no window. A working GPU/EGL/Vulkan stack is needed at runtime.
 - GPUI gives flexbox-style layout, colors, borders, rounded corners, hover states, clipping, scroll containers, and `div` builders.
 - GPUI has no built-in text field in the core crate. A reusable text input must be built from the GPUI `Element` and `EntityInputHandler` pattern. It must support focus, caret, selection, paste, cut, copy, backspace, delete, enter, and IME.
 - GPUI has `cx.spawn` plus `background_executor` for async work and timers. HTTP calls must run off the UI thread.
@@ -97,7 +111,7 @@ Use a thin Rust frontend and keep all storage and crypto in the Go core.
   - Secure: `$XDG_DATA_HOME/tipot/secure`
   - Media: `$XDG_DATA_HOME/tipot/ntsmedia`
   - State: `$XDG_STATE_HOME/tipot` or `~/.local/state/tipot`
-  - Socket: `$XDG_STATE_HOME/tipot/tipot.sock`
+  - Socket: `$XDG_RUNTIME_DIR/tipot/tipot.sock` (fallback `$XDG_STATE_HOME/tipot/tipot.sock`)
   - Status: `$XDG_STATE_HOME/tipot/sync-status.json`
 - If the user already runs the core as a service or from the CLI, the desktop uses it and does not start a second one.
 - The desktop shows a clear screen when the core is not running and cannot be started.
@@ -115,20 +129,18 @@ Use a thin Rust frontend and keep all storage and crypto in the Go core.
 
 ## Desktop crate layout
 
-Planned modules inside `desktop/`:
+Modules inside `desktop/src/`:
 
-- `main` — GPUI application startup, window setup, shutdown.
-- `core_client` — HTTP client with typed request and response helpers.
-- `core_process` — health check, child process start and stop, single-instance check.
-- `state` — app state, onboarding step, settings, selected group, current items, dialogs.
+- `main` — GPUI application startup, window setup, the single-instance lock, and the focus listener.
+- `app` — the root `TipotApp`: all views, forms, actions, and the layout. The layout switches to a compact mode below 1120 px.
+- `core_client` — health check, sync snapshot, and the base URL.
+- `core_process` — XDG paths, child process start and stop.
+- `http` — shared JSON request helpers and query encoding.
+- `notes` — categories, groups, items, media, search, and collections.
+- `account` — auth and key endpoints.
+- `settings` — preferences, backup, and sync.
 - `text_input` — reusable GPUI text input entity with focus and IME support.
-- `theme` — light, dark, AMOLED colors and font scale.
-- `views/onboarding` — auth and key setup screens.
-- `views/home` — sidebar, groups, items, draft bar, search, recent, starred, trash.
-- `views/settings` — settings, backup, restore, logs.
-- `views/account` — plan, devices, access key, change password, sign out.
-- `views/dialogs` — category, group, item, media, location, contact dialogs.
-- `platform` — `xdg-open`, file picker, microphone, clipboard helpers.
+- `theme` — light, dark, and AMOLED colors, with a global mode switch.
 
 Use a small local design system instead of a large UI dependency. Use system fonts and simple text glyphs or short labels. Pin dependencies in `Cargo.toml`.
 
@@ -288,6 +300,9 @@ Automated tests must not depend on a real Supabase account.
 - Logs need core support because native clients cannot read JVM log files.
 - Media thumbnails are not generated on upload. Image preview may need the full file or a later thumbnail step.
 
-## Recommended first implementation step
+## Next steps
 
-Start with Phase 0 plus the Go core path and sync defaults. That proves the core lifecycle, the GPUI window, the text input, and the HTTP connection before the larger screen work begins.
+1. Check the default 1180x760 window and an X11 session.
+2. Run the release build and install it from the desktop entry.
+3. Add automatic sync, a backup output path, and a logs view, which need core work first.
+4. Add inline media preview, file picking, and audio recording for rich notes.
