@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Tipot
+Comment=Notes and tasks
+Exec=tipot-desktop
+Icon=tipot
+Terminal=false
+Categories=Utility;Office;
+StartupWMClass=tipot-desktop

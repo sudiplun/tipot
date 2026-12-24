@@ -70,6 +70,24 @@ func defaultStateDir() string {
 	return filepath.Join(home, ".local", "state", "tipot")
 }
 
+func defaultDataDir() string {
+	if base := strings.TrimSpace(os.Getenv("XDG_DATA_HOME")); base != "" {
+		return filepath.Join(base, "tipot")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return filepath.Join(".", ".tipot")
+	}
+	return filepath.Join(home, ".local", "share", "tipot")
+}
+
+func defaultRuntimeDir() string {
+	if base := strings.TrimSpace(os.Getenv("XDG_RUNTIME_DIR")); base != "" {
+		return filepath.Join(base, "tipot")
+	}
+	return defaultStateDir()
+}
+
 func startCore(dbPath, secureDir, mediaDir string) (*server.Server, error) {
 	fileValues := loadDotEnv()
 	config := server.Config{
@@ -101,13 +119,17 @@ func runServe(args []string) error {
 func runSocket(args []string) error {
 	fs := flag.NewFlagSet("socket", flag.ExitOnError)
 	addr := fs.String("addr", "127.0.0.1:8787", "HTTP listen address; empty disables HTTP")
-	dbPath := fs.String("db", "tipot.db", "SQLite database path")
+	dbPath := fs.String("db", filepath.Join(defaultDataDir(), "tipot.db"), "SQLite database path")
 	secureDir := fs.String("secure-dir", "", "Secure storage directory")
 	mediaDir := fs.String("media-dir", "", "Media directory")
 	stateDir := defaultStateDir()
-	socketPath := fs.String("socket", filepath.Join(stateDir, "tipot.sock"), "Unix control socket path")
+	runtimeDir := defaultRuntimeDir()
+	socketPath := fs.String("socket", filepath.Join(runtimeDir, "tipot.sock"), "Unix control socket path")
 	statusPath := fs.String("status", filepath.Join(stateDir, "sync-status.json"), "Sync status file path")
 	fs.Parse(args)
+	if err := os.MkdirAll(filepath.Dir(*dbPath), 0o700); err != nil {
+		return fmt.Errorf("create data directory: %w", err)
+	}
 	core, err := startCore(*dbPath, *secureDir, *mediaDir)
 	if err != nil {
 		return fmt.Errorf("start core: %w", err)
