@@ -50,6 +50,8 @@ pub fn init(cx: &mut App) {
     ]);
 }
 
+type SubmitHandler = Box<dyn Fn(&mut Window, &mut App)>;
+
 pub struct TextInput {
     focus_handle: FocusHandle,
     content: SharedString,
@@ -61,7 +63,7 @@ pub struct TextInput {
     last_bounds: Option<Bounds<Pixels>>,
     is_selecting: bool,
     frameless: bool,
-    on_submit: Option<Box<dyn Fn(&mut Window, &mut App)>>,
+    on_submit: Option<SubmitHandler>,
 }
 
 impl TextInput {

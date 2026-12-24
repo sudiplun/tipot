@@ -1515,24 +1515,20 @@ impl TipotApp {
             })
             .child(self.notice_line())
             .child(
-                div()
-                    .flex_1()
-                    .min_h(px(0.))
-                    .flex()
-                    .child(
-                        div()
-                            .id("collection-list")
-                            .flex_1()
-                            .min_w(px(0.))
-                            .min_h(px(0.))
-                            .overflow_y_scroll()
-                            .px(px(18.))
-                            .py(px(6.))
-                            .flex()
-                            .flex_col()
-                            .gap(px(6.))
-                            .children(self.item_rows(cx)),
-                    ),
+                div().flex_1().min_h(px(0.)).flex().child(
+                    div()
+                        .id("collection-list")
+                        .flex_1()
+                        .min_w(px(0.))
+                        .min_h(px(0.))
+                        .overflow_y_scroll()
+                        .px(px(18.))
+                        .py(px(6.))
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.))
+                        .children(self.item_rows(cx)),
+                ),
             )
     }
 
@@ -1673,9 +1669,9 @@ impl TipotApp {
                         theme::background()
                     })
                     .hover(|style| style.bg(theme::surface()))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.select_group(group_id.clone(), cx)
-                    }))
+                    .on_click(
+                        cx.listener(move |this, _, _, cx| this.select_group(group_id.clone(), cx)),
+                    )
                     .child(
                         div()
                             .size(px(8.))
@@ -1845,7 +1841,7 @@ impl TipotApp {
                     .flex_wrap()
                     .gap(px(4.))
                     .when(self.form == Form::New, |el| {
-                        el                        .child(action_button(
+                        el.child(action_button(
                             SharedString::from("add-category"),
                             "Add category",
                             true,
@@ -2388,86 +2384,73 @@ impl TipotApp {
             let id = item.id.clone();
             let toggle_id = item.id.clone();
             let media_path = item.media_path();
-            let mut bubble = div()
-                .flex()
-                .flex_col()
-                .items_end()
-                .w_full()
-                .child(
-                    div()
-                        .id(SharedString::from(format!("item-{}", item.id)))
-                        .flex()
-                        .gap(px(6.))
-                        .items_start()
-                        .max_w(px(520.))
-                        .mr(px(10.))
-                        .my(px(5.))
-                        .px(px(8.))
-                        .py(px(8.))
-                        .rounded(px(20.))
-                        .cursor_pointer()
-                        .border_1()
-                        .border_color(if selected {
-                            theme::primary()
-                        } else {
-                            theme::surface()
-                        })
-                        .bg(theme::surface())
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.select_item(id.clone(), window, cx)
-                        }))
-                        .when(task, |el| {
-                            el.child(
-                                div()
-                                    .id(SharedString::from(format!("done-{}", item.id)))
-                                    .mt(px(2.))
-                                    .size(px(18.))
-                                    .rounded(px(4.))
-                                    .border_1()
-                                    .border_color(if done {
-                                        theme::success()
-                                    } else {
-                                        theme::dim()
-                                    })
-                                    .when(done, |el| el.bg(theme::success()))
-                                    .cursor_pointer()
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        cx.stop_propagation();
-                                        this.toggle_complete(toggle_id.clone(), !done, cx);
-                                    })),
-                            )
-                        })
-                        .child(
+            let mut bubble = div().flex().flex_col().items_end().w_full().child(
+                div()
+                    .id(SharedString::from(format!("item-{}", item.id)))
+                    .flex()
+                    .gap(px(6.))
+                    .items_start()
+                    .max_w(px(520.))
+                    .mr(px(10.))
+                    .my(px(5.))
+                    .px(px(8.))
+                    .py(px(8.))
+                    .rounded(px(20.))
+                    .cursor_pointer()
+                    .border_1()
+                    .border_color(if selected {
+                        theme::primary()
+                    } else {
+                        theme::surface()
+                    })
+                    .bg(theme::surface())
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.select_item(id.clone(), window, cx)
+                    }))
+                    .when(task, |el| {
+                        el.child(
                             div()
-                                .flex_1()
-                                .min_w(px(0.))
-                                .flex()
-                                .flex_col()
-                                .gap(px(2.))
-                                .child(
-                                    div()
-                                        .text_size(px(14.))
-                                        .text_color(if done {
-                                            theme::dim()
-                                        } else {
-                                            theme::text()
-                                        })
-                                        .child(item_label(&item)),
-                                )
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap(px(6.))
-                                        .text_size(px(10.))
-                                        .text_color(theme::dim())
-                                        .child(item.type_label())
-                                        .child(relative_time(time))
-                                        .when(item.starred != 0, |el| el.child("Starred"))
-                                        .when(item.pinned != 0, |el| el.child("Pinned")),
-                                ),
-                        ),
-                );
+                                .id(SharedString::from(format!("done-{}", item.id)))
+                                .mt(px(2.))
+                                .size(px(18.))
+                                .rounded(px(4.))
+                                .border_1()
+                                .border_color(if done { theme::success() } else { theme::dim() })
+                                .when(done, |el| el.bg(theme::success()))
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    this.toggle_complete(toggle_id.clone(), !done, cx);
+                                })),
+                        )
+                    })
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .child(
+                                div()
+                                    .text_size(px(14.))
+                                    .text_color(if done { theme::dim() } else { theme::text() })
+                                    .child(item_label(&item)),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(6.))
+                                    .text_size(px(10.))
+                                    .text_color(theme::dim())
+                                    .child(item.type_label())
+                                    .child(relative_time(time))
+                                    .when(item.starred != 0, |el| el.child("Starred"))
+                                    .when(item.pinned != 0, |el| el.child("Pinned")),
+                            ),
+                    ),
+            );
             if selected {
                 let star_id = item.id.clone();
                 let pin_id = item.id.clone();
@@ -2494,16 +2477,13 @@ impl TipotApp {
                         .gap(px(6.))
                         .when(!media, |el| el.child(self.editor.clone()))
                         .when(media, |el| {
-                            el.child(
-                                div()
-                                    .text_size(px(12.))
-                                    .text_color(theme::dim())
-                                    .child(format!(
-                                        "{} / {}",
-                                        item.type_label(),
-                                        format_bytes(item.media_size().unwrap_or(0))
-                                    )),
-                            )
+                            el.child(div().text_size(px(12.)).text_color(theme::dim()).child(
+                                format!(
+                                    "{} / {}",
+                                    item.type_label(),
+                                    format_bytes(item.media_size().unwrap_or(0))
+                                ),
+                            ))
                         })
                         .child(
                             div()
@@ -2567,85 +2547,78 @@ impl TipotApp {
                                         }),
                                     ))
                                 })
-                                .when(
-                                    !matches!(self.view, View::Trash | View::Archive),
-                                    |el| {
-                                        el.child(action_button(
-                                            SharedString::from("toggle-star"),
-                                            if starred { "Unstar" } else { "Star" },
-                                            false,
-                                            cx.listener(move |this, _, _, cx| {
-                                                this.toggle_star(star_id.clone(), !starred, cx)
-                                            }),
-                                        ))
-                                        .child(action_button(
-                                            SharedString::from("toggle-pin"),
-                                            if pinned { "Unpin" } else { "Pin" },
-                                            false,
-                                            cx.listener(move |this, _, _, cx| {
-                                                this.toggle_pin(pin_id.clone(), !pinned, cx)
-                                            }),
-                                        ))
-                                        .child(action_button(
-                                            SharedString::from("archive-note"),
-                                            "Archive",
-                                            false,
-                                            cx.listener(move |this, _, _, cx| {
-                                                this.archive_item(archive_id.clone(), cx)
-                                            }),
-                                        ))
-                                        .child(action_button(
-                                            SharedString::from("trash-note"),
-                                            "Trash",
-                                            false,
-                                            cx.listener(move |this, _, _, cx| {
-                                                this.trash_item(trash_id.clone(), cx)
-                                            }),
-                                        ))
-                                    },
-                                ),
+                                .when(!matches!(self.view, View::Trash | View::Archive), |el| {
+                                    el.child(action_button(
+                                        SharedString::from("toggle-star"),
+                                        if starred { "Unstar" } else { "Star" },
+                                        false,
+                                        cx.listener(move |this, _, _, cx| {
+                                            this.toggle_star(star_id.clone(), !starred, cx)
+                                        }),
+                                    ))
+                                    .child(action_button(
+                                        SharedString::from("toggle-pin"),
+                                        if pinned { "Unpin" } else { "Pin" },
+                                        false,
+                                        cx.listener(move |this, _, _, cx| {
+                                            this.toggle_pin(pin_id.clone(), !pinned, cx)
+                                        }),
+                                    ))
+                                    .child(action_button(
+                                        SharedString::from("archive-note"),
+                                        "Archive",
+                                        false,
+                                        cx.listener(move |this, _, _, cx| {
+                                            this.archive_item(archive_id.clone(), cx)
+                                        }),
+                                    ))
+                                    .child(action_button(
+                                        SharedString::from("trash-note"),
+                                        "Trash",
+                                        false,
+                                        cx.listener(move |this, _, _, cx| {
+                                            this.trash_item(trash_id.clone(), cx)
+                                        }),
+                                    ))
+                                }),
                         )
-                        .when(
-                            self.view == View::Notes && !self.groups.is_empty(),
-                            |el| {
-                                el.child(
-                                    div()
-                                        .flex()
-                                        .flex_col()
-                                        .gap(px(4.))
-                                        .child(
-                                            div()
-                                                .text_size(px(11.))
-                                                .text_color(theme::dim())
-                                                .child("Move to group"),
-                                        )
-                                        .children(
-                                            self.groups
-                                                .iter()
-                                                .filter(|group| {
-                                                    Some(&group.id)
-                                                        != self.selected_group.as_ref()
-                                                })
-                                                .map(|group| {
-                                                    let target = group.id.clone();
-                                                    action_button(
-                                                        SharedString::from(format!(
-                                                            "move-item-{}",
-                                                            group.id
-                                                        )),
-                                                        "Move",
-                                                        false,
-                                                        cx.listener(move |this, _, _, cx| {
-                                                            this.move_item(target.clone(), cx)
-                                                        }),
-                                                    )
-                                                    .into_any_element()
-                                                })
-                                                .collect::<Vec<_>>(),
-                                        ),
-                                )
-                            },
-                        ),
+                        .when(self.view == View::Notes && !self.groups.is_empty(), |el| {
+                            el.child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(4.))
+                                    .child(
+                                        div()
+                                            .text_size(px(11.))
+                                            .text_color(theme::dim())
+                                            .child("Move to group"),
+                                    )
+                                    .children(
+                                        self.groups
+                                            .iter()
+                                            .filter(|group| {
+                                                Some(&group.id) != self.selected_group.as_ref()
+                                            })
+                                            .map(|group| {
+                                                let target = group.id.clone();
+                                                action_button(
+                                                    SharedString::from(format!(
+                                                        "move-item-{}",
+                                                        group.id
+                                                    )),
+                                                    "Move",
+                                                    false,
+                                                    cx.listener(move |this, _, _, cx| {
+                                                        this.move_item(target.clone(), cx)
+                                                    }),
+                                                )
+                                                .into_any_element()
+                                            })
+                                            .collect::<Vec<_>>(),
+                                    ),
+                            )
+                        }),
                 );
             }
             rows.push(bubble.into_any_element());
@@ -3580,7 +3553,12 @@ fn date_title(ms: i64) -> String {
 fn format_group_date_title() -> String {
     let days = local_day_number(now_ms());
     let (_, month, day) = local_parts(now_ms());
-    format!("{} {:02}, {}", MONTHS[(month - 1) as usize], day, weekday_name(days))
+    format!(
+        "{} {:02}, {}",
+        MONTHS[(month - 1) as usize],
+        day,
+        weekday_name(days)
+    )
 }
 
 fn date_string(ms: i64) -> String {
