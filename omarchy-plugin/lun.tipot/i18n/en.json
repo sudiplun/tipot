@@ -1,4 +1,5 @@
 {
+  "popup.title": "Tipot",
   "tooltip.notRunning": "Tipot is not running",
   "tooltip.notConfigured": "Tipot sync is not configured",
   "tooltip.signedOut": "Tipot is signed out",
