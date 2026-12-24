@@ -10,6 +10,7 @@ usage() {
         '  ./dev setup' \
         '  ./dev status' \
         '  ./dev android [debug|release|all]' \
+        '  ./dev desktop' \
         '  ./dev tipot-core' \
         '  ./dev all'
 }
@@ -61,7 +62,7 @@ if [[ "$action" == android ]]; then
         all) target=android-all ;;
         *) usage; exit 2 ;;
     esac
-elif [[ "$action" == tipot-core || "$action" == all ]]; then
+elif [[ "$action" == tipot-core || "$action" == all || "$action" == desktop ]]; then
     if [[ $# -ne 0 ]]; then
         usage
         exit 2
