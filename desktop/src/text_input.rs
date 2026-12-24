@@ -27,6 +27,7 @@ actions!(
         Paste,
         Cut,
         Copy,
+        Submit,
     ]
 );
 
@@ -44,6 +45,7 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("cmd-x", Cut, None),
         KeyBinding::new("home", Home, None),
         KeyBinding::new("end", End, None),
+        KeyBinding::new("enter", Submit, None),
         KeyBinding::new("ctrl-cmd-space", ShowCharacterPalette, None),
     ]);
 }
@@ -58,6 +60,8 @@ pub struct TextInput {
     last_layout: Option<ShapedLine>,
     last_bounds: Option<Bounds<Pixels>>,
     is_selecting: bool,
+    frameless: bool,
+    on_submit: Option<Box<dyn Fn(&mut Window, &mut App)>>,
 }
 
 impl TextInput {
@@ -72,7 +76,28 @@ impl TextInput {
             last_layout: None,
             last_bounds: None,
             is_selecting: false,
+            frameless: false,
+            on_submit: None,
         }
+    }
+
+    pub fn frameless(mut self) -> Self {
+        self.frameless = true;
+        self
+    }
+
+    pub fn on_submit(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_submit = Some(Box::new(handler));
+        self
+    }
+
+    pub fn set_placeholder(
+        &mut self,
+        placeholder: impl Into<SharedString>,
+        cx: &mut Context<Self>,
+    ) {
+        self.placeholder = placeholder.into();
+        cx.notify();
     }
 
     pub fn value(&self) -> &str {
@@ -87,6 +112,12 @@ impl TextInput {
         self.last_layout = None;
         self.last_bounds = None;
         cx.notify();
+    }
+
+    fn submit(&mut self, _: &Submit, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(handler) = self.on_submit.as_ref() {
+            handler(window, cx);
+        }
     }
 
     fn left(&mut self, _: &Left, window: &mut Window, cx: &mut Context<Self>) {
@@ -157,6 +188,7 @@ impl TextInput {
         cx: &mut Context<Self>,
     ) {
         self.is_selecting = true;
+        window.focus(&self.focus_handle, cx);
         window.request_virtual_keyboard();
 
         if event.modifiers.shift {
@@ -667,7 +699,7 @@ impl Element for TextElement {
 
 impl Render for TextInput {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
+        let input = div()
             .flex()
             .key_context("TextInput")
             .track_focus(&self.focus_handle(cx))
@@ -685,21 +717,35 @@ impl Render for TextInput {
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(Self::cut))
             .on_action(cx.listener(Self::copy))
+            .on_action(cx.listener(Self::submit))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .w_full()
-            .h(px(42.))
-            .px(px(12.))
-            .rounded_md()
-            .bg(theme::surface())
-            .border_1()
-            .border_color(theme::outline())
-            .line_height(px(42.))
             .text_size(px(15.))
-            .text_color(theme::text())
-            .child(TextElement { input: cx.entity() })
+            .text_color(theme::text());
+        if self.frameless {
+            input
+                .h(px(24.))
+                .px(px(0.))
+                .rounded(px(0.))
+                .bg(theme::background())
+                .border_1()
+                .border_color(theme::background())
+                .line_height(px(24.))
+                .child(TextElement { input: cx.entity() })
+        } else {
+            input
+                .h(px(42.))
+                .px(px(12.))
+                .rounded_md()
+                .bg(theme::surface())
+                .border_1()
+                .border_color(theme::outline())
+                .line_height(px(42.))
+                .child(TextElement { input: cx.entity() })
+        }
     }
 }
 
