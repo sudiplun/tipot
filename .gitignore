@@ -1,4 +1,5 @@
 .gradle/
+desktop/target/
 build/
 keystore.properties
 *.iml

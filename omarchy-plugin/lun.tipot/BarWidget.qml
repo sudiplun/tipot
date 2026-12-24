@@ -14,8 +14,13 @@ BarWidget {
     if (!base || base.length === 0) base = Quickshell.env("HOME") + "/.local/state"
     return base + "/tipot"
   }
+  readonly property string runtimeDir: {
+    var base = Quickshell.env("XDG_RUNTIME_DIR")
+    if (!base || base.length === 0) return stateDir
+    return base + "/tipot"
+  }
   readonly property string statusPath: stateDir + "/sync-status.json"
-  readonly property string socketPath: stateDir + "/tipot.sock"
+  readonly property string socketPath: runtimeDir + "/tipot.sock"
 
   property var statusData: null
   property var items: []
@@ -27,10 +32,14 @@ BarWidget {
   property string commandError: ""
   property string editingText: ""
   property bool refreshQueued: false
+  property bool reachable: true
+  property int tick: 0
 
   readonly property string statusKey: {
     var s = root.statusData
     if (!s || !s.appRunning) return "notRunning"
+    if (!root.reachable) return "notRunning"
+    if (root.tick >= 0 && Math.abs(Date.now() - s.updatedAt) > 5000) return "notRunning"
     if (!s.configured) return "notConfigured"
     if (!s.signedIn) return "signedOut"
     if (s.error.length > 0) return "error"
@@ -97,6 +106,7 @@ BarWidget {
       error: typeof parsed.error === "string" ? parsed.error.slice(0, 300) : "",
       updatedAt: typeof parsed.updatedAt === "number" ? parsed.updatedAt : 0
     }
+    if (root.statusData.updatedAt > 0 && Math.abs(Date.now() - root.statusData.updatedAt) < 5000) root.reachable = true
   }
 
   function statusText() {
@@ -173,6 +183,7 @@ BarWidget {
       return
     }
     root.commandError = ""
+    root.reachable = true
     if (action === "list") {
       var list = Array.isArray(data.items) ? data.items.slice(0, 100) : []
       var clean = []
@@ -266,7 +277,7 @@ BarWidget {
   }
 
   function openApp() {
-    if (root.bar) root.bar.run("tipot")
+    if (root.bar) root.bar.run("tipot-desktop")
   }
 
   implicitWidth: button.implicitWidth
@@ -275,6 +286,13 @@ BarWidget {
   Translations {
     id: strings
     directory: Qt.resolvedUrl("i18n")
+  }
+
+  Timer {
+    interval: 2000
+    running: true
+    repeat: true
+    onTriggered: root.tick++
   }
 
   FileView {
@@ -305,7 +323,10 @@ BarWidget {
       }
     }
     onExited: function(exitCode) {
-      if (exitCode !== 0) root.commandError = "unreachable"
+      if (exitCode !== 0) {
+        root.commandError = "unreachable"
+        root.reachable = false
+      }
       if (root.refreshQueued) {
         root.refreshQueued = false
         root.refreshList()
@@ -536,7 +557,7 @@ BarWidget {
               readonly property bool isTask: modelData.type === "task" || modelData.type === "completed_task"
 
               width: listColumn.width
-              height: editing ? editRow.implicitHeight + Style.space(6) : (confirming ? confirmRow.implicitHeight + Style.space(6) : itemLine.implicitHeight + Style.space(6))
+              height: editing ? editRow.implicitHeight + Style.space(6) : (confirming ? confirmRow.implicitHeight + Style.space(6) : itemLine.height + Style.space(6))
               color: "transparent"
 
               Item {

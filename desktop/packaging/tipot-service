@@ -1,0 +1,35 @@
+#!/bin/bash
+set -eu
+
+unit="tipot.service"
+cmd="${1:-status}"
+if [ "$#" -gt 0 ]; then
+  shift
+fi
+
+case "$cmd" in
+  start|stop|restart|status|enable|disable|reload|is-active|is-enabled)
+    exec systemctl --user "$cmd" "$unit" "$@"
+    ;;
+  logs)
+    exec journalctl --user -u "$unit" "$@"
+    ;;
+  help|-h|--help)
+    printf '%s\n' \
+      'Usage: tipot-service <command> [args...]' \
+      '' \
+      'Commands:' \
+      '  start        Start the tipot user service' \
+      '  stop         Stop the tipot user service' \
+      '  restart      Restart the tipot user service' \
+      '  status       Show service status' \
+      '  enable       Enable auto-start on login' \
+      '  disable      Disable auto-start on login' \
+      '  logs         Show service logs (passes extra args to journalctl)'
+    ;;
+  *)
+    printf 'Unknown command: %s\n' "$cmd" >&2
+    printf 'Run "tipot-service help" for usage.\n' >&2
+    exit 2
+    ;;
+esac

@@ -1,0 +1,215 @@
+use serde::{Deserialize, Serialize};
+
+use crate::http;
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+pub struct ServerKeys {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub cipher: String,
+    #[serde(default)]
+    pub nonce: String,
+    #[serde(default)]
+    pub salt: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Step {
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub keys: Option<ServerKeys>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Outcome {
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub reason: String,
+}
+
+impl Outcome {
+    pub fn success(&self) -> bool {
+        self.kind == "success"
+    }
+
+    pub fn label(&self) -> String {
+        if self.success() {
+            return "Success".to_string();
+        }
+        if !self.reason.is_empty() {
+            return self.reason.clone();
+        }
+        self.kind.replace('_', " ")
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Plan {
+    #[serde(default)]
+    pub used_storage_bytes: i64,
+    #[serde(default)]
+    pub total_storage_bytes: i64,
+    #[serde(default)]
+    pub expires_at: Option<i64>,
+    #[serde(default)]
+    pub has_plan: bool,
+    #[serde(default)]
+    pub plan_expired: bool,
+    #[serde(default)]
+    pub key_type: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Device {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub last_at: i64,
+    #[serde(default)]
+    pub status: i64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct AccessKey {
+    #[serde(default)]
+    pub words: String,
+    #[serde(default)]
+    pub available: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Email {
+    #[serde(default)]
+    pub email: String,
+}
+
+pub fn step(base_url: &str) -> Result<Step, String> {
+    http::get(base_url, "/v1/account/step")
+}
+
+pub fn sign_in(base_url: &str, email: &str, password: &str) -> Result<Outcome, String> {
+    http::post(
+        base_url,
+        "/v1/auth/signin",
+        &serde_json::json!({ "email": email, "password": password }).to_string(),
+    )
+}
+
+pub fn sign_up(base_url: &str, email: &str, password: &str) -> Result<Outcome, String> {
+    http::post(
+        base_url,
+        "/v1/auth/signup",
+        &serde_json::json!({ "email": email, "password": password }).to_string(),
+    )
+}
+
+pub fn verify_code(base_url: &str, email: &str, token: &str) -> Result<Outcome, String> {
+    http::post(
+        base_url,
+        "/v1/auth/verify",
+        &serde_json::json!({ "email": email, "token": token, "purpose": "SIGN_UP" }).to_string(),
+    )
+}
+
+pub fn resend_code(base_url: &str, email: &str) -> Result<serde_json::Value, String> {
+    http::post(
+        base_url,
+        "/v1/auth/resend",
+        &serde_json::json!({ "email": email }).to_string(),
+    )
+}
+
+pub fn reset_password(base_url: &str, email: &str) -> Result<serde_json::Value, String> {
+    http::post(
+        base_url,
+        "/v1/auth/reset",
+        &serde_json::json!({ "email": email }).to_string(),
+    )
+}
+
+pub fn sign_out(base_url: &str) -> Result<serde_json::Value, String> {
+    http::post_empty(base_url, "/v1/auth/signout")
+}
+
+pub fn register_device(base_url: &str, title: &str) -> Result<Outcome, String> {
+    http::post(
+        base_url,
+        "/v1/account/register",
+        &serde_json::json!({ "deviceTitle": title }).to_string(),
+    )
+}
+
+pub fn create_access_key(base_url: &str) -> Result<String, String> {
+    let value: serde_json::Value = http::post_empty(base_url, "/v1/account/keys/access")?;
+    Ok(value
+        .get("words")
+        .and_then(|words| words.as_str())
+        .unwrap_or_default()
+        .to_string())
+}
+
+pub fn create_password_key(base_url: &str, password: &str) -> Result<serde_json::Value, String> {
+    http::post(
+        base_url,
+        "/v1/account/keys/password",
+        &serde_json::json!({ "password": password }).to_string(),
+    )
+}
+
+pub fn change_password_key(base_url: &str, password: &str) -> Result<serde_json::Value, String> {
+    http::post(
+        base_url,
+        "/v1/account/keys/password/change",
+        &serde_json::json!({ "password": password }).to_string(),
+    )
+}
+
+pub fn unlock_password(
+    base_url: &str,
+    password: &str,
+    keys: &ServerKeys,
+) -> Result<serde_json::Value, String> {
+    http::post(
+        base_url,
+        "/v1/account/unlock/password",
+        &serde_json::json!({ "password": password, "keys": keys }).to_string(),
+    )
+}
+
+pub fn unlock_access_key(
+    base_url: &str,
+    words: &str,
+    keys: &ServerKeys,
+) -> Result<serde_json::Value, String> {
+    http::post(
+        base_url,
+        "/v1/account/unlock/access-key",
+        &serde_json::json!({ "words": words, "keys": keys }).to_string(),
+    )
+}
+
+pub fn plan(base_url: &str) -> Result<Plan, String> {
+    http::get(base_url, "/v1/account/plan")
+}
+
+pub fn email(base_url: &str) -> Result<Email, String> {
+    http::get(base_url, "/v1/account/email")
+}
+
+pub fn devices(base_url: &str) -> Result<Vec<Device>, String> {
+    http::get(base_url, "/v1/account/devices")
+}
+
+pub fn disable_device(base_url: &str, id: &str) -> Result<serde_json::Value, String> {
+    http::post_empty(base_url, &format!("/v1/account/devices/{id}/disable"))
+}
+
+pub fn access_key(base_url: &str) -> Result<AccessKey, String> {
+    http::get(base_url, "/v1/account/access-key")
+}

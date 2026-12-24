@@ -1,0 +1,11 @@
+[Unit]
+Description=Tipot notes and tasks core service
+After=default.target
+
+[Service]
+ExecStart=/usr/bin/tipot-core socket
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

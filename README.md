@@ -1,6 +1,6 @@
 # Tipot
 
-End-to-end encrypted, offline-first notes and tasks app with encrypted sync powered by Supabase. The active stack is a shared **Go core**, a **native Android** app, and a planned **Rust GPUI** Linux desktop app.
+End-to-end encrypted, offline-first notes and tasks app with encrypted sync powered by Supabase. The active stack is a shared **Go core**, a **native Android** app, and a **Rust GPUI** Linux desktop app.
 
 ## Features
 
@@ -28,7 +28,7 @@ The legacy Kotlin Multiplatform modules were removed from the repository. See [d
 | `go-core` | Go core HTTP API, embedded Android AAR, CLI, and Unix control socket |
 | `androidApp` | Native Jetpack Compose Android app on the embedded Go core; signing/R8 config and `BuildConfig` Supabase keys |
 | `omarchy-plugin/lun.tipot` | Omarchy bar widget for sync status and quick notes through the Go core control socket |
-| `desktop` | Planned Rust GPUI Linux desktop crate; not created yet |
+| `desktop` | Rust GPUI Linux desktop app on the Go core: notes, collections, settings, account, and a single-instance lock |
 
 ## Run the Go core
 
@@ -44,11 +44,20 @@ go run ./cmd/tipot-core status
 
 See [go-core/README.md](go-core/README.md) for packages, endpoints, CLI commands, socket protocol, and known gaps.
 
+## Run the desktop app
+
+```bash
+cd go-core && go build -o tipot-core ./cmd/tipot-core
+cd ../desktop && TIPOT_CORE_BIN=$PWD/../go-core/tipot-core cargo run
+```
+
+The app checks `http://127.0.0.1:8787/health`. If the core is not running, it starts `tipot-core socket` with XDG paths and creates the folders it needs. See [desktop/README.md](desktop/README.md) for views, settings, install, and paths.
+
 ## Prerequisites
 
 - **JDK 21** (verified with `/usr/lib/jvm/java-21-openjdk`).
 - **Go** with `gomobile` on `PATH` for rebuilding the Android AAR.
-- **Rust and Cargo** for the planned GPUI desktop app.
+- **Rust and Cargo** for the GPUI desktop app. It needs a Wayland or X11 session and a GPU, EGL, or Vulkan runtime.
 - **Gradle 9.9.3** via the included `./gradlew` wrapper.
 - **Android SDK** with `compileSdk 37.1` (`platforms;android-37.1`) and `minSdk 31`.
 
@@ -95,7 +104,7 @@ Environment aliases: `STORE_FILE`, `STORE_PASSWORD` or `KEYSTORE_PASSWORD`, `KEY
 
 - **Go core**: owns crypto, auth, sync, media, local notes, backup, preferences, the CLI, and the desktop control socket. See [go-core/README.md](go-core/README.md).
 - **Native Android**: `androidApp` is Jetpack Compose and talks to the embedded Go core. `docs/ANDROID_UI_MAP.md` lists parity and gaps.
-- **Rust desktop**: planned in `docs/RUST_GPUI_PLAN.md`. It will call the Go core over HTTP and share the core control socket with the Omarchy plugin.
+- **Rust desktop**: `desktop/` is a GPUI app that calls the Go core over HTTP and shares the core control socket with the Omarchy plugin. Status and gaps are in `docs/RUST_GPUI_PLAN.md`, and the app reference is in `desktop/README.md`.
 
 ## Toolchain Notes
 
