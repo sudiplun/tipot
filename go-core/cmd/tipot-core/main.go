@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -59,6 +60,14 @@ func envValue(name string, fileValues map[string]string) string {
 	return fileValues[name]
 }
 
+func defaultAddr() string {
+	port := strings.TrimSpace(envValue("PORT", loadDotEnv()))
+	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+		port = "8787"
+	}
+	return "127.0.0.1:" + port
+}
+
 func defaultStateDir() string {
 	if base := strings.TrimSpace(os.Getenv("XDG_STATE_HOME")); base != "" {
 		return filepath.Join(base, "tipot")
@@ -102,7 +111,7 @@ func startCore(dbPath, secureDir, mediaDir string) (*server.Server, error) {
 
 func runServe(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
-	addr := fs.String("addr", "127.0.0.1:8787", "HTTP listen address")
+	addr := fs.String("addr", defaultAddr(), "HTTP listen address")
 	dbPath := fs.String("db", filepath.Join(defaultDataDir(), "tipot.db"), "SQLite database path")
 	secureDir := fs.String("secure-dir", "", "Secure storage directory")
 	mediaDir := fs.String("media-dir", "", "Media directory")
@@ -121,7 +130,7 @@ func runServe(args []string) error {
 
 func runSocket(args []string) error {
 	fs := flag.NewFlagSet("socket", flag.ExitOnError)
-	addr := fs.String("addr", "127.0.0.1:8787", "HTTP listen address; empty disables HTTP")
+	addr := fs.String("addr", defaultAddr(), "HTTP listen address; empty disables HTTP")
 	dbPath := fs.String("db", filepath.Join(defaultDataDir(), "tipot.db"), "SQLite database path")
 	secureDir := fs.String("secure-dir", "", "Secure storage directory")
 	mediaDir := fs.String("media-dir", "", "Media directory")

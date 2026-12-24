@@ -279,7 +279,7 @@ func (c *cliClient) statusPayload() (map[string]any, error) {
 
 func runStatus(args []string) error {
 	fs := flag.NewFlagSet("status", flag.ExitOnError)
-	addr := fs.String("addr", "127.0.0.1:8787", "Core HTTP address")
+	addr := fs.String("addr", defaultAddr(), "Core HTTP address")
 	fs.Parse(args)
 	client := newCLIClient(*addr)
 	payload, err := client.statusPayload()
@@ -292,7 +292,7 @@ func runStatus(args []string) error {
 
 func runSync(args []string) error {
 	fs := flag.NewFlagSet("sync", flag.ExitOnError)
-	addr := fs.String("addr", "127.0.0.1:8787", "Core HTTP address")
+	addr := fs.String("addr", defaultAddr(), "Core HTTP address")
 	fs.Parse(args)
 	client := newCLIClient(*addr)
 	if _, err := client.request("POST", "/v1/sync/trigger", map[string]any{}); err != nil {
@@ -308,7 +308,7 @@ func runSync(args []string) error {
 
 func runGroups(args []string) error {
 	fs := flag.NewFlagSet("groups", flag.ExitOnError)
-	addr := fs.String("addr", "127.0.0.1:8787", "Core HTTP address")
+	addr := fs.String("addr", defaultAddr(), "Core HTTP address")
 	fs.Parse(args)
 	client := newCLIClient(*addr)
 	groups, err := client.activeGroups()
@@ -321,7 +321,7 @@ func runGroups(args []string) error {
 
 func runList(args []string) error {
 	fs := flag.NewFlagSet("list", flag.ExitOnError)
-	addr := fs.String("addr", "127.0.0.1:8787", "Core HTTP address")
+	addr := fs.String("addr", defaultAddr(), "Core HTTP address")
 	groupId := fs.String("group", "", "Group id to list")
 	fs.Parse(args)
 	client := newCLIClient(*addr)
@@ -373,7 +373,7 @@ func runList(args []string) error {
 
 func runCreate(args []string) error {
 	fs := flag.NewFlagSet("create", flag.ExitOnError)
-	addr := fs.String("addr", "127.0.0.1:8787", "Core HTTP address")
+	addr := fs.String("addr", defaultAddr(), "Core HTTP address")
 	groupId := fs.String("group", "", "Group id")
 	textFlag := fs.String("text", "", "Note text")
 	itemType := fs.String("type", "text", "Note type: text or task")
@@ -444,7 +444,7 @@ func runCreate(args []string) error {
 
 func runUpdate(args []string) error {
 	fs := flag.NewFlagSet("update", flag.ExitOnError)
-	addr := fs.String("addr", "127.0.0.1:8787", "Core HTTP address")
+	addr := fs.String("addr", defaultAddr(), "Core HTTP address")
 	textFlag := fs.String("text", "", "New note text")
 	fs.Parse(args)
 	parts := append([]string{}, fs.Args()...)
@@ -483,7 +483,7 @@ func runUpdate(args []string) error {
 
 func runDelete(args []string) error {
 	fs := flag.NewFlagSet("delete", flag.ExitOnError)
-	addr := fs.String("addr", "127.0.0.1:8787", "Core HTTP address")
+	addr := fs.String("addr", defaultAddr(), "Core HTTP address")
 	fs.Parse(args)
 	if fs.NArg() < 1 {
 		printCLIError("missing_id", nil)
@@ -498,7 +498,7 @@ func runDelete(args []string) error {
 
 func runComplete(args []string) error {
 	fs := flag.NewFlagSet("complete", flag.ExitOnError)
-	addr := fs.String("addr", "127.0.0.1:8787", "Core HTTP address")
+	addr := fs.String("addr", defaultAddr(), "Core HTTP address")
 	completed := fs.Bool("completed", true, "Set completed state")
 	fs.Parse(args)
 	if fs.NArg() < 1 {

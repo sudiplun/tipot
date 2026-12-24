@@ -39,10 +39,50 @@ struct ChangeCount {
     count: i64,
 }
 
+fn dot_env_value(name: &str) -> Option<String> {
+    let mut dir = std::env::current_dir().ok()?;
+    for _ in 0..4 {
+        let path = dir.join(".env");
+        if let Ok(contents) = std::fs::read_to_string(&path) {
+            for raw_line in contents.lines() {
+                let line = raw_line.trim();
+                if line.is_empty() || line.starts_with('#') {
+                    continue;
+                }
+                if let Some((key, value)) = line.split_once('=')
+                    && key.trim() == name
+                {
+                    return Some(
+                        value
+                            .trim()
+                            .trim_matches(|ch| ch == '"' || ch == '\'')
+                            .to_string(),
+                    );
+                }
+            }
+            break;
+        }
+        if !dir.pop() {
+            break;
+        }
+    }
+    None
+}
+
+fn default_port() -> u16 {
+    let raw = std::env::var("PORT")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| dot_env_value("PORT"));
+    raw.and_then(|value| value.trim().parse::<u16>().ok())
+        .filter(|port| *port > 0)
+        .unwrap_or(8787)
+}
+
 pub fn base_url() -> String {
     match std::env::var("TIPOT_CORE_URL") {
         Ok(value) if !value.trim().is_empty() => value.trim().trim_end_matches('/').to_string(),
-        _ => "http://127.0.0.1:8787".to_string(),
+        _ => format!("http://127.0.0.1:{}", default_port()),
     }
 }
 

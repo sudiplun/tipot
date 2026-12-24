@@ -20,6 +20,7 @@ jobs:
     outputs:
       go: ${{ steps.filter.outputs.go }}
       android: ${{ steps.filter.outputs.android }}
+      desktop: ${{ steps.filter.outputs.desktop }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -39,6 +40,9 @@ jobs:
               - 'build.gradle.kts'
               - 'settings.gradle.kts'
               - 'gradle.properties'
+              - '.github/workflows/ci.yml'
+            desktop:
+              - 'desktop/**'
               - '.github/workflows/ci.yml'
 
   go:
@@ -73,3 +77,34 @@ jobs:
       - run: yes | sdkmanager --licenses > /dev/null || true
       - run: sdkmanager "platform-tools" "platforms;android-37.1" "build-tools;37.0.0"
       - run: ./gradlew :androidApp:assembleDebug
+
+  desktop:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    runs-on: instabox-medium
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libfontconfig1-dev \
+            libfreetype-dev \
+            libwayland-dev \
+            libxcb1-dev \
+            libxcb-xkb-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+      - run: cargo fmt --check
+      - run: cargo clippy -- -D warnings
+      - run: cargo test
