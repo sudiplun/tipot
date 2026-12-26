@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -145,6 +146,12 @@ func (s *Server) handleBackupRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer archive.Close()
+	if !slices.ContainsFunc(archive.File, func(entry *zip.File) bool {
+		return filepath.ToSlash(entry.Name) == "ntsbackup/category.txt"
+	}) {
+		writeError(w, http.StatusBadRequest, errors.New("this file is not a Tipot backup"))
+		return
+	}
 	baseDir := s.backupBaseDir()
 	tableRows := map[string][]map[string]any{}
 	for _, entry := range archive.File {

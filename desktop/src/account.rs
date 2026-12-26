@@ -30,6 +30,12 @@ pub struct Outcome {
     pub reason: String,
 }
 
+impl Device {
+    pub fn enabled(&self) -> bool {
+        self.status == 1
+    }
+}
+
 impl Outcome {
     pub fn success(&self) -> bool {
         self.kind == "success"
@@ -42,7 +48,17 @@ impl Outcome {
         if !self.reason.is_empty() {
             return self.reason.clone();
         }
-        self.kind.replace('_', " ")
+        match self.kind.as_str() {
+            "invalid_credentials" => "The email or password is wrong.".to_string(),
+            "email_in_use" => "This email already has an account. Sign in instead.".to_string(),
+            "weak_password" => "Choose a stronger password.".to_string(),
+            "too_many_attempts" => "Too many attempts. Wait a few minutes.".to_string(),
+            "device_limit_exceeded" => {
+                "Device limit reached. Disable a device on another device first.".to_string()
+            }
+            "failed" | "" => "Something went wrong. Try again.".to_string(),
+            kind => kind.replace('_', " "),
+        }
     }
 }
 
@@ -109,11 +125,16 @@ pub fn sign_up(base_url: &str, email: &str, password: &str) -> Result<Outcome, S
     )
 }
 
-pub fn verify_code(base_url: &str, email: &str, token: &str) -> Result<Outcome, String> {
+pub fn verify_code(
+    base_url: &str,
+    email: &str,
+    token: &str,
+    purpose: &str,
+) -> Result<Outcome, String> {
     http::post(
         base_url,
         "/v1/auth/verify",
-        &serde_json::json!({ "email": email, "token": token, "purpose": "SIGN_UP" }).to_string(),
+        &serde_json::json!({ "email": email, "token": token, "purpose": purpose }).to_string(),
     )
 }
 
@@ -125,11 +146,19 @@ pub fn resend_code(base_url: &str, email: &str) -> Result<serde_json::Value, Str
     )
 }
 
-pub fn reset_password(base_url: &str, email: &str) -> Result<serde_json::Value, String> {
+pub fn reset_password(base_url: &str, email: &str) -> Result<Outcome, String> {
     http::post(
         base_url,
         "/v1/auth/reset",
         &serde_json::json!({ "email": email }).to_string(),
+    )
+}
+
+pub fn update_password(base_url: &str, password: &str) -> Result<Outcome, String> {
+    http::post(
+        base_url,
+        "/v1/auth/password",
+        &serde_json::json!({ "password": password }).to_string(),
     )
 }
 
@@ -212,4 +241,26 @@ pub fn disable_device(base_url: &str, id: &str) -> Result<serde_json::Value, Str
 
 pub fn access_key(base_url: &str) -> Result<AccessKey, String> {
     http::get(base_url, "/v1/account/access-key")
+}
+
+pub fn password_problem(password: &str) -> Option<&'static str> {
+    let strong = password.chars().count() >= 10
+        && password.chars().any(|ch| ch.is_uppercase())
+        && password.chars().any(|ch| ch.is_lowercase())
+        && password.chars().any(|ch| ch.is_ascii_digit())
+        && password.chars().any(|ch| !ch.is_alphanumeric());
+    (!strong)
+        .then_some("Use at least 10 characters with upper case, lower case, a digit and a symbol.")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::password_problem;
+
+    #[test]
+    fn checks_password_strength() {
+        assert!(password_problem("short1!A").is_some());
+        assert!(password_problem("alllowercase1!").is_some());
+        assert!(password_problem("LongEnough12!").is_none());
+    }
 }

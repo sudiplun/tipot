@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct CoreSnapshot {
     pub online: bool,
     pub running: bool,
@@ -119,10 +119,12 @@ pub fn healthy(base_url: &str) -> bool {
     }
 }
 
-pub fn snapshot(base_url: &str) -> CoreSnapshot {
+pub fn snapshot(base_url: &str, with_step: bool) -> CoreSnapshot {
     let status = get_json(base_url, "/v1/sync/status")
         .and_then(|body| serde_json::from_str::<SyncStatus>(&body).ok());
-    let step = get_json(base_url, "/v1/account/step")
+    let step = with_step
+        .then(|| get_json(base_url, "/v1/account/step"))
+        .flatten()
         .and_then(|body| serde_json::from_str::<AccountStep>(&body).ok());
     let count = get_json(base_url, "/v1/changes/count")
         .and_then(|body| serde_json::from_str::<ChangeCount>(&body).ok());

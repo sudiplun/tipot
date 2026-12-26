@@ -1,0 +1,912 @@
+use gpui::{AnyElement, ClickEvent, Context, Div, FontWeight, MouseButton, SharedString, anchored};
+
+use super::widgets::{
+    ButtonKind, button, choice, dot, heading, hint, icon_button, menu_item, menu_separator,
+    pressable, switch,
+};
+use super::*;
+use crate::icons::{self, Icon, icon};
+
+type MenuAction = Box<dyn Fn(&mut TipotApp, &mut Window, &mut Context<TipotApp>)>;
+
+struct MenuEntry {
+    source: Icon,
+    label: &'static str,
+    shortcut: &'static str,
+    danger: bool,
+    separated: bool,
+    action: MenuAction,
+}
+
+fn entry(
+    source: Icon,
+    label: &'static str,
+    shortcut: &'static str,
+    action: impl Fn(&mut TipotApp, &mut Window, &mut Context<TipotApp>) + 'static,
+) -> MenuEntry {
+    MenuEntry {
+        source,
+        label,
+        shortcut,
+        danger: false,
+        separated: false,
+        action: Box::new(action),
+    }
+}
+
+impl MenuEntry {
+    fn danger(mut self) -> Self {
+        self.danger = true;
+        self.separated = true;
+        self
+    }
+}
+
+impl TipotApp {
+    fn open_name_dialog(
+        &mut self,
+        dialog: Dialog,
+        title: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.menu = None;
+        self.dialog = Some(dialog);
+        self.dialog_error = None;
+        self.inputs
+            .name
+            .update(cx, |input, cx| input.set_text(title, cx));
+        let handle = self.inputs.name.read(cx).focus_handle(cx);
+        window.focus(&handle, cx);
+        cx.notify();
+    }
+
+    pub(super) fn open_category_dialog(
+        &mut self,
+        id: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let category = id.as_ref().and_then(|id| self.category(id)).cloned();
+        self.dialog_color = category
+            .as_ref()
+            .and_then(|category| category.color.clone())
+            .unwrap_or_else(|| {
+                theme::PALETTE[self.library.categories.len() % theme::PALETTE.len()].to_string()
+            });
+        let title = category.map(|category| category.title).unwrap_or_default();
+        self.open_name_dialog(Dialog::Category(id), title, window, cx);
+    }
+
+    pub(super) fn open_group_dialog(
+        &mut self,
+        id: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let group = id.as_ref().and_then(|id| self.group(id)).cloned();
+        let data = group.as_ref().and_then(|group| group.data.clone());
+        self.dialog_color = group
+            .as_ref()
+            .and_then(|group| group.color.clone())
+            .unwrap_or_else(|| DEFAULT_COLOR.to_string());
+        self.dialog_category = match &group {
+            Some(group) => self
+                .category(&group.category_id)
+                .map(|category| category.id.clone()),
+            None => self.selected_category.clone(),
+        };
+        self.dialog_show_time = notes::flag(data.as_ref(), "date_time", true);
+        self.dialog_border = notes::flag(data.as_ref(), "note_border", true);
+        let title = group
+            .map(|group| group.title)
+            .unwrap_or_else(dates::group_title_for_today);
+        self.open_name_dialog(Dialog::Group(id), title, window, cx);
+    }
+
+    pub(super) fn open_move_dialog(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
+        if ids.is_empty() || matches!(self.view, View::Archive | View::Trash) {
+            return;
+        }
+        self.menu = None;
+        self.dialog = Some(Dialog::MoveNotes(ids));
+        cx.notify();
+    }
+
+    pub(super) fn close_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.dialog = None;
+        self.dialog_error = None;
+        match self.view {
+            View::Notes if self.selected_notes.is_empty() => self.focus_draft(window, cx),
+            View::Settings | View::Account => window.focus(&self.root_focus, cx),
+            _ => window.focus(&self.list_focus, cx),
+        }
+        cx.notify();
+    }
+
+    fn dialog_finished(
+        &mut self,
+        result: Result<(), String>,
+        text: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match result {
+            Ok(()) => {
+                self.close_dialog(window, cx);
+                self.say(text, None, cx);
+            }
+            Err(error) => self.dialog_error = Some(error),
+        }
+        self.refresh(cx);
+        cx.notify();
+    }
+
+    fn save_dialog(
+        &self,
+        text: &'static str,
+        work: impl FnOnce(&str) -> Result<(), String> + Send + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let base = self.base_url.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { work(&base) })
+                .await;
+            let _ = this.update_in(cx, |app, window, cx| {
+                app.dialog_finished(result, text, window, cx)
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn submit_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let title = self.inputs.name.read(cx).value().trim().to_string();
+        let color = self.dialog_color.clone();
+        match self.dialog.clone() {
+            Some(Dialog::Category(_)) | Some(Dialog::Group(_)) if title.is_empty() => {
+                self.dialog_error = Some("Enter a name".to_string());
+                cx.notify();
+            }
+            Some(Dialog::Category(Some(id))) => self.save_dialog(
+                "Category saved",
+                move |base| notes::update_category(base, &id, &title, &color).map(|_| ()),
+                window,
+                cx,
+            ),
+            Some(Dialog::Category(None)) => {
+                let base = self.base_url.clone();
+                cx.spawn_in(window, async move |this, cx| {
+                    let result = cx
+                        .background_executor()
+                        .spawn(async move { notes::create_category(&base, &title, &color) })
+                        .await;
+                    let _ = this.update_in(cx, |app, window, cx| match result {
+                        Ok(category) => {
+                            app.close_dialog(window, cx);
+                            app.library.categories.push(category.clone());
+                            app.select_category(Some(category.id), window, cx);
+                        }
+                        Err(error) => {
+                            app.dialog_error = Some(error);
+                            cx.notify();
+                        }
+                    });
+                })
+                .detach();
+            }
+            Some(Dialog::Group(id)) => {
+                let existing = id.as_ref().and_then(|id| self.group(id)).cloned();
+                let mut data = existing
+                    .as_ref()
+                    .and_then(|group| group.data.clone())
+                    .filter(|data| data.is_object())
+                    .unwrap_or_else(|| serde_json::json!({}));
+                data["date_time"] = i64::from(self.dialog_show_time).into();
+                data["note_border"] = i64::from(self.dialog_border).into();
+                let category = self.dialog_category.clone();
+                match existing {
+                    None => {
+                        self.close_dialog(window, cx);
+                        self.create_group(title, color, Some(data), category, cx);
+                    }
+                    Some(group) => {
+                        if self.selected_group.as_ref() == Some(&group.id) {
+                            self.selected_category = category.clone();
+                        }
+                        self.save_dialog(
+                            "Group saved",
+                            move |base| {
+                                let target = match category {
+                                    Some(id) => id,
+                                    None => notes::loose_category_id(base)?,
+                                };
+                                notes::update_group(
+                                    base,
+                                    &group.id,
+                                    &title,
+                                    &target,
+                                    &color,
+                                    Some(&data),
+                                )
+                                .map(|_| ())
+                            },
+                            window,
+                            cx,
+                        );
+                    }
+                }
+            }
+            Some(Dialog::Confirm { action, .. }) => {
+                self.close_dialog(window, cx);
+                self.run_confirmed(action, cx);
+            }
+            Some(Dialog::MoveNotes(_)) | Some(Dialog::GoToDate { .. }) | None => {}
+        }
+    }
+
+    pub(super) fn dialog_view(&mut self, dialog: Dialog, cx: &mut Context<Self>) -> AnyElement {
+        let narrow_card = matches!(dialog, Dialog::GoToDate { .. });
+        let content = match dialog {
+            Dialog::Category(id) => self.category_form(id.is_some(), cx),
+            Dialog::Group(id) => self.group_form(id.is_some(), cx),
+            Dialog::MoveNotes(ids) => self.move_form(ids, cx),
+            Dialog::GoToDate { year, month } => self.calendar(year, month, cx),
+            Dialog::Confirm {
+                title, body, label, ..
+            } => self.confirm_form(title, body, label, cx),
+        };
+        div()
+            .id("dialog-backdrop")
+            .absolute()
+            .inset_0()
+            .occlude()
+            .flex()
+            .items_center()
+            .justify_center()
+            .p(px(16.))
+            .bg(gpui::rgba(0x00000099))
+            .on_click(cx.listener(|app, _, window, cx| app.close_dialog(window, cx)))
+            .child(
+                div()
+                    .id("dialog")
+                    .occlude()
+                    .w_full()
+                    .max_w(px(if narrow_card { 340. } else { 440. }))
+                    .max_h_full()
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .gap(px(16.))
+                    .p(px(22.))
+                    .rounded(px(18.))
+                    .bg(theme::surface_low())
+                    .border_1()
+                    .border_color(theme::divider())
+                    .on_click(|_, _, cx| cx.stop_propagation())
+                    .child(content),
+            )
+            .into_any_element()
+    }
+
+    fn dialog_buttons(&self, label: &'static str, cx: &mut Context<Self>) -> Div {
+        div()
+            .flex()
+            .justify_end()
+            .gap(px(8.))
+            .child(
+                button("dialog-cancel", "Cancel", ButtonKind::Text, true)
+                    .on_click(cx.listener(|app, _, window, cx| app.close_dialog(window, cx))),
+            )
+            .child(
+                button("dialog-save", label, ButtonKind::Primary, true)
+                    .on_click(cx.listener(|app, _, window, cx| app.submit_dialog(window, cx))),
+            )
+    }
+
+    fn dialog_problem(&self) -> Option<Div> {
+        self.dialog_error.clone().map(|error| {
+            div()
+                .text_size(theme::text_px(13.))
+                .text_color(theme::error())
+                .child(error)
+        })
+    }
+
+    fn color_picker(&self, cx: &mut Context<Self>) -> Div {
+        let known = theme::PALETTE
+            .iter()
+            .any(|color| color.eq_ignore_ascii_case(&self.dialog_color));
+        let mut colors: Vec<String> = theme::PALETTE
+            .iter()
+            .map(|color| color.to_string())
+            .collect();
+        if !known {
+            colors.insert(0, self.dialog_color.clone());
+        }
+        div()
+            .flex()
+            .flex_wrap()
+            .gap(px(6.))
+            .children(colors.into_iter().map(|color| {
+                let active = color.eq_ignore_ascii_case(&self.dialog_color);
+                let value = color.clone();
+                pressable(SharedString::from(color.clone()))
+                    .size(px(34.))
+                    .rounded(px(17.))
+                    .border_2()
+                    .when(active, |el| el.border_color(theme::text()))
+                    .child(dot(Some(&color), 24.))
+                    .on_click(cx.listener(move |app, _, _, cx| {
+                        app.dialog_color = value.clone();
+                        cx.notify();
+                    }))
+            }))
+    }
+
+    fn category_form(&self, existing: bool, cx: &mut Context<Self>) -> Div {
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(16.))
+            .child(heading(if existing {
+                "Edit category"
+            } else {
+                "New category"
+            }))
+            .child(self.inputs.name.clone())
+            .child(self.color_picker(cx))
+            .children(self.dialog_problem())
+            .child(self.dialog_buttons(if existing { "Save" } else { "Create" }, cx))
+    }
+
+    fn group_form(&self, existing: bool, cx: &mut Context<Self>) -> Div {
+        let options = std::iter::once((None, "No category".to_string())).chain(
+            self.library
+                .categories
+                .iter()
+                .map(|category| (Some(category.id.clone()), category.title.clone())),
+        );
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(16.))
+            .child(heading(if existing { "Edit group" } else { "New group" }))
+            .child(self.inputs.name.clone())
+            .child(self.color_picker(cx))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(hint("Category"))
+                    .child(div().flex().flex_wrap().gap(px(4.)).children(options.map(
+                        |(id, title)| {
+                            let active = self.dialog_category == id;
+                            choice(
+                                SharedString::from(format!(
+                                    "option-{}",
+                                    id.clone().unwrap_or_default()
+                                )),
+                                title,
+                                active,
+                            )
+                            .on_click(cx.listener(
+                                move |app, _, _, cx| {
+                                    app.dialog_category = id.clone();
+                                    cx.notify();
+                                },
+                            ))
+                        },
+                    ))),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .child(div().flex_1().child("Show time on notes"))
+                    .child(
+                        switch("show-time", self.dialog_show_time).on_click(cx.listener(
+                            |app, _, _, cx| {
+                                app.dialog_show_time = !app.dialog_show_time;
+                                cx.notify();
+                            },
+                        )),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .child(div().flex_1().child("Show notes as bubbles"))
+                    .child(
+                        switch("show-border", self.dialog_border).on_click(cx.listener(
+                            |app, _, _, cx| {
+                                app.dialog_border = !app.dialog_border;
+                                cx.notify();
+                            },
+                        )),
+                    ),
+            )
+            .children(self.dialog_problem())
+            .child(self.dialog_buttons(if existing { "Save" } else { "Create" }, cx))
+    }
+
+    fn move_form(&self, ids: Vec<String>, cx: &mut Context<Self>) -> Div {
+        let sections = self
+            .library
+            .categories
+            .iter()
+            .map(|category| {
+                let groups: Vec<Group> = self
+                    .library
+                    .groups
+                    .iter()
+                    .filter(|group| group.category_id == category.id)
+                    .cloned()
+                    .collect();
+                (category.title.clone(), groups)
+            })
+            .chain(std::iter::once((
+                "No category".to_string(),
+                self.library.loose_groups.clone(),
+            )))
+            .filter(|(_, groups)| !groups.is_empty());
+        let current = self
+            .item(ids.first().map(String::as_str).unwrap_or_default())
+            .map(|item| item.group_id.clone());
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .child(heading(if ids.len() == 1 {
+                "Move note to".to_string()
+            } else {
+                format!("Move {} notes to", ids.len())
+            }))
+            .child(
+                div()
+                    .id("move-targets")
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .max_h(px(380.))
+                    .overflow_y_scroll()
+                    .children(sections.map(|(title, groups)| {
+                        div()
+                            .flex()
+                            .flex_col()
+                            .child(hint(title).px(px(10.)).py(px(6.)))
+                            .children(groups.into_iter().map(|group| {
+                                let here = current.as_ref() == Some(&group.id);
+                                let ids = ids.clone();
+                                let id = group.id.clone();
+                                super::widgets::nav_row(
+                                    SharedString::from(format!("target-{}", group.id)),
+                                    false,
+                                )
+                                .child(dot(group.color.as_deref(), 10.))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w(px(0.))
+                                        .truncate()
+                                        .child(group.title.clone()),
+                                )
+                                .when(here, |el| el.opacity(0.5).child(hint("Current")))
+                                .when(!here, |el| {
+                                    el.on_click(cx.listener(move |app, _, window, cx| {
+                                        app.selected_notes.clear();
+                                        app.close_dialog(window, cx);
+                                        app.move_notes(ids.clone(), id.clone(), cx);
+                                    }))
+                                })
+                            }))
+                    })),
+            )
+            .child(
+                div().flex().justify_end().child(
+                    button("dialog-cancel", "Cancel", ButtonKind::Text, true)
+                        .on_click(cx.listener(|app, _, window, cx| app.close_dialog(window, cx))),
+                ),
+            )
+    }
+
+    fn calendar(&self, year: i64, month: i64, cx: &mut Context<Self>) -> Div {
+        let first = dates::days_from_civil(year, month, 1);
+        let lead = (dates::weekday_index(first) + 6) % 7;
+        let days = dates::days_in_month(year, month);
+        let today = dates::day_number(dates::now_ms());
+        let noted: HashSet<i64> = self
+            .collection
+            .items
+            .iter()
+            .map(|item| dates::day_number(item.at))
+            .collect();
+        let shift = |delta: i64| {
+            move |app: &mut TipotApp, _: &ClickEvent, _: &mut Window, cx: &mut Context<TipotApp>| {
+                let (year, month) = dates::shift_month(year, month, delta);
+                app.dialog = Some(Dialog::GoToDate { year, month });
+                cx.notify();
+            }
+        };
+        let cell = || {
+            div()
+                .flex()
+                .items_center()
+                .justify_center()
+                .w(gpui::relative(1. / 7.))
+                .h(px(38.))
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(theme::text_px(16.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(dates::month_title(year, month)),
+                    )
+                    .child(
+                        icon_button("month-before", icons::LEFT, "Previous month")
+                            .on_click(cx.listener(shift(-1))),
+                    )
+                    .child(
+                        icon_button("month-after", icons::RIGHT, "Next month")
+                            .on_click(cx.listener(shift(1))),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .children(["M", "T", "W", "T", "F", "S", "S"].map(|name| {
+                        cell()
+                            .text_size(theme::text_px(12.))
+                            .text_color(theme::dim())
+                            .child(name)
+                    }))
+                    .children((0..lead).map(|_| cell()))
+                    .children((1..=days).map(|day| {
+                        let number = first + day - 1;
+                        let has_notes = noted.contains(&number);
+                        cell().child(
+                            pressable(("day", day as usize))
+                                .size(px(34.))
+                                .rounded(px(17.))
+                                .text_size(theme::text_px(13.))
+                                .when(number == today, |el| el.border_color(theme::primary()))
+                                .when(has_notes, |el| {
+                                    el.bg(theme::selected())
+                                        .text_color(theme::on_selected())
+                                        .hover(|style| style.bg(theme::primary_container()))
+                                        .on_click(cx.listener(move |app, _, window, cx| {
+                                            app.close_dialog(window, cx);
+                                            app.scroll_to_day(number);
+                                        }))
+                                })
+                                .when(!has_notes, |el| {
+                                    el.cursor_default().text_color(theme::outline())
+                                })
+                                .child(day.to_string()),
+                        )
+                    })),
+            )
+            .child(hint("Days with notes are highlighted."))
+    }
+
+    fn confirm_form(
+        &self,
+        title: String,
+        body: String,
+        label: &'static str,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .child(heading(title))
+            .child(hint(body))
+            .child(
+                div()
+                    .mt(px(4.))
+                    .flex()
+                    .justify_end()
+                    .gap(px(8.))
+                    .child(
+                        button("dialog-cancel", "Cancel", ButtonKind::Text, true).on_click(
+                            cx.listener(|app, _, window, cx| app.close_dialog(window, cx)),
+                        ),
+                    )
+                    .child(
+                        button("dialog-confirm", label, ButtonKind::Danger, true)
+                            .track_focus(&self.dialog_focus)
+                            .on_click(
+                                cx.listener(|app, _, window, cx| app.submit_dialog(window, cx)),
+                            ),
+                    ),
+            )
+    }
+
+    fn menu_entries(&self, kind: MenuKind) -> Vec<MenuEntry> {
+        match kind {
+            MenuKind::Note(id) => self.note_entries(id),
+            MenuKind::Group(id) => {
+                let (edit, up, down, archive, trash) =
+                    (id.clone(), id.clone(), id.clone(), id.clone(), id);
+                vec![
+                    entry(icons::EDIT, "Edit", "", move |app, window, cx| {
+                        app.open_group_dialog(Some(edit.clone()), window, cx)
+                    }),
+                    entry(icons::UP, "Move up", "", move |app, _, cx| {
+                        app.shift(Kind::Groups, &up, -1, cx)
+                    }),
+                    entry(icons::DOWN, "Move down", "", move |app, _, cx| {
+                        app.shift(Kind::Groups, &down, 1, cx)
+                    }),
+                    entry(icons::ARCHIVE, "Archive", "", move |app, _, cx| {
+                        app.change_state(Kind::Groups, vec![archive.clone()], "archive", cx)
+                    }),
+                    entry(icons::TRASH, "Move to trash", "", move |app, _, cx| {
+                        app.change_state(Kind::Groups, vec![trash.clone()], "trash", cx)
+                    })
+                    .danger(),
+                ]
+            }
+            MenuKind::Category(id) => {
+                let (edit, group, up, down, archive, trash) = (
+                    id.clone(),
+                    id.clone(),
+                    id.clone(),
+                    id.clone(),
+                    id.clone(),
+                    id,
+                );
+                vec![
+                    entry(icons::ADD, "New group", "", move |app, window, cx| {
+                        app.select_category(Some(group.clone()), window, cx);
+                        app.open_group_dialog(None, window, cx);
+                    }),
+                    entry(icons::EDIT, "Edit", "", move |app, window, cx| {
+                        app.open_category_dialog(Some(edit.clone()), window, cx)
+                    }),
+                    entry(icons::UP, "Move up", "", move |app, _, cx| {
+                        app.shift(Kind::Categories, &up, -1, cx)
+                    }),
+                    entry(icons::DOWN, "Move down", "", move |app, _, cx| {
+                        app.shift(Kind::Categories, &down, 1, cx)
+                    }),
+                    entry(icons::ARCHIVE, "Archive", "", move |app, _, cx| {
+                        app.change_state(Kind::Categories, vec![archive.clone()], "archive", cx)
+                    }),
+                    entry(icons::TRASH, "Move to trash", "", move |app, _, cx| {
+                        app.change_state(Kind::Categories, vec![trash.clone()], "trash", cx)
+                    })
+                    .danger(),
+                ]
+            }
+        }
+    }
+
+    fn note_entries(&self, id: String) -> Vec<MenuEntry> {
+        let Some(item) = self.item(&id).cloned() else {
+            return Vec::new();
+        };
+        let ids = if self.selected_notes.contains(&id) {
+            self.selected_notes.clone()
+        } else {
+            vec![id.clone()]
+        };
+        let single = ids.len() == 1;
+        let mut entries = Vec::new();
+        let copy = ids.clone();
+        let copy_entry = entry(icons::COPY, "Copy", "Ctrl C", move |app, _, cx| {
+            app.copy_notes(copy.clone(), cx)
+        });
+        if matches!(self.view, View::Archive | View::Trash) {
+            let trash = self.view == View::Trash;
+            let (restore, remove) = (ids.clone(), ids);
+            entries.push(entry(icons::RESTORE, "Restore", "", move |app, _, cx| {
+                let action = if trash { "untrash" } else { "restore" };
+                app.change_state(Kind::Items, restore.clone(), action, cx)
+            }));
+            entries.push(copy_entry);
+            entries.push(
+                entry(
+                    icons::TRASH,
+                    if trash {
+                        "Delete forever"
+                    } else {
+                        "Move to trash"
+                    },
+                    "Del",
+                    move |app, window, cx| app.remove_notes(remove.clone(), window, cx),
+                )
+                .danger(),
+            );
+            return entries;
+        }
+        if single {
+            if self.view == View::Notes {
+                let reply = id.clone();
+                entries.push(entry(icons::REPLY, "Reply", "R", move |app, window, cx| {
+                    app.reply_note(reply.clone(), window, cx)
+                }));
+            } else {
+                let open = id.clone();
+                entries.push(entry(
+                    icons::FOLDER,
+                    "Show in group",
+                    "",
+                    move |app, window, cx| app.open_in_group(&open, window, cx),
+                ));
+            }
+            if item.is_editable() {
+                let edit = id.clone();
+                let convert = id.clone();
+                entries.push(entry(icons::EDIT, "Edit", "E", move |app, window, cx| {
+                    app.edit_note(edit.clone(), window, cx)
+                }));
+                entries.push(entry(
+                    icons::CHECKBOX_OFF,
+                    if item.is_task() {
+                        "Turn into note"
+                    } else {
+                        "Turn into task"
+                    },
+                    "",
+                    move |app, _, cx| app.toggle_task_type(convert.clone(), cx),
+                ));
+            }
+        }
+        entries.push(copy_entry);
+        let (star, pin, target, archive, trash) =
+            (ids.clone(), ids.clone(), ids.clone(), ids.clone(), ids);
+        entries.push(entry(
+            icons::STAR,
+            if item.starred != 0 { "Unstar" } else { "Star" },
+            "S",
+            move |app, _, cx| app.toggle_star(star.clone(), cx),
+        ));
+        entries.push(entry(
+            icons::PIN,
+            if item.pinned != 0 { "Unpin" } else { "Pin" },
+            "P",
+            move |app, _, cx| app.toggle_pin(pin.clone(), cx),
+        ));
+        entries.push(entry(
+            icons::FOLDER,
+            "Move to group",
+            "M",
+            move |app, _, cx| app.open_move_dialog(target.clone(), cx),
+        ));
+        entries.push(entry(icons::ARCHIVE, "Archive", "", move |app, _, cx| {
+            app.change_state(Kind::Items, archive.clone(), "archive", cx)
+        }));
+        entries.push(
+            entry(icons::TRASH, "Move to trash", "Del", move |app, _, cx| {
+                app.change_state(Kind::Items, trash.clone(), "trash", cx)
+            })
+            .danger(),
+        );
+        entries
+    }
+
+    pub(super) fn menu_view(&mut self, menu: Menu, cx: &mut Context<Self>) -> AnyElement {
+        let mut rows: Vec<AnyElement> = Vec::new();
+        for (index, item) in self.menu_entries(menu.kind).into_iter().enumerate() {
+            if item.separated {
+                rows.push(menu_separator().into_any_element());
+            }
+            let action = item.action;
+            rows.push(
+                menu_item(
+                    ("menu", index),
+                    item.source,
+                    item.label,
+                    item.shortcut,
+                    item.danger,
+                )
+                .on_click(cx.listener(move |app, _, window, cx| {
+                    app.menu = None;
+                    action(app, window, cx);
+                    cx.notify();
+                }))
+                .into_any_element(),
+            );
+        }
+        anchored()
+            .position(menu.position)
+            .snap_to_window_with_margin(px(8.))
+            .child(
+                div()
+                    .id("menu")
+                    .occlude()
+                    .w(px(220.))
+                    .p(px(6.))
+                    .rounded(px(14.))
+                    .bg(theme::surface_high())
+                    .border_1()
+                    .border_color(theme::divider())
+                    .shadow_lg()
+                    .on_mouse_down_out(cx.listener(|app, _, _, cx| {
+                        app.menu = None;
+                        cx.notify();
+                    }))
+                    .children(rows),
+            )
+            .into_any_element()
+    }
+
+    pub(super) fn toast_view(&mut self, toast: Toast, cx: &mut Context<Self>) -> AnyElement {
+        let above_composer = self.view == View::Notes;
+        let left = match (self.window_layout, above_composer) {
+            (WindowLayout::Wide, true) => 496.,
+            (WindowLayout::Wide, false) => 232.,
+            (WindowLayout::Medium, true) => 280.,
+            (WindowLayout::Medium, false) => 60.,
+            (WindowLayout::Narrow, _) => 0.,
+        };
+        div()
+            .absolute()
+            .left(px(left))
+            .right_0()
+            .bottom(px(if above_composer { 84. } else { 24. }))
+            .flex()
+            .justify_center()
+            .px(px(16.))
+            .child(
+                div()
+                    .id("toast")
+                    .occlude()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .max_w(px(520.))
+                    .pl(px(16.))
+                    .pr(px(8.))
+                    .py(px(6.))
+                    .rounded(px(14.))
+                    .bg(theme::surface_highest())
+                    .border_1()
+                    .border_color(theme::divider())
+                    .shadow_lg()
+                    .text_size(theme::text_px(13.))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .py(px(6.))
+                            .when(toast.error, |el| el.text_color(theme::error()))
+                            .child(toast.text),
+                    )
+                    .when_some(toast.undo, |el, undo| {
+                        el.child(button("undo", "Undo", ButtonKind::Text, true).on_click(
+                            cx.listener(move |app, _, _, cx| app.undo_change(undo.clone(), cx)),
+                        ))
+                    })
+                    .child(
+                        pressable("dismiss-toast")
+                            .size(px(30.))
+                            .rounded(px(8.))
+                            .hover(|style| style.bg(theme::surface_high()))
+                            .child(icon(icons::CLOSE, 16., theme::dim()))
+                            .on_click(cx.listener(|app, _, _, cx| {
+                                app.toast = None;
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .into_any_element()
+    }
+}

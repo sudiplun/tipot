@@ -99,10 +99,6 @@ impl CoreProcess {
             let _ = child.wait();
         }
     }
-
-    pub fn running(&self) -> bool {
-        self.child.is_some()
-    }
 }
 
 impl Drop for CoreProcess {
