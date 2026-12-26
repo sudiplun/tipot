@@ -217,3 +217,12 @@ func TestUnreachableServerGivesReadableError(t *testing.T) {
 		t.Fatal("cause was lost")
 	}
 }
+
+func TestMissingSettingsAreNotANetworkError(t *testing.T) {
+	for _, client := range []*Client{New("", "", nil, nil), New("https://example.com", "", nil, nil)} {
+		_, err := client.Select("keys", "")
+		if !errors.Is(err, ErrNotConfigured) {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+}

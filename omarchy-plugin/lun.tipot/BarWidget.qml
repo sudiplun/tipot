@@ -81,7 +81,7 @@ BarWidget {
   readonly property string statusDetail: {
     var s = root.statusData
     if (!s) return ""
-    if (root.statusKey === "signedOut") return catalog.t("status.signedOutDetail")
+    if (root.statusKey === "signedOut" || root.statusKey === "notConfigured") return catalog.t("status.signedOutDetail")
     if (root.statusKey === "error") return /^[A-Z].*[.!?]$/.test(s.error) ? s.error : catalog.t("error.sync_failed")
     if (s.pendingChanges > 0) return catalog.tn("status.pending", s.pendingChanges).arg(Commons.I18n.formatNumber(s.pendingChanges))
     if (s.lastSyncedAt <= 0) return catalog.t("status.neverSynced")

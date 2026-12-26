@@ -138,7 +138,10 @@ func (s *Server) Close() error {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+		writeJSON(w, http.StatusOK, map[string]any{
+			"status":     "ok",
+			"configured": s.Gateway.Client.Configured(),
+		})
 	})
 	mux.HandleFunc("POST /v1/auth/signin", s.handleSignIn)
 	mux.HandleFunc("POST /v1/auth/google", s.handleGoogle)

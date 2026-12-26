@@ -25,7 +25,7 @@ go run ./cmd/tipot-core serve -addr 127.0.0.1:8787 -db tipot.db
 go run ./cmd/tipot-core socket -db tipot.db
 ```
 
-`SUPABASE_URL` and `SUPABASE_KEY` come from the environment or the nearest `.env` file. The daemon listens on loopback only by default.
+`SUPABASE_URL` and `SUPABASE_KEY` come from the environment the nearest `.env` file, or `$XDG_CONFIG_HOME/tipot/.env` (fallback `~/.config/tipot/.env`), in that order. Without them the core works offline and reports that sync is not set up. The daemon listens on loopback only by default.
 
 ## API
 

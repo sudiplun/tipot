@@ -54,7 +54,7 @@ func (s *Server) controlStatus() map[string]any {
 	}
 	return map[string]any{
 		"appRunning":     true,
-		"configured":     true,
+		"configured":     s.Gateway.Client.Configured(),
 		"signedIn":       signedIn,
 		"running":        status.Running,
 		"lastSyncedAt":   lastSynced,

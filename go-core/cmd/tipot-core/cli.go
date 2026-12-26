@@ -229,6 +229,11 @@ func (c *cliClient) statusPayload() (map[string]any, error) {
 		return nil, err
 	}
 	statusMap, _ := statusValue.(map[string]any)
+	healthValue, err := c.request("GET", "/health", nil)
+	if err != nil {
+		return nil, err
+	}
+	healthMap, _ := healthValue.(map[string]any)
 	stepValue, err := c.request("GET", "/v1/account/step", nil)
 	signedIn := false
 	accountState := "SignedOut"
@@ -265,7 +270,7 @@ func (c *cliClient) statusPayload() (map[string]any, error) {
 	now := time.Now().UnixMilli()
 	return map[string]any{
 		"appRunning":     true,
-		"configured":     true,
+		"configured":     healthMap["configured"] == true,
 		"signedIn":       signedIn,
 		"running":        statusMap["running"] == true,
 		"lastSyncedAt":   lastSynced,

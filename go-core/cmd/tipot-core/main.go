@@ -18,30 +18,38 @@ import (
 	"github.com/sudiplun/tipot-core/server"
 )
 
+func readDotEnv(path string, values map[string]string) bool {
+	file, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if idx := strings.Index(line, "="); idx > 0 {
+			key := strings.TrimSpace(line[:idx])
+			value := strings.TrimSpace(line[idx+1:])
+			values[key] = strings.Trim(value, "\"'")
+		}
+	}
+	return true
+}
+
 func loadDotEnv() map[string]string {
 	values := map[string]string{}
+	if base, err := os.UserConfigDir(); err == nil {
+		readDotEnv(filepath.Join(base, "tipot", ".env"), values)
+	}
 	dir, err := os.Getwd()
 	if err != nil {
 		return values
 	}
 	for i := 0; i < 4; i++ {
-		path := filepath.Join(dir, ".env")
-		file, err := os.Open(path)
-		if err == nil {
-			scanner := bufio.NewScanner(file)
-			for scanner.Scan() {
-				line := strings.TrimSpace(scanner.Text())
-				if line == "" || strings.HasPrefix(line, "#") {
-					continue
-				}
-				if idx := strings.Index(line, "="); idx > 0 {
-					key := strings.TrimSpace(line[:idx])
-					value := strings.TrimSpace(line[idx+1:])
-					value = strings.Trim(value, "\"'")
-					values[key] = value
-				}
-			}
-			file.Close()
+		if readDotEnv(filepath.Join(dir, ".env"), values) {
 			break
 		}
 		parent := filepath.Dir(dir)

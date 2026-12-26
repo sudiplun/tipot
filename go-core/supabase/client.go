@@ -3,6 +3,7 @@ package supabase
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -44,6 +45,10 @@ func New(baseURL, anonKey string, httpClient *http.Client, token func() (string,
 	}
 }
 
+func (c *Client) Configured() bool {
+	return c.BaseURL != "" && c.AnonKey != ""
+}
+
 func (c *Client) token() (string, error) {
 	if c.Token == nil {
 		return "", nil
@@ -57,6 +62,9 @@ func (c *Client) do(method, path string, body []byte, headers map[string]string)
 }
 
 func (c *Client) doWithHeader(method, path string, body []byte, headers map[string]string) (int, []byte, http.Header, error) {
+	if !c.Configured() {
+		return 0, nil, nil, ErrNotConfigured
+	}
 	request, err := http.NewRequest(method, c.BaseURL+path, bytes.NewReader(body))
 	if err != nil {
 		return 0, nil, nil, err
@@ -228,6 +236,8 @@ func (c *Client) StorageDelete(bucket, objectPath string) error {
 	}
 	return nil
 }
+
+var ErrNotConfigured = errors.New("Sync is not set up on this device. Tipot has no server address or key.")
 
 type NetworkError struct {
 	Err error
