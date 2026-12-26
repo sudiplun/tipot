@@ -81,10 +81,16 @@ jobs:
           for apk in "${apks[@]}"; do
             "$apksigner" verify --print-certs "$apk"
           done
+      - name: Name APKs
+        run: |
+          mkdir -p dist
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            cp "androidApp/build/outputs/apk/release/androidApp-$abi-release.apk" "dist/Tipot-mobile-$abi.apk"
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: apk
-          path: androidApp/build/outputs/apk/release/*.apk
+          path: dist/*
 
   cli:
     runs-on: ubuntu-latest
@@ -139,11 +145,18 @@ jobs:
         run: |
           go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-      - run: bash desktop/packaging/build-packages.sh
+      - name: Build Linux packages
+        run: VERSION_NAME="${GITHUB_REF_NAME#v}" bash desktop/packaging/build-packages.sh
+      - name: Name Linux packages
+        run: |
+          mkdir -p dist
+          for ext in deb rpm pkg.tar.zst; do
+            cp build/packages/*."$ext" "dist/Tipot-desktop-x86_64.$ext"
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: desktop
-          path: build/packages/*
+          path: dist/*
 
   release:
     needs:
@@ -162,5 +175,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --generate-notes
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --draft --verify-tag --title "$TAG" --generate-notes
           gh release upload "$TAG" dist/* --clobber
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true ]; then
+            case "$TAG" in
+              *-*) gh release edit "$TAG" --draft=false --prerelease ;;
+              *) gh release edit "$TAG" --draft=false --latest ;;
+            esac
+          fi

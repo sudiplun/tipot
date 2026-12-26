@@ -3,7 +3,7 @@ set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 out=${1:-$root/build/packages}
 stage=$root/build/package-stage
-version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/desktop/Cargo.toml" | head -1)
+version=${VERSION_NAME:-$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/desktop/Cargo.toml" | head -1)}
 if [ -z "$version" ]; then
   echo "No version in desktop/Cargo.toml" >&2
   exit 1

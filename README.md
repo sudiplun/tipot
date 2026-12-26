@@ -4,7 +4,7 @@ End-to-end encrypted, offline-first notes and tasks for Android, Linux, and the 
 
 ## Android
 
-Needs Android 12 or later. Download an APK from [Releases](https://github.com/sudiplun/tipot/releases/latest) and open it on the phone. Most phones use `arm64-v8a`.
+Needs Android 12 or later. Download [Tipot-mobile-arm64-v8a.apk](https://github.com/sudiplun/tipot/releases/latest/download/Tipot-mobile-arm64-v8a.apk) and open it on the phone. For other processors and older versions, see [Releases](https://github.com/sudiplun/tipot/releases).
 
 ## Linux desktop
 

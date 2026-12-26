@@ -219,9 +219,12 @@ impl TipotApp {
                                 )
                         })))
                         .child(
-                            hint(format!("Tipot {}", env!("CARGO_PKG_VERSION")))
-                                .mt(px(20.))
-                                .text_center(),
+                            hint(format!(
+                                "Tipot {}",
+                                option_env!("VERSION_NAME").unwrap_or(env!("CARGO_PKG_VERSION"))
+                            ))
+                            .mt(px(20.))
+                            .text_center(),
                         ),
                 ),
             )

@@ -2,19 +2,18 @@
 
 ## Install
 
-Build the packages from the repository root. This needs Go, Rust, and [`nfpm`](https://nfpm.goreleaser.com):
+Download the package for your system. The links always give the latest release:
+
+- Arch, Omarchy: [Tipot-desktop-x86_64.pkg.tar.zst](https://github.com/sudiplun/tipot/releases/latest/download/Tipot-desktop-x86_64.pkg.tar.zst)
+- Debian, Ubuntu: [Tipot-desktop-x86_64.deb](https://github.com/sudiplun/tipot/releases/latest/download/Tipot-desktop-x86_64.deb)
+- Fedora: [Tipot-desktop-x86_64.rpm](https://github.com/sudiplun/tipot/releases/latest/download/Tipot-desktop-x86_64.rpm)
+
+Then install it from the download folder:
 
 ```bash
-rm -rf build/packages
-bash desktop/packaging/build-packages.sh
-```
-
-Install the one for your system:
-
-```bash
-sudo pacman -U build/packages/tipot-desktop-*.pkg.tar.zst   # Arch, Omarchy
-sudo apt install ./build/packages/tipot-desktop_*.deb       # Debian, Ubuntu
-sudo dnf install ./build/packages/tipot-desktop-*.rpm       # Fedora
+sudo pacman -U ./Tipot-desktop-x86_64.pkg.tar.zst   # Arch, Omarchy
+sudo apt install ./Tipot-desktop-x86_64.deb         # Debian, Ubuntu
+sudo dnf install ./Tipot-desktop-x86_64.rpm         # Fedora
 ```
 
 The package includes the app and the core.
