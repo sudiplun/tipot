@@ -586,14 +586,14 @@ pub fn upload_media(
         .post(&format!("{base_url}/v1/notes/media"))
         .content_type(&format!("multipart/form-data; boundary={boundary}"))
         .send(body)
-        .map_err(|error| format!("Core request failed: {error}"))?;
+        .map_err(http::request_error)?;
     let mut response = response;
     let status = response.status();
     let text = response.body_mut().read_to_string().unwrap_or_default();
     if !status.is_success() {
         return Err(http::clean_error(&text));
     }
-    serde_json::from_str(&text).map_err(|error| format!("Core sent an invalid response: {error}"))
+    serde_json::from_str(&text).map_err(|_| http::BAD_ANSWER.to_string())
 }
 
 #[cfg(test)]

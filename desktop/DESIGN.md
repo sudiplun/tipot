@@ -53,6 +53,7 @@ Three themes: Dark (default), Light, and Black (`amoled`). Use the role, not the
 | `on_primary_container` | `#9EEFFD` | `#001F24` | `#9EEFFD` | Text and icons on `primary_container` |
 | `selected` | `#334B4F` | `#CDE7EC` | `#1D2F32` | Current row, active choice |
 | `on_selected` | `#CDE7EC` | `#051F23` | `#CDE7EC` | Text and icons on `selected` |
+| `dim_on_selected` | `#AEC6CB` | `#2E474B` | `#A3ADAF` | Secondary text on `selected`. Use `dim_on(active)` in rows |
 | `outline` | `#899294` | `#6F797A` | `#899294` | Field borders, disabled icons, empty state icons |
 | `divider` | `#263031` | `#D3DCDE` | `#1F1F1F` | Lines between panes, borders of floating surfaces |
 | `error` | `#FFB4AB` | `#BA1A1A` | `#FFB4AB` | Errors and destructive actions |
@@ -174,7 +175,7 @@ The window opens at 1180 × 760 px. The minimum is 380 × 420 px. The system dra
 
 - Oldest first, newest at the bottom, and the view opens at the bottom. Search and collections show the newest first.
 - Bubbles are left aligned and as wide as their content. The time, pin, and star sit at the bottom right inside the bubble.
-- A selected or edited note has a `primary` border.
+- A selected or edited note has a `primary` border. So does a selected group or category in archive and trash.
 - A task has a checkbox before the text. A done task is `dim` with a line through it.
 - A reply shows a quote with a `primary` line on its left. Click it to go to the original.
 - Images show in place, at most 420 px wide and high, in their own proportions. Other files show an icon, a name, and a size.
@@ -210,6 +211,8 @@ The window opens at 1180 × 760 px. The minimum is 380 × 420 px. The system dra
 - Use a dialog to name or edit a category or group, to choose a target or a date, and to confirm. Settings and account are views, not dialogs.
 - Buttons are at the bottom right: Cancel, then the action.
 - Escape or a click outside cancels. Enter in the name field saves.
+- An open dialog has the focus, and Tab stays inside it. Focus goes to the name field, the confirm button, the group list, or the previous month button.
+- A list of targets is one Tab stop. Up and Down move its `selected` row and Enter chooses it.
 - A confirmation has a question as its title, says what is lost, and names the action on the button: `Delete`, not `OK`.
 
 ### Toasts
@@ -233,7 +236,7 @@ Every view handles all of these:
 | Loading | A centred spinner only for the first load. Later refreshes change nothing on screen until data arrives |
 | Empty | `empty_state` with an icon, a title, and one line about what to do. Add a button if there is one clear action |
 | No results | Its own text, different from the start of a search |
-| Error | Say what failed in plain words. Never show a raw error code |
+| Error | Say what failed in plain words. Never show a raw error code. Core errors go through `plain_error` in `http.rs` |
 | Core not running | A full view with the reason. The app tries again by itself |
 | Offline | The sync state says `Offline`. Everything else keeps working |
 
@@ -287,6 +290,8 @@ Each press does one step: close the menu, close the dialog, cancel an edit or re
 | E or Enter, R, Space | Edit, reply, complete |
 | S, P, M | Star, pin, move |
 | Ctrl+C, Ctrl+A, Delete | Copy, select all, move to trash |
+| R in archive or trash | Restore |
+| Up, Down, Enter in the move dialog | Choose the group, move |
 
 - Single letters work only when the note list has focus, never in a text field.
 - A new shortcut goes in `app.rs`, in the list in Settings, in its tooltip or menu item, and in this table.
@@ -317,6 +322,7 @@ Each press does one step: close the menu, close the dialog, cancel an edit or re
 - Text has a contrast of at least 4.5 to 1 with what is behind it. Icons and borders that carry meaning have at least 3 to 1.
 - Tab and Shift+Tab reach every control, and the focused control is visible.
 - Opening a view, dialog, or account step moves the focus to its first field or its main button. Closing it moves the focus back.
+- Every control has a role and a label for screen readers. `widgets.rs` sets them for buttons, choices, switches, and menu items. A `nav_row` or a bare `pressable` sets its own label.
 - Nothing depends on hover alone. What appears on hover is also in the right click menu or a shortcut.
 
 ---
@@ -330,9 +336,6 @@ Each press does one step: close the menu, close the dialog, cancel an edit or re
 
 ## 12. Known gaps
 
-- In the dark theme, `dim` on `selected` has a contrast of 4.1 to 1. It affects the preview and time in the current group row.
-- Archive and trash rows for groups and categories work with the pointer and Tab, but the arrow keys skip them.
 - The app has no voice recording, camera, location picker, or contact picker. Android has them. Desktop shows notes of those types.
-- The move dialog and the calendar do not take the focus when they open, and Tab can leave an open dialog.
-- Some errors from the core are still shown as the core sends them.
-- The app has no labels for screen readers and no right to left layout.
+- The labels for screen readers are not tested with a screen reader yet.
+- The app has no right to left layout.

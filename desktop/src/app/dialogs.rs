@@ -1,4 +1,6 @@
-use gpui::{AnyElement, ClickEvent, Context, Div, FontWeight, MouseButton, SharedString, anchored};
+use gpui::{
+    AnyElement, ClickEvent, Context, Div, FontWeight, MouseButton, Role, SharedString, anchored,
+};
 
 use super::widgets::{
     ButtonKind, button, choice, dot, heading, hint, icon_button, menu_item, menu_separator,
@@ -6,6 +8,11 @@ use super::widgets::{
 };
 use super::*;
 use crate::icons::{self, Icon, icon};
+
+enum MoveRow {
+    Section(String),
+    Target(Group),
+}
 
 type MenuAction = Box<dyn Fn(&mut TipotApp, &mut Window, &mut Context<TipotApp>)>;
 
@@ -104,13 +111,107 @@ impl TipotApp {
         self.open_name_dialog(Dialog::Group(id), title, window, cx);
     }
 
-    pub(super) fn open_move_dialog(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
+    pub(super) fn open_move_dialog(
+        &mut self,
+        ids: Vec<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if ids.is_empty() || matches!(self.view, View::Archive | View::Trash) {
             return;
         }
         self.menu = None;
         self.dialog = Some(Dialog::MoveNotes(ids));
+        self.move_target = None;
+        self.move_scroll = ScrollHandle::new();
+        self.step_target(1, cx);
+        window.focus(&self.dialog_focus, cx);
         cx.notify();
+    }
+
+    pub(super) fn open_calendar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let newest = self
+            .collection
+            .items
+            .iter()
+            .map(|item| item.at)
+            .max()
+            .unwrap_or_else(dates::now_ms);
+        let (year, month) = dates::year_month(newest);
+        self.menu = None;
+        self.dialog = Some(Dialog::GoToDate { year, month });
+        window.focus(&self.dialog_focus, cx);
+        cx.notify();
+    }
+
+    fn move_source(&self) -> Option<String> {
+        match &self.dialog {
+            Some(Dialog::MoveNotes(ids)) => {
+                self.item(ids.first()?).map(|item| item.group_id.clone())
+            }
+            _ => None,
+        }
+    }
+
+    fn move_rows(&self) -> Vec<MoveRow> {
+        let section = |title: &str, groups: Vec<Group>| {
+            let title = (!groups.is_empty()).then(|| MoveRow::Section(title.to_string()));
+            title
+                .into_iter()
+                .chain(groups.into_iter().map(MoveRow::Target))
+        };
+        self.library
+            .categories
+            .iter()
+            .flat_map(|category| {
+                let groups = self
+                    .library
+                    .groups
+                    .iter()
+                    .filter(|group| group.category_id == category.id)
+                    .cloned()
+                    .collect();
+                section(&category.title, groups)
+            })
+            .chain(section("No category", self.library.loose_groups.clone()))
+            .collect()
+    }
+
+    fn step_target(&mut self, direction: isize, cx: &mut Context<Self>) {
+        let source = self.move_source();
+        let targets: Vec<(usize, String)> = self
+            .move_rows()
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, row)| match row {
+                MoveRow::Target(group) if Some(&group.id) != source.as_ref() => {
+                    Some((index, group.id))
+                }
+                _ => None,
+            })
+            .collect();
+        let current = targets
+            .iter()
+            .position(|(_, id)| Some(id) == self.move_target.as_ref());
+        let next = match current {
+            Some(index) => index.checked_add_signed(direction),
+            None => Some(0),
+        };
+        if let Some((index, id)) = next.and_then(|index| targets.get(index)) {
+            self.move_target = Some(id.clone());
+            self.move_scroll
+                .scroll_to_item(if next == Some(0) { 0 } else { *index });
+        }
+        cx.notify();
+    }
+
+    fn pick_target(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Dialog::MoveNotes(ids)) = self.dialog.clone() else {
+            return;
+        };
+        self.selected_notes.clear();
+        self.close_dialog(window, cx);
+        self.move_notes(ids, id, cx);
     }
 
     pub(super) fn close_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -272,6 +373,8 @@ impl TipotApp {
             .child(
                 div()
                     .id("dialog")
+                    .track_focus(&self.dialog_area)
+                    .role(Role::Dialog)
                     .occlude()
                     .w_full()
                     .max_w(px(if narrow_card { 340. } else { 440. }))
@@ -334,6 +437,9 @@ impl TipotApp {
                 let active = color.eq_ignore_ascii_case(&self.dialog_color);
                 let value = color.clone();
                 pressable(SharedString::from(color.clone()))
+                    .role(Role::Button)
+                    .aria_label(format!("Color {color}"))
+                    .aria_selected(active)
                     .size(px(34.))
                     .rounded(px(17.))
                     .border_2()
@@ -408,12 +514,12 @@ impl TipotApp {
                     .items_center()
                     .child(div().flex_1().child("Show time on notes"))
                     .child(
-                        switch("show-time", self.dialog_show_time).on_click(cx.listener(
-                            |app, _, _, cx| {
+                        switch("show-time", "Show time on notes", self.dialog_show_time).on_click(
+                            cx.listener(|app, _, _, cx| {
                                 app.dialog_show_time = !app.dialog_show_time;
                                 cx.notify();
-                            },
-                        )),
+                            }),
+                        ),
                     ),
             )
             .child(
@@ -422,12 +528,11 @@ impl TipotApp {
                     .items_center()
                     .child(div().flex_1().child("Show notes as bubbles"))
                     .child(
-                        switch("show-border", self.dialog_border).on_click(cx.listener(
-                            |app, _, _, cx| {
+                        switch("show-border", "Show notes as bubbles", self.dialog_border)
+                            .on_click(cx.listener(|app, _, _, cx| {
                                 app.dialog_border = !app.dialog_border;
                                 cx.notify();
-                            },
-                        )),
+                            })),
                     ),
             )
             .children(self.dialog_problem())
@@ -435,28 +540,7 @@ impl TipotApp {
     }
 
     fn move_form(&self, ids: Vec<String>, cx: &mut Context<Self>) -> Div {
-        let sections = self
-            .library
-            .categories
-            .iter()
-            .map(|category| {
-                let groups: Vec<Group> = self
-                    .library
-                    .groups
-                    .iter()
-                    .filter(|group| group.category_id == category.id)
-                    .cloned()
-                    .collect();
-                (category.title.clone(), groups)
-            })
-            .chain(std::iter::once((
-                "No category".to_string(),
-                self.library.loose_groups.clone(),
-            )))
-            .filter(|(_, groups)| !groups.is_empty());
-        let current = self
-            .item(ids.first().map(String::as_str).unwrap_or_default())
-            .map(|item| item.group_id.clone());
+        let source = self.move_source();
         div()
             .flex()
             .flex_col()
@@ -469,41 +553,51 @@ impl TipotApp {
             .child(
                 div()
                     .id("move-targets")
+                    .key_context("TargetList")
+                    .track_focus(&self.dialog_focus)
+                    .track_scroll(&self.move_scroll)
+                    .on_action(cx.listener(|app, _: &TargetUp, _, cx| app.step_target(-1, cx)))
+                    .on_action(cx.listener(|app, _: &TargetDown, _, cx| app.step_target(1, cx)))
+                    .on_action(cx.listener(|app, _: &TargetPick, window, cx| {
+                        if let Some(id) = app.move_target.clone() {
+                            app.pick_target(id, window, cx);
+                        }
+                    }))
                     .flex()
                     .flex_col()
                     .gap(px(2.))
                     .max_h(px(380.))
                     .overflow_y_scroll()
-                    .children(sections.map(|(title, groups)| {
-                        div()
-                            .flex()
-                            .flex_col()
-                            .child(hint(title).px(px(10.)).py(px(6.)))
-                            .children(groups.into_iter().map(|group| {
-                                let here = current.as_ref() == Some(&group.id);
-                                let ids = ids.clone();
-                                let id = group.id.clone();
-                                super::widgets::nav_row(
-                                    SharedString::from(format!("target-{}", group.id)),
-                                    false,
-                                )
-                                .child(dot(group.color.as_deref(), 10.))
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w(px(0.))
-                                        .truncate()
-                                        .child(group.title.clone()),
-                                )
-                                .when(here, |el| el.opacity(0.5).child(hint("Current")))
-                                .when(!here, |el| {
-                                    el.on_click(cx.listener(move |app, _, window, cx| {
-                                        app.selected_notes.clear();
-                                        app.close_dialog(window, cx);
-                                        app.move_notes(ids.clone(), id.clone(), cx);
-                                    }))
-                                })
-                            }))
+                    .children(self.move_rows().into_iter().map(|row| match row {
+                        MoveRow::Section(title) => {
+                            hint(title).px(px(10.)).py(px(6.)).into_any_element()
+                        }
+                        MoveRow::Target(group) => {
+                            let here = source.as_ref() == Some(&group.id);
+                            let active = self.move_target.as_ref() == Some(&group.id);
+                            let id = group.id.clone();
+                            super::widgets::nav_row(
+                                SharedString::from(format!("target-{}", group.id)),
+                                active,
+                            )
+                            .tab_stop(false)
+                            .aria_label(group.title.clone())
+                            .child(dot(group.color.as_deref(), 10.))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w(px(0.))
+                                    .truncate()
+                                    .child(group.title.clone()),
+                            )
+                            .when(here, |el| el.opacity(0.5).child(hint("Current")))
+                            .when(!here, |el| {
+                                el.on_click(cx.listener(move |app, _, window, cx| {
+                                    app.pick_target(id.clone(), window, cx)
+                                }))
+                            })
+                            .into_any_element()
+                        }
                     })),
             )
             .child(
@@ -557,6 +651,7 @@ impl TipotApp {
                     )
                     .child(
                         icon_button("month-before", icons::LEFT, "Previous month")
+                            .track_focus(&self.dialog_focus)
                             .on_click(cx.listener(shift(-1))),
                     )
                     .child(
@@ -580,6 +675,8 @@ impl TipotApp {
                         let has_notes = noted.contains(&number);
                         cell().child(
                             pressable(("day", day as usize))
+                                .role(Role::Button)
+                                .aria_label(format!("{day} {}", dates::month_title(year, month)))
                                 .size(px(34.))
                                 .rounded(px(17.))
                                 .text_size(theme::text_px(13.))
@@ -594,7 +691,9 @@ impl TipotApp {
                                         }))
                                 })
                                 .when(!has_notes, |el| {
-                                    el.cursor_default().text_color(theme::outline())
+                                    el.cursor_default()
+                                        .tab_stop(false)
+                                        .text_color(theme::outline())
                                 })
                                 .child(day.to_string()),
                         )
@@ -715,7 +814,7 @@ impl TipotApp {
         if matches!(self.view, View::Archive | View::Trash) {
             let trash = self.view == View::Trash;
             let (restore, remove) = (ids.clone(), ids);
-            entries.push(entry(icons::RESTORE, "Restore", "", move |app, _, cx| {
+            entries.push(entry(icons::RESTORE, "Restore", "R", move |app, _, cx| {
                 let action = if trash { "untrash" } else { "restore" };
                 app.change_state(Kind::Items, restore.clone(), action, cx)
             }));
@@ -787,7 +886,7 @@ impl TipotApp {
             icons::FOLDER,
             "Move to group",
             "M",
-            move |app, _, cx| app.open_move_dialog(target.clone(), cx),
+            move |app, window, cx| app.open_move_dialog(target.clone(), window, cx),
         ));
         entries.push(entry(icons::ARCHIVE, "Archive", "", move |app, _, cx| {
             app.change_state(Kind::Items, archive.clone(), "archive", cx)
@@ -830,6 +929,7 @@ impl TipotApp {
             .child(
                 div()
                     .id("menu")
+                    .role(Role::Menu)
                     .occlude()
                     .w(px(220.))
                     .p(px(6.))
@@ -897,6 +997,8 @@ impl TipotApp {
                     })
                     .child(
                         pressable("dismiss-toast")
+                            .role(Role::Button)
+                            .aria_label("Close message")
                             .size(px(30.))
                             .rounded(px(8.))
                             .hover(|style| style.bg(theme::surface_high()))

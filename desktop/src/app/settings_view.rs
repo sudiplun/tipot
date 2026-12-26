@@ -10,7 +10,7 @@ const FONT_SIZES: [(u32, &str); 4] = [
     (130, "Huge"),
 ];
 
-const SHORTCUTS: [(&str, &str); 22] = [
+const SHORTCUTS: [(&str, &str); 23] = [
     ("Ctrl K", "Search"),
     ("Ctrl N", "New group"),
     ("Ctrl Shift N", "New category"),
@@ -31,6 +31,7 @@ const SHORTCUTS: [(&str, &str); 22] = [
     ("S / P", "Star or pin"),
     ("M", "Move to another group"),
     ("Ctrl C", "Copy"),
+    ("R in archive or trash", "Restore"),
     ("Delete", "Move to trash"),
     ("Esc", "Close, cancel or go back"),
 ];

@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use gpui::{
-    AnyView, App, Context, Div, ElementId, FontWeight, Render, SharedString, Stateful, Svg,
-    TimedTransformation, Transformation, Window, div, prelude::*, px, transparent_black,
+    AnyView, App, Context, Div, ElementId, FontWeight, Render, Role, SharedString, Stateful, Svg,
+    TimedTransformation, Toggled, Transformation, Window, div, prelude::*, px, transparent_black,
 };
 
 use crate::icons::{self, Icon, icon};
@@ -78,6 +78,8 @@ pub fn icon_button(id: impl Into<ElementId>, source: Icon, tip: &'static str) ->
         .hover(|style| style.bg(theme::surface_high()))
         .active(|style| style.bg(theme::surface_highest()))
         .tooltip(tooltip(tip))
+        .role(Role::Button)
+        .aria_label(tip)
         .child(icon(source, 20., theme::dim()))
 }
 
@@ -87,6 +89,7 @@ pub fn button(
     kind: ButtonKind,
     enabled: bool,
 ) -> Stateful<Div> {
+    let label = label.into();
     let (background, hover, color) = match kind {
         ButtonKind::Primary => (
             theme::primary(),
@@ -123,7 +126,9 @@ pub fn button(
                 .active(move |style| style.opacity(0.8))
         })
         .when(!enabled, |el| el.opacity(0.45).cursor_default())
-        .child(label.into())
+        .role(Role::Button)
+        .aria_label(label.clone())
+        .child(label)
 }
 
 pub fn choice(
@@ -131,7 +136,11 @@ pub fn choice(
     label: impl Into<SharedString>,
     active: bool,
 ) -> Stateful<Div> {
+    let label = label.into();
     pressable(id)
+        .role(Role::Button)
+        .aria_label(label.clone())
+        .aria_selected(active)
         .min_h(px(32.))
         .px(px(14.))
         .rounded(px(8.))
@@ -145,7 +154,7 @@ pub fn choice(
             el.text_color(theme::dim())
                 .hover(|style| style.bg(theme::surface_high()))
         })
-        .child(label.into())
+        .child(label)
 }
 
 pub fn segmented() -> Div {
@@ -158,8 +167,15 @@ pub fn segmented() -> Div {
         .bg(theme::background())
 }
 
-pub fn switch(id: impl Into<ElementId>, active: bool) -> Stateful<Div> {
+pub fn switch(id: impl Into<ElementId>, label: &'static str, active: bool) -> Stateful<Div> {
     pressable(id)
+        .role(Role::Switch)
+        .aria_label(label)
+        .aria_toggled(if active {
+            Toggled::True
+        } else {
+            Toggled::False
+        })
         .w(px(42.))
         .h(px(24.))
         .px(px(3.))
@@ -190,7 +206,10 @@ pub fn menu_item(
     } else {
         theme::text()
     };
+    let label = label.into();
     pressable(id)
+        .role(Role::MenuItem)
+        .aria_label(label.clone())
         .justify_start()
         .gap(px(12.))
         .px(px(10.))
@@ -204,7 +223,7 @@ pub fn menu_item(
             18.,
             if danger { theme::error() } else { theme::dim() },
         ))
-        .child(div().flex_1().child(label.into()))
+        .child(div().flex_1().child(label))
         .child(
             div()
                 .text_size(theme::text_px(11.))
@@ -223,6 +242,8 @@ pub fn menu_separator() -> Div {
 
 pub fn nav_row(id: impl Into<ElementId>, active: bool) -> Stateful<Div> {
     pressable(id)
+        .role(Role::Button)
+        .aria_selected(active)
         .justify_start()
         .w_full()
         .gap(px(12.))

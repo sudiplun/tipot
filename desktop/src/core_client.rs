@@ -142,7 +142,7 @@ pub fn snapshot(base_url: &str, with_step: bool) -> CoreSnapshot {
                 .as_ref()
                 .map(|count| count.count)
                 .unwrap_or(status.pending_changes),
-            error: status.error,
+            error: status.error.as_deref().map(crate::http::plain_error),
             offline: status.offline,
             account_state,
         },

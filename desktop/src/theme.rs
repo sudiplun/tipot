@@ -103,6 +103,14 @@ pub fn on_selected() -> Rgba {
     color(0xcde7ec, 0x051f23, 0xcde7ec)
 }
 
+pub fn dim_on_selected() -> Rgba {
+    color(0xaec6cb, 0x2e474b, 0xa3adaf)
+}
+
+pub fn dim_on(selected: bool) -> Rgba {
+    if selected { dim_on_selected() } else { dim() }
+}
+
 pub fn outline() -> Rgba {
     color(0x899294, 0x6f797a, 0x899294)
 }

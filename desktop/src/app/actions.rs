@@ -30,8 +30,10 @@ impl TipotApp {
         .on_action(cx.listener(|app, _: &Dismiss, window, cx| app.dismiss(window, cx)))
         .on_action(cx.listener(|app, _: &PreviousGroup, window, cx| app.step_group(-1, window, cx)))
         .on_action(cx.listener(|app, _: &NextGroup, window, cx| app.step_group(1, window, cx)))
-        .on_action(cx.listener(|_, _: &FocusNext, window, cx| window.focus_next(cx)))
-        .on_action(cx.listener(|_, _: &FocusPrevious, window, cx| window.focus_prev(cx)))
+        .on_action(cx.listener(|app, _: &FocusNext, window, cx| app.step_focus(true, window, cx)))
+        .on_action(
+            cx.listener(|app, _: &FocusPrevious, window, cx| app.step_focus(false, window, cx)),
+        )
     }
 
     pub(super) fn bind_note_actions(
@@ -47,7 +49,9 @@ impl TipotApp {
                 }
             }))
             .on_action(cx.listener(|app, _: &NoteReply, window, cx| {
-                if let Some(id) = app.single_note() {
+                if matches!(app.view, View::Archive | View::Trash) {
+                    app.restore_selected(cx);
+                } else if let Some(id) = app.single_note() {
                     app.reply_note(id, window, cx);
                 }
             }))
@@ -62,8 +66,8 @@ impl TipotApp {
                     app.toggle_pin(app.selected_notes.clone(), cx)
                 }),
             )
-            .on_action(cx.listener(|app, _: &NoteMove, _, cx| {
-                app.open_move_dialog(app.selected_notes.clone(), cx)
+            .on_action(cx.listener(|app, _: &NoteMove, window, cx| {
+                app.open_move_dialog(app.selected_notes.clone(), window, cx)
             }))
             .on_action(cx.listener(|app, _: &NoteComplete, _, cx| {
                 if let Some(id) = app.single_note() {
@@ -71,9 +75,14 @@ impl TipotApp {
                 }
             }))
             .on_action(cx.listener(|app, _: &NoteTrash, window, cx| {
-                app.remove_notes(app.selected_notes.clone(), window, cx)
+                if let Some((kind, id)) = app.selected_stored.clone() {
+                    app.remove_stored(kind, id, window, cx);
+                } else {
+                    app.remove_notes(app.selected_notes.clone(), window, cx);
+                }
             }))
             .on_action(cx.listener(|app, _: &NoteSelectAll, _, cx| {
+                app.selected_stored = None;
                 app.selected_notes = app
                     .rows
                     .iter()
@@ -84,6 +93,63 @@ impl TipotApp {
                     .collect();
                 cx.notify();
             }))
+    }
+
+    fn step_focus(&self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+        for _ in 0..1000 {
+            if forward {
+                window.focus_next(cx);
+            } else {
+                window.focus_prev(cx);
+            }
+            if self.dialog.is_none() || self.dialog_area.contains_focused(window, cx) {
+                break;
+            }
+        }
+    }
+
+    fn restore_selected(&mut self, cx: &mut Context<Self>) {
+        let action = if self.view == View::Trash {
+            "untrash"
+        } else {
+            "restore"
+        };
+        match self.selected_stored.clone() {
+            Some((kind, id)) => self.change_state(kind, vec![id], action, cx),
+            None => self.change_state(Kind::Items, self.selected_notes.clone(), action, cx),
+        }
+    }
+
+    pub(super) fn remove_stored(
+        &mut self,
+        kind: Kind,
+        id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.view == View::Trash {
+            self.confirm_delete(kind, vec![id], window, cx);
+        } else {
+            self.change_state(kind, vec![id], "trash", cx);
+        }
+    }
+
+    pub(super) fn click_stored(
+        &mut self,
+        kind: Kind,
+        id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        window.focus(&self.list_focus, cx);
+        self.selected_notes.clear();
+        let row = Some((kind, id));
+        self.selected_stored = if self.selected_stored == row {
+            None
+        } else {
+            row
+        };
+        cx.notify();
     }
 
     pub(super) fn focus_draft(&self, window: &mut Window, cx: &mut Context<Self>) {
@@ -116,6 +182,7 @@ impl TipotApp {
         if self.view != view {
             self.view = view;
             self.selected_notes.clear();
+            self.selected_stored = None;
             self.account_error = None;
             self.account_info = None;
             self.show_access_key = false;
@@ -142,6 +209,7 @@ impl TipotApp {
             self.close_dialog(window, cx);
         } else if self.editing.is_some() || self.reply_to.is_some() {
             self.cancel_compose(cx);
+        } else if self.selected_stored.take().is_some() {
         } else if !self.selected_notes.is_empty() {
             self.selected_notes.clear();
             if self.view == View::Notes {
@@ -281,6 +349,7 @@ impl TipotApp {
         cx: &mut Context<Self>,
     ) {
         window.focus(&self.list_focus, cx);
+        self.selected_stored = None;
         if extend {
             if let Some(index) = self.selected_notes.iter().position(|other| other == &id) {
                 self.selected_notes.remove(index);
@@ -308,26 +377,26 @@ impl TipotApp {
     }
 
     fn step_note(&mut self, direction: isize, window: &mut Window, cx: &mut Context<Self>) {
-        let ids: Vec<String> = self
-            .rows
-            .iter()
-            .filter_map(|row| match row {
-                Row::Note(item) => Some(item.id.clone()),
-                _ => None,
-            })
+        let rows: Vec<usize> = (0..self.rows.len())
+            .filter(|index| !matches!(self.rows[*index], Row::Day(_) | Row::Section(_)))
             .collect();
-        let current = self
-            .selected_notes
-            .last()
-            .and_then(|id| ids.iter().position(|other| other == id));
+        let current = rows.iter().position(|index| match &self.rows[*index] {
+            Row::Note(item) => self.selected_notes.last() == Some(&item.id),
+            row => self.selected_stored.is_some() && row.stored() == self.selected_stored,
+        });
         let target = match current {
             Some(index) => index.checked_add_signed(direction),
             None if direction > 0 => Some(0),
-            None => ids.len().checked_sub(1),
+            None => rows.len().checked_sub(1),
         };
-        match target.and_then(|index| ids.get(index)) {
-            Some(id) => {
-                self.reveal(id);
+        match target.and_then(|index| rows.get(index).copied()) {
+            Some(index) => {
+                self.list.scroll_to_reveal_item(index);
+                self.selected_stored = self.rows[index].stored();
+                self.selected_notes = match &self.rows[index] {
+                    Row::Note(item) => vec![item.id.clone()],
+                    _ => Vec::new(),
+                };
             }
             None if direction > 0 && self.view == View::Notes => {
                 self.selected_notes.clear();

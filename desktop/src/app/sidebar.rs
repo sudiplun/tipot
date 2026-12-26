@@ -75,6 +75,7 @@ impl TipotApp {
     ) -> AnyElement {
         let active = self.view == view;
         nav_row(view.label(), active)
+            .aria_label(view.label())
             .when(rail, |el| {
                 el.justify_center().tooltip(tooltip(view.label()))
             })
@@ -94,7 +95,7 @@ impl TipotApp {
                         el.child(
                             div()
                                 .text_size(theme::text_px(11.))
-                                .text_color(theme::dim())
+                                .text_color(theme::dim_on(active))
                                 .child("Ctrl K"),
                         )
                     })
@@ -138,6 +139,7 @@ impl TipotApp {
         let group_drop_id = category.id.clone();
         let hover = SharedString::from(format!("category-{}", category.id));
         nav_row(hover.clone(), active)
+            .aria_label(category.title.clone())
             .group(hover.clone())
             .when(rail, |el| {
                 el.justify_center().tooltip(tooltip(category.title.clone()))
@@ -185,7 +187,7 @@ impl TipotApp {
                         .id("more")
                         .invisible()
                         .group_hover(hover, |style| style.visible())
-                        .child(icon(icons::MORE, 18., theme::dim()))
+                        .child(icon(icons::MORE, 18., theme::dim_on(active)))
                         .on_click(cx.listener(move |app, event: &ClickEvent, _, cx| {
                             cx.stop_propagation();
                             app.open_menu(MenuKind::Category(more_id.clone()), event.position(), cx)
@@ -198,6 +200,7 @@ impl TipotApp {
     fn loose_row(&self, rail: bool, cx: &mut Context<Self>) -> AnyElement {
         let active = self.view == View::Notes && self.selected_category.is_none();
         nav_row("loose", active)
+            .aria_label("No category")
             .when(rail, |el| {
                 el.justify_center().tooltip(tooltip("No category"))
             })
@@ -261,7 +264,9 @@ impl TipotApp {
         } else {
             "Sign in".to_string()
         };
-        let account = nav_row("account", self.view == View::Account)
+        let active = self.view == View::Account;
+        let account = nav_row("account", active)
+            .aria_label(format!("{title}, {label}"))
             .min_h(px(44.))
             .flex_1()
             .min_w(px(0.))
@@ -306,7 +311,7 @@ impl TipotApp {
                                 .text_color(if warning {
                                     theme::error()
                                 } else {
-                                    theme::dim()
+                                    theme::dim_on(active)
                                 })
                                 .truncate()
                                 .child(label.clone()),

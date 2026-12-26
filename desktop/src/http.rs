@@ -5,6 +5,57 @@ use serde::de::DeserializeOwned;
 const LOCAL_TIMEOUT: Duration = Duration::from_secs(8);
 const REMOTE_TIMEOUT: Duration = Duration::from_secs(60);
 
+const FAILED: &str = "Something went wrong. Try again.";
+pub const BAD_ANSWER: &str = "The Tipot core sent an answer this app does not understand. Make sure both are the same version.";
+
+const KNOWN: [(&[&str], &str); 13] = [
+    (&["not signed in"], "Sign in to sync your notes."),
+    (
+        &["no master key"],
+        "Unlock your notes with your access key first.",
+    ),
+    (
+        &["not a tipot backup", "not a valid zip"],
+        "This file is not a Tipot backup.",
+    ),
+    (&["a note needs text"], "Write something first."),
+    (&["needs a title"], "Enter a name."),
+    (&["group not found"], "This group no longer exists."),
+    (&["category not found"], "This category no longer exists."),
+    (
+        &["not found", "no rows in result"],
+        "This no longer exists.",
+    ),
+    (&["no such file"], "The file is no longer there."),
+    (
+        &["permission denied"],
+        "Tipot is not allowed to open this file.",
+    ),
+    (&["no space left", "disk is full"], "The disk is full."),
+    (
+        &[
+            "dial tcp",
+            "no such host",
+            "connection refused",
+            "connection reset",
+            "network is unreachable",
+            "deadline exceeded",
+            "i/o timeout",
+            "tls handshake",
+        ],
+        "Could not reach the server. Check your connection and try again.",
+    ),
+    (
+        &[
+            "sql logic",
+            "sqlite",
+            "database is locked",
+            "constraint failed",
+        ],
+        "Tipot could not save the change. Try again.",
+    ),
+];
+
 fn timeout_for(path: &str) -> Duration {
     let remote = [
         "/v1/auth/",
@@ -31,34 +82,61 @@ fn agent(path: &str) -> ureq::Agent {
 pub fn clean_error(body: &str) -> String {
     let text = body.trim();
     if text.is_empty() {
-        return "Core request failed".to_string();
+        return FAILED.to_string();
     }
-    serde_json::from_str::<serde_json::Value>(text)
+    let message = serde_json::from_str::<serde_json::Value>(text)
         .ok()
         .and_then(|value| {
             ["error", "message"]
                 .iter()
                 .find_map(|key| value.get(key)?.as_str().map(str::to_string))
         })
-        .unwrap_or_else(|| text.to_string())
+        .unwrap_or_else(|| text.to_string());
+    plain_error(&message)
+}
+
+pub fn plain_error(text: &str) -> String {
+    let text = text.trim();
+    let lower = text.to_lowercase();
+    let known = KNOWN
+        .iter()
+        .find(|(marks, _)| marks.iter().any(|mark| lower.contains(mark)));
+    if let Some((_, message)) = known {
+        return message.to_string();
+    }
+    let mut letters = text.chars();
+    let Some(first) = letters.next() else {
+        return FAILED.to_string();
+    };
+    let sentence = first.to_uppercase().chain(letters).collect::<String>();
+    if sentence.ends_with(['.', '!', '?', '…']) {
+        sentence
+    } else {
+        format!("{sentence}.")
+    }
+}
+
+pub fn request_error(error: ureq::Error) -> String {
+    match error {
+        ureq::Error::Timeout(_) => "Tipot took too long to answer. Try again.",
+        _ => "The Tipot core did not answer. Try again in a moment.",
+    }
+    .to_string()
 }
 
 fn parse<T: DeserializeOwned>(
     response: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
 ) -> Result<T, String> {
-    let mut response = response.map_err(|error| match error {
-        ureq::Error::Timeout(_) => "Tipot took too long to answer. Try again.".to_string(),
-        error => format!("Core request failed: {error}"),
-    })?;
+    let mut response = response.map_err(request_error)?;
     let status = response.status();
     let body = response
         .body_mut()
         .read_to_string()
-        .map_err(|error| format!("Core response failed: {error}"))?;
+        .map_err(|_| BAD_ANSWER.to_string())?;
     if !status.is_success() {
         return Err(clean_error(&body));
     }
-    serde_json::from_str(&body).map_err(|error| format!("Core sent an invalid response: {error}"))
+    serde_json::from_str(&body).map_err(|_| BAD_ANSWER.to_string())
 }
 
 pub fn get<T: DeserializeOwned>(base_url: &str, path: &str) -> Result<T, String> {
@@ -107,13 +185,32 @@ pub fn encode_query(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{clean_error, encode_query};
+    use super::{clean_error, encode_query, plain_error};
 
     #[test]
     fn reads_error_messages_from_json() {
-        assert_eq!(clean_error(r#"{"error":"not signed in"}"#), "not signed in");
-        assert_eq!(clean_error("plain"), "plain");
-        assert_eq!(clean_error(" "), "Core request failed");
+        assert_eq!(
+            clean_error(r#"{"error":"not signed in"}"#),
+            "Sign in to sync your notes."
+        );
+        assert_eq!(clean_error("plain"), "Plain.");
+        assert_eq!(clean_error(" "), "Something went wrong. Try again.");
+    }
+
+    #[test]
+    fn hides_technical_errors() {
+        assert_eq!(
+            plain_error(r#"Get "https://x": dial tcp: lookup x: no such host"#),
+            "Could not reach the server. Check your connection and try again."
+        );
+        assert_eq!(
+            plain_error("database is locked (5) (SQLITE_BUSY)"),
+            "Tipot could not save the change. Try again."
+        );
+        assert_eq!(
+            plain_error("Your session has expired. Sign in again to keep syncing."),
+            "Your session has expired. Sign in again to keep syncing."
+        );
     }
 
     #[test]

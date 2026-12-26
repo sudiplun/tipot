@@ -2,7 +2,8 @@ use std::path::Path;
 
 use gpui::{
     AnyElement, ClickEvent, Context, ExternalPaths, FontWeight, HighlightStyle, InteractiveText,
-    MouseButton, MouseDownEvent, ObjectFit, SharedString, StyledText, UnderlineStyle, img, list,
+    MouseButton, MouseDownEvent, ObjectFit, Role, SharedString, StyledText, UnderlineStyle, img,
+    list,
 };
 
 use super::sidebar::DraggedNotes;
@@ -211,20 +212,8 @@ impl TipotApp {
             .child(div().flex_1())
             .when(!self.rows.is_empty(), |el| {
                 el.child(
-                    icon_button("go-to-date", icons::CALENDAR, "Go to date").on_click(cx.listener(
-                        |app, _, _, cx| {
-                            let newest = app
-                                .collection
-                                .items
-                                .iter()
-                                .map(|item| item.at)
-                                .max()
-                                .unwrap_or_else(dates::now_ms);
-                            let (year, month) = dates::year_month(newest);
-                            app.dialog = Some(Dialog::GoToDate { year, month });
-                            cx.notify();
-                        },
-                    )),
+                    icon_button("go-to-date", icons::CALENDAR, "Go to date")
+                        .on_click(cx.listener(|app, _, window, cx| app.open_calendar(window, cx))),
                 )
             })
             .child(
@@ -290,7 +279,9 @@ impl TipotApp {
                 ))
                 .child(
                     icon_button("move", icons::FOLDER, "Move to group (M)").on_click(cx.listener(
-                        |app, _, _, cx| app.open_move_dialog(app.selected_notes.clone(), cx),
+                        |app, _, window, cx| {
+                            app.open_move_dialog(app.selected_notes.clone(), window, cx)
+                        },
                     )),
                 )
             })
@@ -443,6 +434,8 @@ impl TipotApp {
         let action = if trash { "untrash" } else { "restore" };
         let restore_id = id.clone();
         let remove_id = id.clone();
+        let click_id = id.clone();
+        let selected = self.selected_stored == Some((kind, id.clone()));
         div()
             .id(SharedString::from(id))
             .flex()
@@ -453,12 +446,29 @@ impl TipotApp {
             .pr(px(8.))
             .py(px(6.))
             .rounded(px(12.))
-            .bg(theme::surface())
+            .border_1()
+            .border_color(if selected {
+                theme::primary()
+            } else {
+                gpui::rgba(0)
+            })
+            .bg(if selected {
+                theme::primary_container().opacity(0.45)
+            } else {
+                theme::surface()
+            })
+            .role(Role::ListItem)
+            .aria_label(title.clone())
+            .aria_selected(selected)
+            .on_click(cx.listener(move |app, _, window, cx| {
+                app.click_stored(kind, click_id.clone(), window, cx)
+            }))
             .child(dot(color.as_deref(), 12.))
             .child(div().flex_1().min_w(px(0.)).truncate().child(title))
             .child(
                 icon_button("restore", icons::RESTORE, "Restore").on_click(cx.listener(
                     move |app, _, _, cx| {
+                        cx.stop_propagation();
                         app.change_state(kind, vec![restore_id.clone()], action, cx)
                     },
                 )),
@@ -474,12 +484,8 @@ impl TipotApp {
                     },
                 )
                 .on_click(cx.listener(move |app, _, window, cx| {
-                    let ids = vec![remove_id.clone()];
-                    if trash {
-                        app.confirm_delete(kind, ids, window, cx)
-                    } else {
-                        app.change_state(kind, ids, "trash", cx)
-                    }
+                    cx.stop_propagation();
+                    app.remove_stored(kind, remove_id.clone(), window, cx)
                 })),
             )
             .into_any_element()
@@ -535,6 +541,9 @@ impl TipotApp {
             .child(
                 div()
                     .id(name.clone())
+                    .role(Role::ListItem)
+                    .aria_label(item.summary())
+                    .aria_selected(selected)
                     .min_w(px(0.))
                     .flex_initial()
                     .px(px(14.))
@@ -620,6 +629,8 @@ impl TipotApp {
                     .group_hover(name, |style| style.visible())
                     .hover(|style| style.bg(theme::surface_high()))
                     .tab_stop(false)
+                    .role(Role::Button)
+                    .aria_label("More actions")
                     .child(icon(icons::MORE, 18., theme::dim()))
                     .on_click(cx.listener(move |app, event: &ClickEvent, _, cx| {
                         app.open_menu(MenuKind::Note(more_id.clone()), event.position(), cx)

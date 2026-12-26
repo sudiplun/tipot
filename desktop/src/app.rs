@@ -16,7 +16,8 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     App, Context, Entity, FocusHandle, Focusable, KeyBinding, ListAlignment, ListOffset, ListState,
-    Pixels, Point, Render, Subscription, Window, actions, deferred, div, prelude::*, px,
+    Pixels, Point, Render, ScrollHandle, Subscription, Window, actions, deferred, div, prelude::*,
+    px,
 };
 
 use crate::account::{self, AccessKey, Device, Plan, Step};
@@ -44,6 +45,9 @@ actions!(
         NextGroup,
         FocusNext,
         FocusPrevious,
+        TargetUp,
+        TargetDown,
+        TargetPick,
         NoteUp,
         NoteDown,
         NoteEdit,
@@ -61,6 +65,7 @@ actions!(
 pub fn init(cx: &mut App) {
     let root = Some("Tipot");
     let list = Some("NoteList");
+    let targets = Some("TargetList");
     cx.bind_keys([
         KeyBinding::new("ctrl-k", OpenSearch, root),
         KeyBinding::new("ctrl-f", OpenSearch, root),
@@ -76,6 +81,9 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("alt-down", NextGroup, root),
         KeyBinding::new("tab", FocusNext, root),
         KeyBinding::new("shift-tab", FocusPrevious, root),
+        KeyBinding::new("up", TargetUp, targets),
+        KeyBinding::new("down", TargetDown, targets),
+        KeyBinding::new("enter", TargetPick, targets),
         KeyBinding::new("up", NoteUp, list),
         KeyBinding::new("down", NoteDown, list),
         KeyBinding::new("enter", NoteEdit, list),
@@ -181,6 +189,16 @@ enum Row {
     Note(Item),
     Group(Group),
     Category(Category),
+}
+
+impl Row {
+    fn stored(&self) -> Option<(Kind, String)> {
+        match self {
+            Row::Group(group) => Some((Kind::Groups, group.id.clone())),
+            Row::Category(category) => Some((Kind::Categories, category.id.clone())),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -299,6 +317,9 @@ pub struct TipotApp {
     root_focus: FocusHandle,
     list_focus: FocusHandle,
     dialog_focus: FocusHandle,
+    dialog_area: FocusHandle,
+    move_scroll: ScrollHandle,
+    move_target: Option<String>,
     inputs: Inputs,
     library: Library,
     previews: HashMap<String, Preview>,
@@ -309,6 +330,7 @@ pub struct TipotApp {
     selected_category: Option<String>,
     selected_group: Option<String>,
     selected_notes: Vec<String>,
+    selected_stored: Option<(Kind, String)>,
     search_query: String,
     drafts: HashMap<String, String>,
     reply_to: Option<Reply>,
@@ -424,6 +446,9 @@ impl TipotApp {
             root_focus: cx.focus_handle(),
             list_focus: cx.focus_handle(),
             dialog_focus: cx.focus_handle().tab_stop(true),
+            dialog_area: cx.focus_handle(),
+            move_scroll: ScrollHandle::new(),
+            move_target: None,
             inputs,
             library: Library::default(),
             previews: HashMap::new(),
@@ -434,6 +459,7 @@ impl TipotApp {
             selected_category: None,
             selected_group: None,
             selected_notes: Vec::new(),
+            selected_stored: None,
             search_query: String::new(),
             drafts: HashMap::new(),
             reply_to: None,
@@ -794,6 +820,12 @@ impl TipotApp {
         let mut selected = std::mem::take(&mut self.selected_notes);
         selected.retain(|id| self.item(id).is_some());
         self.selected_notes = selected;
+        let stored = self.selected_stored.take();
+        self.selected_stored = stored.filter(|stored| {
+            self.rows
+                .iter()
+                .any(|row| row.stored().as_ref() == Some(stored))
+        });
         if let Some(id) = self.pending_reveal.take() {
             self.reveal(&id);
         }
@@ -807,6 +839,7 @@ impl TipotApp {
         if let Some(index) = found {
             self.list.scroll_to_reveal_item(index);
             self.selected_notes = vec![id.to_string()];
+            self.selected_stored = None;
         }
         found.is_some()
     }

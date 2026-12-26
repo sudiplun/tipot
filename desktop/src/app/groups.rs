@@ -77,6 +77,7 @@ impl TipotApp {
     fn group_row(&self, group: Group, cx: &mut Context<Self>) -> AnyElement {
         let active = self.window_layout != WindowLayout::Narrow
             && self.selected_group.as_deref() == Some(group.id.as_str());
+        let quiet = theme::dim_on(active);
         let preview = self.previews.get(&group.id);
         let text = match (self.drafts.get(&group.id), preview) {
             (Some(draft), _) if !active => format!("Draft: {}", notes::summary(0, draft)),
@@ -93,6 +94,7 @@ impl TipotApp {
         let order_id = group.id.clone();
         let notes_id = group.id.clone();
         super::widgets::nav_row(name.clone(), active)
+            .aria_label(group.title.clone())
             .group(name.clone())
             .relative()
             .py(px(8.))
@@ -139,7 +141,7 @@ impl TipotApp {
                                 div()
                                     .flex_none()
                                     .text_size(theme::text_px(11.))
-                                    .text_color(theme::dim())
+                                    .text_color(quiet)
                                     .group_hover(name.clone(), |style| style.invisible())
                                     .child(stamp),
                             ),
@@ -148,7 +150,7 @@ impl TipotApp {
                         div()
                             .mt(px(2.))
                             .text_size(theme::text_px(12.))
-                            .text_color(theme::dim())
+                            .text_color(quiet)
                             .truncate()
                             .child(text),
                     ),
@@ -161,7 +163,7 @@ impl TipotApp {
                     .right(px(8.))
                     .invisible()
                     .group_hover(name, |style| style.visible())
-                    .child(icon(icons::MORE, 18., theme::dim()))
+                    .child(icon(icons::MORE, 18., quiet))
                     .on_click(cx.listener(move |app, event: &ClickEvent, _, cx| {
                         cx.stop_propagation();
                         app.open_menu(MenuKind::Group(more_id.clone()), event.position(), cx)
