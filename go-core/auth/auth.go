@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sudiplun/tipot-core/crypto"
@@ -204,11 +205,15 @@ type Session struct {
 
 const sessionStorageKey = "supabase_session"
 
+var ErrSessionExpired = errors.New("Your session has expired. Sign in again to keep syncing.")
+
 type Gateway struct {
-	Client  *supabase.Client
-	Storage SecureStorage
-	Now     func() time.Time
-	Session *Session
+	Client    *supabase.Client
+	Storage   SecureStorage
+	Now       func() time.Time
+	Session   *Session
+	mu        sync.Mutex
+	refreshMu sync.Mutex
 }
 
 func NewGateway(baseURL, anonKey string, httpClient *http.Client, storage SecureStorage) *Gateway {
@@ -225,6 +230,8 @@ func (g *Gateway) now() time.Time {
 }
 
 func (g *Gateway) loadSession() (*Session, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
 	if g.Session != nil {
 		return g.Session, nil
 	}
@@ -244,6 +251,21 @@ func (g *Gateway) loadSession() (*Session, error) {
 }
 
 func (g *Gateway) saveSession(session *Session) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.saveSessionLocked(session)
+}
+
+func (g *Gateway) replaceSession(previous, next *Session) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.Session != previous {
+		return nil
+	}
+	return g.saveSessionLocked(next)
+}
+
+func (g *Gateway) saveSessionLocked(session *Session) error {
 	g.Session = session
 	if g.Storage == nil {
 		return nil
@@ -276,10 +298,27 @@ func (g *Gateway) Email() (string, error) {
 	return session.Email, nil
 }
 
+func (g *Gateway) SignedIn() (bool, error) {
+	session, err := g.loadSession()
+	if err != nil || session == nil {
+		return false, err
+	}
+	return !session.expired(), nil
+}
+
+func (s *Session) expired() bool {
+	return s.AccessToken == "" && s.RefreshToken == ""
+}
+
 func (g *Gateway) accessToken() (string, error) {
+	g.refreshMu.Lock()
+	defer g.refreshMu.Unlock()
 	session, err := g.loadSession()
 	if err != nil || session == nil {
 		return "", err
+	}
+	if session.expired() {
+		return "", ErrSessionExpired
 	}
 	if session.AccessToken != "" && (session.ExpiresAt == 0 || session.ExpiresAt > g.now().Unix()+30) {
 		return session.AccessToken, nil
@@ -289,12 +328,35 @@ func (g *Gateway) accessToken() (string, error) {
 	}
 	refreshed, err := g.refresh(session.RefreshToken)
 	if err != nil {
-		return "", err
+		if !sessionRejected(err) {
+			return "", err
+		}
+		expired := &Session{UserID: session.UserID, Email: session.Email}
+		if err := g.replaceSession(session, expired); err != nil {
+			return "", err
+		}
+		return "", ErrSessionExpired
 	}
-	if err := g.saveSession(refreshed); err != nil {
+	if err := g.replaceSession(session, refreshed); err != nil {
 		return "", err
 	}
 	return refreshed.AccessToken, nil
+}
+
+func sessionRejected(err error) bool {
+	var remote *authError
+	if !errors.As(err, &remote) || remote.Status < 400 || remote.Status > 499 {
+		return false
+	}
+	body := strings.ToLower(remote.Body)
+	for _, needle := range []string{
+		"refresh token", "refresh_token", "session_not_found", "session_expired", "user_not_found", "user_banned",
+	} {
+		if strings.Contains(body, needle) {
+			return true
+		}
+	}
+	return false
 }
 
 type authSessionResponse struct {
@@ -311,14 +373,14 @@ type authSessionResponse struct {
 
 func (g *Gateway) sessionFromResponse(status int, body []byte) (*Session, error) {
 	if status < 200 || status > 299 {
-		return nil, &authError{Message: remoteMessage(body, status)}
+		return nil, &authError{Message: remoteMessage(body, status), Status: status, Body: string(body)}
 	}
 	var decoded authSessionResponse
 	if err := json.Unmarshal(body, &decoded); err != nil {
 		return nil, err
 	}
 	expiresAt := decoded.ExpiresAt
-	if expiresAt == 0 && decoded.ExpiresIn > 0 {
+	if decoded.ExpiresIn > 0 {
 		expiresAt = g.now().Unix() + decoded.ExpiresIn
 	}
 	return &Session{
@@ -333,6 +395,8 @@ func (g *Gateway) sessionFromResponse(status int, body []byte) (*Session, error)
 
 type authError struct {
 	Message string
+	Status  int
+	Body    string
 }
 
 func (e *authError) Error() string {
@@ -422,12 +486,25 @@ func (g *Gateway) SignUp(email, password string) AuthOutcome {
 	}
 	session, err := g.sessionFromResponse(status, body)
 	if err != nil || session.UserID == "" || session.AccessToken == "" {
+		if emailAlreadyRegistered(body) {
+			return AuthEmailInUse
+		}
 		return AuthConfirmationRequired
 	}
 	if err := g.saveSession(session); err != nil {
 		return AuthFailed(err.Error())
 	}
 	return AuthSuccess
+}
+
+func emailAlreadyRegistered(body []byte) bool {
+	var user struct {
+		Identities *[]json.RawMessage `json:"identities"`
+	}
+	if err := json.Unmarshal(body, &user); err != nil {
+		return false
+	}
+	return user.Identities != nil && len(*user.Identities) == 0
 }
 
 func (g *Gateway) SignInWithIdToken(provider, idToken string) AuthOutcome {
@@ -522,6 +599,8 @@ func (g *Gateway) SignOut() error {
 	if token != "" {
 		_, _, _ = g.request(http.MethodPost, "/auth/v1/logout", nil, token)
 	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
 	g.Session = nil
 	if g.Storage != nil {
 		return g.Storage.Delete(sessionStorageKey)
@@ -839,7 +918,7 @@ func (a *SupabaseDeviceAPI) Register(deviceID, title string) error {
 	}
 	if status < 200 || status > 299 {
 		message := functionError(body, status)
-		if strings.Contains(strings.ToLower(message), "limit") {
+		if strings.Contains(strings.ToLower(message), "device limit") {
 			return &DeviceLimitExceededError{Message: message}
 		}
 		return errors.New(message)
@@ -941,7 +1020,7 @@ func (d *DeviceRegistrar) Register(deviceTitle string) (RegisterOutcome, error) 
 	}
 	if err := d.API.Register(deviceID, deviceTitle); err != nil {
 		var limitErr *DeviceLimitExceededError
-		if errors.As(err, &limitErr) || strings.Contains(strings.ToLower(err.Error()), "limit") {
+		if errors.As(err, &limitErr) {
 			return RegisterDeviceLimitExceeded, nil
 		}
 		message := err.Error()
@@ -1090,7 +1169,11 @@ func (a *AccountService) Step() (OnboardingStep, error) {
 	if err != nil {
 		return OnboardingStep{}, err
 	}
-	if userID == "" {
+	signedIn, err := a.Auth.SignedIn()
+	if err != nil {
+		return OnboardingStep{}, err
+	}
+	if userID == "" || !signedIn {
 		return OnboardingStep{Kind: "signed_out"}, nil
 	}
 	registered, ok, err := a.Preferences.Get(wire.PrefDeviceRegistered)
@@ -1117,11 +1200,23 @@ func (a *AccountService) Step() (OnboardingStep, error) {
 }
 
 func (a *AccountService) SignIn(email, password string) AuthOutcome {
-	return a.Auth.SignIn(strings.TrimSpace(email), password)
+	return a.dropPreviousAccount(a.Auth.SignIn(strings.TrimSpace(email), password))
+}
+
+func (a *AccountService) dropPreviousAccount(outcome AuthOutcome) AuthOutcome {
+	if outcome.Kind != AuthSuccess.Kind {
+		return outcome
+	}
+	previous, ok, _ := a.Preferences.Get(wire.PrefDeviceRegistered)
+	userID, _ := a.Auth.UserID()
+	if ok && previous != "" && userID != "" && previous != userID {
+		a.clearLocalAccount(previous)
+	}
+	return outcome
 }
 
 func (a *AccountService) SignUp(email, password string) AuthOutcome {
-	outcome := a.Auth.SignUp(strings.TrimSpace(email), password)
+	outcome := a.dropPreviousAccount(a.Auth.SignUp(strings.TrimSpace(email), password))
 	if outcome.Kind == AuthSuccess.Kind {
 		_, _ = a.Devices.DeviceID()
 	}
@@ -1129,7 +1224,7 @@ func (a *AccountService) SignUp(email, password string) AuthOutcome {
 }
 
 func (a *AccountService) SignInWithGoogle(idToken string) AuthOutcome {
-	outcome := a.Auth.SignInWithIdToken("google", idToken)
+	outcome := a.dropPreviousAccount(a.Auth.SignInWithIdToken("google", idToken))
 	if outcome.Kind == AuthSuccess.Kind {
 		_, _ = a.Devices.DeviceID()
 	}
@@ -1148,6 +1243,9 @@ func (a *AccountService) CreateAccessKey() (*AccessKeySetup, error) {
 	if err != nil || userID == "" {
 		return nil, err
 	}
+	if err := a.ensureNoServerKey(userID); err != nil {
+		return nil, err
+	}
 	setup, err := a.Keys.CreateAccessKey(userID)
 	if err != nil {
 		return nil, err
@@ -1155,12 +1253,29 @@ func (a *AccountService) CreateAccessKey() (*AccessKeySetup, error) {
 	return &setup, nil
 }
 
+func (a *AccountService) ensureNoServerKey(userID string) error {
+	row, err := a.Keys.Fetch(userID)
+	if err != nil {
+		return err
+	}
+	if row != nil {
+		return errors.New("this account already has an encryption key, unlock it instead")
+	}
+	return nil
+}
+
 func (a *AccountService) CreatePasswordKey(password string) bool {
+	if password == "" {
+		return false
+	}
 	if err := a.Auth.Ready(); err != nil {
 		return false
 	}
 	userID, err := a.Auth.UserID()
 	if err != nil || userID == "" {
+		return false
+	}
+	if a.ensureNoServerKey(userID) != nil {
 		return false
 	}
 	return a.Keys.CreatePasswordKey(userID, password) == nil
@@ -1185,7 +1300,7 @@ func (a *AccountService) UnlockWithAccessKey(words string, row ServerKeys) bool 
 }
 
 func (a *AccountService) VerifyOtp(email, token string, purpose OtpPurpose) AuthOutcome {
-	outcome := a.Auth.VerifyOtp(strings.TrimSpace(email), strings.TrimSpace(token), purpose)
+	outcome := a.dropPreviousAccount(a.Auth.VerifyOtp(strings.TrimSpace(email), strings.TrimSpace(token), purpose))
 	if outcome.Kind == AuthSuccess.Kind && purpose == OtpSignUp {
 		_, _ = a.Devices.DeviceID()
 	}
@@ -1257,6 +1372,9 @@ func (a *AccountService) CurrentAccessKeyWords() (string, bool, error) {
 }
 
 func (a *AccountService) ChangePasswordKey(password string) bool {
+	if password == "" {
+		return false
+	}
 	if err := a.Auth.Ready(); err != nil {
 		return false
 	}
@@ -1275,6 +1393,11 @@ func (a *AccountService) SignOut() bool {
 		_ = a.Devices.Remove(deviceID)
 	}
 	_ = a.Auth.SignOut()
+	a.clearLocalAccount(userID)
+	return true
+}
+
+func (a *AccountService) clearLocalAccount(userID string) {
 	if userID != "" {
 		_ = a.Keys.Clear(userID)
 	}
@@ -1292,7 +1415,6 @@ func (a *AccountService) SignOut() bool {
 		_ = a.Store.DeleteAllCategories()
 		_ = a.Store.DeleteAllChanges()
 	}
-	return true
 }
 
 func encodeBase64(data []byte) string {

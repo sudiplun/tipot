@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	"golang.org/x/crypto/nacl/secretbox"
@@ -208,5 +209,18 @@ func TestEncryptChangeRoundTrip(t *testing.T) {
 	other := bytes.Repeat([]byte{0x01}, 32)
 	if _, err := s.DecryptChange(cipher, other); err == nil {
 		t.Fatalf("expected failure with wrong master key")
+	}
+}
+
+func TestMnemonicAcceptsKeyboardFormatting(t *testing.T) {
+	entropy := make([]byte, 32)
+	words, err := EntropyToMnemonic(entropy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	typed := " A" + strings.ReplaceAll(words[1:], " ", "\n ") + " "
+	decoded, err := MnemonicToEntropy(typed)
+	if err != nil || !bytes.Equal(decoded, entropy) {
+		t.Fatalf("typed words rejected: %v", err)
 	}
 }

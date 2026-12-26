@@ -2,16 +2,20 @@ package auth
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/sudiplun/tipot-core/crypto"
 	"github.com/sudiplun/tipot-core/store"
 	"github.com/sudiplun/tipot-core/supabase"
+	"github.com/sudiplun/tipot-core/wire"
 )
 
 type memoryStorage struct {
@@ -48,6 +52,10 @@ type fakeSupabase struct {
 	registerCalls []string
 	password      string
 	signInEmail   string
+	signInUserID  string
+	refreshStatus int
+	refreshBody   string
+	refreshCalls  atomic.Int32
 }
 
 func newFakeSupabase(t *testing.T) *fakeSupabase {
@@ -57,6 +65,12 @@ func newFakeSupabase(t *testing.T) *fakeSupabase {
 	mux.HandleFunc("/auth/v1/token", func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Query().Get("grant_type") {
 		case "refresh_token":
+			f.refreshCalls.Add(1)
+			if f.refreshStatus != 0 {
+				w.WriteHeader(f.refreshStatus)
+				w.Write([]byte(f.refreshBody))
+				return
+			}
 			json.NewEncoder(w).Encode(map[string]any{
 				"access_token":  "refreshed-token",
 				"refresh_token": "refresh-2",
@@ -73,12 +87,16 @@ func newFakeSupabase(t *testing.T) *fakeSupabase {
 			}
 			f.mu.Lock()
 			f.signInEmail = body["email"]
+			userID := f.signInUserID
 			f.mu.Unlock()
+			if userID == "" {
+				userID = "user-1"
+			}
 			json.NewEncoder(w).Encode(map[string]any{
 				"access_token":  "access-token",
 				"refresh_token": "refresh-token",
 				"expires_in":    3600,
-				"user":          map[string]any{"id": "user-1", "email": body["email"]},
+				"user":          map[string]any{"id": userID, "email": body["email"]},
 			})
 		}
 	})
@@ -88,6 +106,10 @@ func newFakeSupabase(t *testing.T) *fakeSupabase {
 		if body["email"] == "taken@example.com" {
 			w.WriteHeader(422)
 			json.NewEncoder(w).Encode(map[string]string{"msg": "User already registered"})
+			return
+		}
+		if body["email"] == "hidden@example.com" {
+			json.NewEncoder(w).Encode(map[string]any{"id": "fake", "email": body["email"], "identities": []any{}})
 			return
 		}
 		if body["email"] == "otp@example.com" {
@@ -131,6 +153,11 @@ func newFakeSupabase(t *testing.T) *fakeSupabase {
 		f.mu.Lock()
 		f.registerCalls = append(f.registerCalls, body["deviceId"])
 		f.mu.Unlock()
+		if body["title"] == "Storage" {
+			w.WriteHeader(400)
+			json.NewEncoder(w).Encode(map[string]string{"error": "Storage limit exceeded"})
+			return
+		}
 		if body["title"] == "Limit" {
 			w.WriteHeader(400)
 			json.NewEncoder(w).Encode(map[string]string{"error": "Device limit exceeded."})
@@ -404,5 +431,167 @@ func TestSupabaseClientIsConstructible(t *testing.T) {
 	client := supabase.New("http://localhost:1", "key", nil, nil)
 	if client.BaseURL != "http://localhost:1" {
 		t.Fatal("client construction failed")
+	}
+}
+
+func newTestAccount(t *testing.T, fake *fakeSupabase) (*AccountService, *store.Store) {
+	t.Helper()
+	gateway, storage := newTestGateway(t, fake)
+	db, err := store.Open(filepath.Join(t.TempDir(), "notes.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	prefs := db.Preferences()
+	return &AccountService{
+		Auth:        gateway,
+		Keys:        &KeyService{Crypto: crypto.New(), Storage: storage, Preferences: prefs, API: &SupabaseKeyAPI{Client: gateway.Client}},
+		Devices:     &DeviceRegistrar{Auth: gateway, API: &SupabaseDeviceAPI{Client: gateway.Client}, Preferences: prefs, Store: db},
+		Preferences: prefs,
+		Store:       db,
+	}, db
+}
+
+func readyAccount(t *testing.T, fake *fakeSupabase) (*AccountService, *store.Store) {
+	t.Helper()
+	service, db := newTestAccount(t, fake)
+	if outcome := service.SignIn("user@example.com", "secret"); outcome.Kind != "success" {
+		t.Fatalf("sign in = %+v", outcome)
+	}
+	if outcome, err := service.RegisterDevice("Phone"); err != nil || outcome.Kind != "success" {
+		t.Fatalf("register = %+v, %v", outcome, err)
+	}
+	if _, err := service.CreateAccessKey(); err != nil {
+		t.Fatal(err)
+	}
+	change := wire.Change{ID: "user-1|row-1", Name: "category", Data: "{}", Type: int(wire.PushMap)}
+	if err := db.UpsertChange(change); err != nil {
+		t.Fatal(err)
+	}
+	return service, db
+}
+
+func TestRejectedRefreshAsksForSignInAndKeepsLocalData(t *testing.T) {
+	fake := newFakeSupabase(t)
+	service, db := readyAccount(t, fake)
+	fake.refreshStatus = 400
+	fake.refreshBody = `{"error_code":"refresh_token_not_found","msg":"Invalid Refresh Token: Refresh Token Not Found"}`
+	service.Auth.Now = func() time.Time { return time.Now().Add(2 * time.Hour) }
+	if _, err := service.Devices.ListDevices(); !errors.Is(err, ErrSessionExpired) {
+		t.Fatalf("expected expired session, got %v", err)
+	}
+	if step, err := service.Step(); err != nil || step.Kind != "signed_out" {
+		t.Fatalf("step = %+v, %v", step, err)
+	}
+	if email, _ := service.SignedInEmail(); email != "user@example.com" {
+		t.Fatalf("email = %q", email)
+	}
+	if outcome := service.SignIn("user@example.com", "secret"); outcome.Kind != "success" {
+		t.Fatalf("sign in = %+v", outcome)
+	}
+	if step, err := service.Step(); err != nil || step.Kind != "ready" {
+		t.Fatalf("step = %+v, %v", step, err)
+	}
+	if count, _ := db.CountChanges(); count != 1 {
+		t.Fatalf("queued changes = %d", count)
+	}
+}
+
+func TestServerErrorDuringRefreshKeepsSession(t *testing.T) {
+	fake := newFakeSupabase(t)
+	service, _ := readyAccount(t, fake)
+	fake.refreshStatus = 503
+	fake.refreshBody = "unavailable"
+	service.Auth.Now = func() time.Time { return time.Now().Add(2 * time.Hour) }
+	if _, err := service.Devices.ListDevices(); err == nil || errors.Is(err, ErrSessionExpired) {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if step, err := service.Step(); err != nil || step.Kind != "ready" {
+		t.Fatalf("step = %+v, %v", step, err)
+	}
+}
+
+func TestSignInAsAnotherUserDropsPreviousAccount(t *testing.T) {
+	fake := newFakeSupabase(t)
+	service, db := readyAccount(t, fake)
+	previousDevice, _, _ := db.GetPreference(wire.PrefDeviceID)
+	fake.signInUserID = "user-9"
+	if outcome := service.SignIn("other@example.com", "secret"); outcome.Kind != "success" {
+		t.Fatalf("sign in = %+v", outcome)
+	}
+	if count, _ := db.CountChanges(); count != 0 {
+		t.Fatalf("previous account left %d changes", count)
+	}
+	if service.Keys.HasLocalKeys("user-1") {
+		t.Fatal("previous account keys were kept")
+	}
+	if step, _ := service.Step(); step.Kind != "register_device" {
+		t.Fatalf("step = %+v", step)
+	}
+	if current, _ := service.Devices.DeviceID(); current == previousDevice {
+		t.Fatal("device id was reused for another account")
+	}
+}
+
+func TestConcurrentRequestsRefreshOnce(t *testing.T) {
+	fake := newFakeSupabase(t)
+	gateway, _ := newTestGateway(t, fake)
+	gateway.SignIn("user@example.com", "secret")
+	gateway.Session.ExpiresAt = 1
+	var group sync.WaitGroup
+	for range 8 {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			if token, err := gateway.accessToken(); err != nil || token != "refreshed-token" {
+				t.Errorf("token = %q, %v", token, err)
+			}
+		}()
+	}
+	group.Wait()
+	if calls := fake.refreshCalls.Load(); calls != 1 {
+		t.Fatalf("refresh calls = %d", calls)
+	}
+}
+
+func TestTokenExpiryUsesDeviceClock(t *testing.T) {
+	gateway := &Gateway{Now: func() time.Time { return time.Unix(1000, 0) }}
+	session, err := gateway.sessionFromResponse(200, []byte(`{"access_token":"a","expires_in":3600,"expires_at":999999,"user":{"id":"u"}}`))
+	if err != nil || session.ExpiresAt != 4600 {
+		t.Fatalf("session = %+v, %v", session, err)
+	}
+}
+
+func TestSignUpReportsExistingConfirmedEmail(t *testing.T) {
+	fake := newFakeSupabase(t)
+	gateway, _ := newTestGateway(t, fake)
+	if outcome := gateway.SignUp("hidden@example.com", "secret"); outcome.Kind != "email_in_use" {
+		t.Fatalf("outcome = %+v", outcome)
+	}
+}
+
+func TestStorageLimitIsNotReportedAsDeviceLimit(t *testing.T) {
+	service, _ := readyAccount(t, newFakeSupabase(t))
+	outcome, err := service.RegisterDevice("Storage")
+	if err != nil || outcome.Kind != "failed" || outcome.Reason != "Storage limit exceeded" {
+		t.Fatalf("outcome = %+v, %v", outcome, err)
+	}
+}
+
+func TestExistingServerKeyIsNotOverwritten(t *testing.T) {
+	fake := newFakeSupabase(t)
+	service, _ := readyAccount(t, fake)
+	original := fake.keys["user-1"]
+	if _, err := service.CreateAccessKey(); err == nil {
+		t.Fatal("second access key was accepted")
+	}
+	if service.CreatePasswordKey("Str0ng!Passphrase") {
+		t.Fatal("password key replaced the existing key")
+	}
+	if service.ChangePasswordKey("") {
+		t.Fatal("empty key password was accepted")
+	}
+	if fake.keys["user-1"] != original {
+		t.Fatal("server key changed")
 	}
 }
