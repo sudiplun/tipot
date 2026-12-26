@@ -188,17 +188,5 @@ func (t *ThumbnailService) fetchOne(change wire.Change) (bool, error) {
 }
 
 func (t *ThumbnailService) advance(change wire.Change) {
-	current, ok := wire.SyncChangeTaskFromValue(change.Type)
-	if !ok {
-		return
-	}
-	next := wire.NextTaskType(current)
-	if rowID := afterPipe(change.ID); rowID != "" {
-		_ = t.Local.SetRowState(change.Name, rowID, wire.NextSyncState(current))
-	}
-	if next == wire.Delete {
-		_ = t.Changes.DeleteChange(change.ID)
-	} else {
-		_ = t.Changes.UpdateChangeType(change.ID, next)
-	}
+	advanceMediaChange(t.Changes, change, true)
 }

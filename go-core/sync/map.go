@@ -138,6 +138,8 @@ func (m *MapSyncService) Push() (PushResult, error) {
 		}
 		advances = append(advances, store.ChangeAdvance{
 			ID:        change.ID,
+			Data:      change.Data,
+			Type:      change.Type,
 			Table:     change.Name,
 			RowID:     afterPipe(change.ID),
 			NextType:  nextType,

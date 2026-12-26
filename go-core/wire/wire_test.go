@@ -145,3 +145,11 @@ func TestEnqueuerBuildsDecryptableChange(t *testing.T) {
 		t.Fatalf("unexpected plaintext: %v", decoded)
 	}
 }
+
+func TestEditWhileThumbnailUploadPendsKeepsFileUpload(t *testing.T) {
+	itemType := ItemTypeImage
+	pending := PushThumbnailFile
+	if task := NextTaskAfterUpdate("item", false, &itemType, false, &pending); task != PushMapThumbnailFile {
+		t.Fatalf("task = %d, want %d", task, PushMapThumbnailFile)
+	}
+}

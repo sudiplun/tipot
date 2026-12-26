@@ -223,7 +223,7 @@ func IsMediaUploadTask(task *SyncChangeTask) bool {
 		return false
 	}
 	switch *task {
-	case PushMapFile, PushMapThumbnail, PushMapThumbnailFile, PushThumbnail, PushFile:
+	case PushMapFile, PushMapThumbnail, PushMapThumbnailFile, PushThumbnail, PushThumbnailFile, PushFile:
 		return true
 	default:
 		return false

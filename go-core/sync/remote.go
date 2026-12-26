@@ -27,8 +27,6 @@ type ChangeQueue interface {
 	GetChange(id string) (*wire.Change, error)
 	UpsertChange(change wire.Change) error
 	UpsertChanges(changes []wire.Change) error
-	UpdateChangeType(id string, task wire.SyncChangeTask) error
-	DeleteChange(id string) error
 	CountChanges() (int, error)
 	SetRowStates(updates []store.RowStateUpdate) error
 	AdvanceAll(advances []store.ChangeAdvance) error
