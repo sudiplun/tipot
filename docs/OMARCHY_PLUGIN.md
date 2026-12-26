@@ -14,7 +14,7 @@ The panel has three columns: categories, groups, and notes. The composer has the
 | Shift+Enter | New line |
 | Ctrl+T | Switch between note and task |
 | Alt+Up, Alt+Down | Previous or next group |
-| Ctrl+R | Sync |
+| Ctrl+R | Sync now |
 | Escape | Cancel the edit, or close the panel |
 
 Hover a note to copy it, edit it, or move it to the trash. Undo stays visible for six seconds. The plus button selects the group for today and creates it if it does not exist. Photos and other media notes are visible only in the Tipot app.

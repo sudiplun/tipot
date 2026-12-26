@@ -17,7 +17,7 @@ A Rust and GPUI app for Linux. It talks to the Go core on `http://127.0.0.1:8787
 
 The sidebar opens Search, Recent, Starred, Archive, and Trash, then the categories. Groups without a category are under No category. The last row shows the account and the sync state, and opens the account. The gear opens the settings.
 
-Sync runs when you ask for it, with the button in the settings or the shortcut listed there.
+Notes sync a few seconds after a change and every minute. Ctrl+R or the button in the settings syncs at once.
 
 ### Notes
 

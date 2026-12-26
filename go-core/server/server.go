@@ -55,6 +55,7 @@ type Server struct {
 	nextRun     *syncRun
 	syncMu      sync.Mutex
 	syncPauses  atomic.Int32
+	edits       atomic.Int64
 }
 
 var errSyncPaused = errors.New("sync was interrupted, try again")
@@ -118,7 +119,7 @@ func New(config Config) (*Server, error) {
 			return notes.Session{UserID: userID, DeviceID: deviceID, MasterKey: masterKey}, true
 		},
 	}
-	return &Server{
+	core := &Server{
 		DB:          db,
 		Preferences: prefs,
 		Gateway:     gateway,
@@ -128,7 +129,9 @@ func New(config Config) (*Server, error) {
 		Account:     account,
 		Notes:       notesService,
 		MediaDir:    mediaDir,
-	}, nil
+	}
+	notesService.OnChanged = func() { core.edits.Add(1) }
+	return core, nil
 }
 
 func (s *Server) Close() error {

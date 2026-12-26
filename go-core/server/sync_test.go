@@ -20,6 +20,9 @@ type syncBackend struct {
 	pushed   map[string]int
 	fetching func()
 	active   atomic.Int32
+	fetches  atomic.Int32
+	failures atomic.Int32
+	down     atomic.Bool
 	overlap  atomic.Bool
 }
 
@@ -34,6 +37,11 @@ func startSyncServer(t *testing.T, prepare func(core *Server)) (*Server, *syncBa
 	accounts := newFakeBackend(t)
 	backend := &syncBackend{pushed: map[string]int{}}
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if backend.down.Load() {
+			backend.failures.Add(1)
+			w.WriteHeader(503)
+			return
+		}
 		switch r.URL.Path {
 		case "/functions/v1/push_changes":
 			var body struct {
@@ -46,6 +54,7 @@ func startSyncServer(t *testing.T, prepare func(core *Server)) (*Server, *syncBa
 			}
 			backend.mu.Unlock()
 		case "/functions/v1/fetch_changes":
+			backend.fetches.Add(1)
 			if backend.active.Add(1) > 1 {
 				backend.overlap.Store(true)
 			}

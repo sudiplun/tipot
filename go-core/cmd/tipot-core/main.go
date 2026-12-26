@@ -132,6 +132,7 @@ func runServe(args []string) error {
 		return fmt.Errorf("start core: %w", err)
 	}
 	defer core.Close()
+	defer core.StartAutoSync()()
 	log.Printf("tipot-core listening on http://%s", *addr)
 	return http.ListenAndServe(*addr, core.Handler())
 }
@@ -155,6 +156,7 @@ func runSocket(args []string) error {
 		return fmt.Errorf("start core: %w", err)
 	}
 	defer core.Close()
+	defer core.StartAutoSync()()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	httpServer := &http.Server{Addr: *addr, Handler: core.Handler()}

@@ -87,14 +87,23 @@ All commands print JSON. `socket` starts the HTTP API and a Unix control socket 
 
 `-db` defaults to `$XDG_DATA_HOME/tipot/tipot.db` (fallback `~/.local/share/tipot/tipot.db`), and the command creates the data folder before it opens the database. A new XDG tree works without extra setup.
 
+## Automatic sync
+
+`tipot-core serve` and `tipot-core socket` sync on their own while the user is signed in and the key is unlocked:
+
+- at start and after sign-in,
+- 2 seconds after the last change, at most once every 8 seconds,
+- every minute, which also retries after a failure.
+
+The embedded Android core does not, because the Android app starts its own syncs.
+
 ## Android
 
 `scripts/build_go_core_android.sh` builds `androidApp/libs/tipotcore.aar` with gomobile. The AAR must be rebuilt after Go core changes. The Android app starts the core on `127.0.0.1:8787` and calls the HTTP API.
 
 ## Known gaps
 
-- The core does not sync by itself. Android asks for a sync after changes and every minute while it is open. The desktop app and the plugin sync only on request.
-- The realtime listener in `sync` is not connected to the server yet.
+- The realtime listener in `sync` is not connected to the server yet, so changes from other devices can take a minute to arrive.
 - Search uses `LIKE`, not a full-text index.
 - Secrets are `0600` files, not Android Keystore or a desktop keyring.
 - Backups are written next to the media folder. There is no setting for another folder.
