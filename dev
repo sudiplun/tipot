@@ -7,8 +7,11 @@ project_file="$repo_root/mutagen.yml"
 usage() {
     printf '%s\n' \
         'Usage:' \
+        '  ./dev host <ssh-alias>' \
+        '  ./dev provision' \
         '  ./dev setup' \
         '  ./dev status' \
+        '  ./dev terminate' \
         '  ./dev android [debug|release|all]' \
         '  ./dev desktop' \
         '  ./dev tipot-core' \
@@ -28,8 +31,25 @@ if [[ "$action" == help || "$action" == -h || "$action" == --help ]]; then
     exit 0
 fi
 
+if [[ "$action" == host ]]; then
+    if [[ $# -ne 1 || ! "$1" =~ ^[A-Za-z0-9._@-]+$ ]]; then
+        usage
+        exit 2
+    fi
+    if [[ -f "$project_file.lock" ]]; then
+        mutagen project terminate --project-file "$project_file"
+    fi
+    if [[ ! -f "$project_file" ]]; then
+        cp "$project_file.example" "$project_file"
+    fi
+    sed -E "s#^([[:space:]]*(beta|destination): )[^:]+:#\\1$1:#" "$project_file" >"$project_file.new"
+    mv "$project_file.new" "$project_file"
+    printf 'Now using %s. On a new machine run ./dev provision, then ./dev setup.\n' "$1"
+    exit 0
+fi
+
 if [[ ! -f "$project_file" ]]; then
-    printf 'Create %s from mutagen.yml.example and set your SSH alias.\n' "$project_file" >&2
+    printf 'There is no %s yet. Run ./dev host <ssh-alias> to create it.\n' "$project_file" >&2
     exit 1
 fi
 
@@ -41,8 +61,60 @@ if [[ -z "$remote_host" || -z "$remote_root" ]]; then
     exit 1
 fi
 
+require_tools() {
+    local tool
+    for tool in mutagen ssh scp; do
+        if ! command -v "$tool" >/dev/null; then
+            printf '%s is not installed on this computer.\n' "$tool" >&2
+            exit 1
+        fi
+    done
+}
+
+require_host() {
+    if ! ssh -o ConnectTimeout=15 -o StrictHostKeyChecking=accept-new "$1" true; then
+        printf 'Cannot log in to %s over SSH. Check its address, user and key in ~/.ssh/config.\n' "$1" >&2
+        printf 'A new machine can need a minute to start, and a restarted cloud machine may have a new address.\n' >&2
+        exit 1
+    fi
+}
+
+require_not_running() {
+    if [[ -f "$project_file.lock" ]]; then
+        echo 'The sync is already set up. To start it again, run ./dev terminate first.' >&2
+        exit 1
+    fi
+}
+
+sync_project() {
+    if ! mutagen project resume --project-file "$project_file"; then
+        echo 'The sync is not running. Run ./dev setup first.' >&2
+        exit 1
+    fi
+    mutagen project flush --project-file "$project_file"
+}
+
+require_tools
+
 case "$action" in
+    provision)
+        if [[ $# -ne 0 ]]; then
+            usage
+            exit 2
+        fi
+        require_host "$remote_host"
+        exec ssh "$remote_host" "bash -s -- $remote_root" <"$repo_root/scripts/provision_remote.sh"
+        ;;
+    terminate)
+        if [[ $# -ne 0 ]]; then
+            usage
+            exit 2
+        fi
+        exec mutagen project terminate --project-file "$project_file"
+        ;;
     setup)
+        require_not_running
+        require_host "$remote_host"
         exec mutagen project start --project-file "$project_file"
         ;;
     status)
@@ -73,16 +145,11 @@ else
     exit 2
 fi
 
-command -v mutagen >/dev/null
-command -v ssh >/dev/null
-command -v scp >/dev/null
-
 run_id="$(date -u +%Y%m%dT%H%M%SZ)-$$"
 artifact_root="$repo_root/build/remote-artifacts/$run_id"
 remote_artifact_root="$remote_root/build/remote-artifacts/$run_id"
 
-mutagen project resume --project-file "$project_file"
-mutagen project flush --project-file "$project_file"
+sync_project
 build_status=0
 if ssh "$remote_host" "cd $remote_root && bash scripts/remote_build.sh '$target' '$run_id'"; then
     build_status=0

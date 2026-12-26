@@ -6,10 +6,23 @@ Use this workflow when the laptop should remain the source of truth for code and
 
 Install Mutagen and OpenSSH on the laptop. Add an SSH alias for the remote machine to the local SSH config.
 
-Create the ignored local Mutagen config and set its `beta` endpoint to that SSH alias and the remote project directory:
+Create the ignored local Mutagen config for that alias:
 
 ```bash
-cp mutagen.yml.example mutagen.yml
+./dev host your-ssh-alias
+```
+
+A new cloud machine needs 50 GB of disk, 8 GB of RAM, SSH key access and passwordless `sudo`. Install the build tools on it:
+
+```bash
+./dev provision
+```
+
+Copy the app settings, which are never synced:
+
+```bash
+ssh your-ssh-alias mkdir -p tipot-dev
+scp .env your-ssh-alias:tipot-dev/.env
 ```
 
 Start the sync session once and check its status:
@@ -18,6 +31,8 @@ Start the sync session once and check its status:
 ./dev setup
 ./dev status
 ```
+
+To move to another machine, run `./dev host <new-alias>`, then `./dev provision` and `./dev setup`. `./dev host` stops the sync and keeps the files on the old machine.
 
 ## Build commands
 
@@ -38,7 +53,11 @@ Every command flushes source changes to the remote machine before building and c
 
 ## Remote machine setup
 
-The remote machine needs JDK 21, Go, the Android SDK with `platforms;android-37.1`, and the Android NDK for gomobile. Desktop builds also need the Rust toolchain (`cargo`) installed. Android release builds also need signing configured remotely through `androidApp/keystore.properties` or the signing environment variables supported by the Android build.
+The remote machine needs JDK 21, Go, the Android SDK with `platforms;android-37.1`, and the Android NDK for gomobile. Desktop builds also need the Rust toolchain (`cargo`) and the Wayland, X11, and font development libraries.
+
+`./dev provision` installs whatever is missing and is safe to run again. It accepts the Android SDK licences, adds 4 GB of swap when the machine has under 12 GB of RAM and no swap, and keeps an existing Go or Rust. It supports x86_64 machines with `apt` or `dnf` and needs root or passwordless `sudo`. It copies no secrets.
+
+Android release builds also need signing configured remotely through `androidApp/keystore.properties` or the signing environment variables supported by the Android build.
 
 Keep remote-only `.env` and signing files in the remote project directory. Mutagen excludes `.git`, build directories, `.env`, local SDK configuration, signing properties, the generated AAR, and the local Mutagen config. Gradle and Go caches stay on the remote machine.
 
