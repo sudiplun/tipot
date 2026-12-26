@@ -4,6 +4,8 @@ import androidx.compose.ui.graphics.Color
 import com.sudiplun.tipot.core.CoreClient
 import com.sudiplun.tipot.core.Group
 import com.sudiplun.tipot.core.NoteItem
+import com.sudiplun.tipot.core.Outcome
+import java.io.File
 import java.text.SimpleDateFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -187,6 +189,51 @@ private fun strings(array: JSONArray?): List<String> {
     return (0 until array.length()).mapNotNull { index ->
         array.optString(index).takeIf { it.isNotEmpty() }
     }
+}
+
+fun authMessage(outcome: Outcome): String =
+    when (outcome.kind) {
+        "invalid_credentials" -> "The email or password is not correct."
+        "email_in_use" -> "This email already has an account. Sign in instead."
+        "weak_password" -> "This password is too weak. Choose a stronger one."
+        "too_many_attempts" -> "Too many attempts. Wait a few minutes and try again."
+        "device_limit_exceeded" -> "Device limit reached. Remove a device to continue."
+        else -> friendlyError(outcome.reason ?: "Something went wrong. Try again.")
+    }
+
+fun friendlyError(message: String): String {
+    val text = message.lowercase(Locale.US)
+    return when {
+        "device not registered" in text ->
+            "This device was removed from your account. Sign out, then sign in again to sync."
+        "plan expired" in text -> "Your plan has expired. Renew it to continue syncing."
+        "storage limit exceeded" in text ->
+            "Your storage is full. Delete some files to continue syncing."
+        "unauthorized" in text -> "The server did not accept your session. Try again."
+        "token has expired or is invalid" in text ->
+            "This code is wrong or has expired. Check it or send a new one."
+        else -> message
+    }
+}
+
+fun passwordRules(password: String): List<Pair<String, Boolean>> =
+    listOf(
+        "At least 10 characters" to (password.count { it != ' ' } >= 10),
+        "At least one uppercase letter" to password.any { it in 'A'..'Z' },
+        "At least one lowercase letter" to password.any { it in 'a'..'z' },
+        "At least one digit" to password.any { it in '0'..'9' },
+        "At least one special character" to password.any { it in "!@#$%^&*(),.?\":{}|<>" },
+    )
+
+fun mediaFileMissing(item: NoteItem): Boolean {
+    val media =
+        item.type == ITEM_IMAGE ||
+            item.type == ITEM_VIDEO ||
+            item.type == ITEM_AUDIO ||
+            item.type == ITEM_DOCUMENT
+    if (!media) return false
+    val path = mediaInfo(item.data)?.path ?: return false
+    return !File(path).exists()
 }
 
 fun mediaInfo(data: String?): MediaInfo? {
