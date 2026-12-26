@@ -471,6 +471,26 @@ func (s *Store) UpsertChanges(changes []wire.Change) error {
 	return tx.Commit()
 }
 
+func (s *Store) InsertMissingChanges(changes []wire.Change) error {
+	if len(changes) == 0 {
+		return nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, change := range changes {
+		if _, err := tx.Exec(
+			"INSERT INTO change(id, name, data, type, thumbnail, map) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING",
+			change.ID, change.Name, change.Data, change.Type, nullable(change.Thumbnail), nullable(change.Map),
+		); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func (s *Store) UpdateChangeType(id string, task wire.SyncChangeTask) error {
 	_, err := s.db.Exec("UPDATE change SET type = ? WHERE id = ?", int(task), id)
 	return err
