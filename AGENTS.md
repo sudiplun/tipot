@@ -6,6 +6,7 @@
 - Do not modify GitHub Actions workflows unless explicitly requested.
 - Keep `.env`, `local.properties`, and keystores untracked and out of sync; never commit secrets.
 - Add no comments, docstrings, TODOs, or commented-out code in any language.
+- Follow [desktop/DESIGN.md](desktop/DESIGN.md) for every desktop UI change and update it in the same commit when a rule changes.
 - Keep changes minimal and consistent with existing style; add no dependencies for routine fixes.
 - Put idempotent schema changes in `supabase/migrations_selfhost/` with a new numeric migration id.
 - Edge functions live in `supabase/functions/`; app functions are `push_changes`, `fetch_changes`, `register_device`, and `remove_device`.
