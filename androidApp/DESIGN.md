@@ -174,7 +174,7 @@ Built with Jetpack Compose Material 3 (`androidx.compose.material3`).
 - Handled via `TopAppBar` navigation `IconButton`s:
   - In `HomeScreen`: `items` → `groups` (or `categories` if opened directly from home), `groups` → `categories`, and active `collection` → `null` (clears `selectedIds`).
   - In `SettingsScreen`, `AccountScreen` sub-screens, and `NoteDialogs`: returns to the parent screen or dismisses the modal.
-  - System back dismisses active `Dialog` / `ModalBottomSheet` / `DropdownMenu` overlays via standard Compose modal back handling.
+  - System back does the same as the app bar button through `BackHandler`, and first dismisses an open `Dialog` / `ModalBottomSheet` / `DropdownMenu`.
 
 ---
 

@@ -1,6 +1,6 @@
 # Remote build workflow with Mutagen
 
-Use this workflow when the laptop should remain the source of truth for code and the remote machine should handle checks and builds. Mutagen syncs local changes over SSH; Git is not pushed and GitHub Actions is not involved. The repository-root [BUILD.md](../BUILD.md) has the project build reference, and [BUILD_LOCAL.md](BUILD_LOCAL.md) describes direct laptop builds.
+Use this workflow when the laptop should remain the source of truth for code and the remote machine should handle checks and builds. Mutagen syncs local changes over SSH; Git is not pushed and GitHub Actions is not involved. [BUILD.md](../BUILD.md) describes direct laptop builds.
 
 ## Setup
 

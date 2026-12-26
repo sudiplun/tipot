@@ -1,6 +1,6 @@
 # AGENTS.md
 
-- Default to remote builds through `./dev`; see [docs/BUILD_MUTAGEN.md](docs/BUILD_MUTAGEN.md). Use [docs/BUILD_LOCAL.md](docs/BUILD_LOCAL.md) for explicitly requested laptop builds.
+- Default to remote builds through `./dev`; see [docs/BUILD_MUTAGEN.md](docs/BUILD_MUTAGEN.md). Use [BUILD.md](BUILD.md) for explicitly requested laptop builds.
 - Copy `mutagen.yml.example` to ignored `mutagen.yml`, set the `beta` endpoint to a local SSH alias and remote project path, then run `./dev setup` once.
 - Use `./dev android`, `./dev android release`, `./dev desktop`, `./dev tipot-core`, or `./dev all`; artifacts download under `build/remote-artifacts/`.
 - Do not modify GitHub Actions workflows unless explicitly requested.
