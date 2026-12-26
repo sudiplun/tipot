@@ -1,6 +1,7 @@
 package com.sudiplun.tipot.core
 
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
@@ -94,12 +95,31 @@ data class BackupResult(val path: String?)
 
 class CoreClient(private val baseUrl: String = "http://127.0.0.1:8787") {
     private val timeoutMillis = 30_000
+    private val networkTimeoutMillis = 150_000
+    private val transferTimeoutMillis = 1_800_000
 
-    private fun request(method: String, path: String, body: JSONObject? = null): String {
+    private fun readTimeout(path: String): Int =
+        when {
+            path.startsWith("/v1/sync/trigger") ||
+                path.startsWith("/v1/media/") ||
+                path.startsWith("/v1/backup/") ||
+                path == "/v1/auth/signout" -> transferTimeoutMillis
+            path.startsWith("/v1/auth/") || path.startsWith("/v1/account/") -> networkTimeoutMillis
+            else -> timeoutMillis
+        }
+
+    private fun request(method: String, path: String, body: JSONObject? = null): String =
+        try {
+            send(method, path, body)
+        } catch (error: SocketTimeoutException) {
+            throw ApiException("The server took too long to answer. Try again.")
+        }
+
+    private fun send(method: String, path: String, body: JSONObject?): String {
         val connection = URL(baseUrl + path).openConnection() as HttpURLConnection
         connection.requestMethod = method
         connection.connectTimeout = timeoutMillis
-        connection.readTimeout = timeoutMillis
+        connection.readTimeout = readTimeout(path)
         connection.setRequestProperty("Accept", "application/json")
         if (body != null) {
             connection.doOutput = true
