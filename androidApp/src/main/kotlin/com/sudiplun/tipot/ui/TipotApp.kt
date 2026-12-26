@@ -168,6 +168,7 @@ fun TipotApp(coreError: String?) {
                                 accountFlowOpen = true
                                 reload++
                             },
+                            onAccountChanged = { reload++ },
                         )
                 }
             }
