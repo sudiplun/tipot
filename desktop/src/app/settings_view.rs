@@ -121,6 +121,7 @@ impl TipotApp {
                                     setting("Theme", "").child(
                                         segmented().children(
                                             [
+                                                ("system", "System"),
                                                 ("dark", "Dark"),
                                                 ("light", "Light"),
                                                 ("amoled", "Black"),

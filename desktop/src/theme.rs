@@ -1,24 +1,27 @@
-use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 
-use gpui::{Pixels, Rgba, px, rgb};
+use gpui::{Pixels, Rgba, WindowAppearance, px, rgb};
 
 pub const DARK: u8 = 0;
 pub const LIGHT: u8 = 1;
 pub const AMOLED: u8 = 2;
+pub const SYSTEM: u8 = 3;
 
 pub const PALETTE: [&str; 12] = [
     "#06b6d4", "#0ea5e9", "#3b82f6", "#6366f1", "#8b5cf6", "#ec4899", "#14b8a6", "#22c55e",
     "#84cc16", "#eab308", "#f97316", "#ef4444",
 ];
 
-static MODE: AtomicU8 = AtomicU8::new(DARK);
+static MODE: AtomicU8 = AtomicU8::new(SYSTEM);
+static SYSTEM_LIGHT: AtomicBool = AtomicBool::new(false);
 static FONT_PERCENT: AtomicU32 = AtomicU32::new(100);
 
 pub fn set_mode(name: &str) {
     let mode = match name {
         "light" => LIGHT,
         "amoled" => AMOLED,
-        _ => DARK,
+        "dark" => DARK,
+        _ => SYSTEM,
     };
     MODE.store(mode, Ordering::Relaxed);
 }
@@ -27,7 +30,24 @@ pub fn mode_name() -> &'static str {
     match MODE.load(Ordering::Relaxed) {
         LIGHT => "light",
         AMOLED => "amoled",
-        _ => "dark",
+        DARK => "dark",
+        _ => "system",
+    }
+}
+
+pub fn set_system_appearance(appearance: WindowAppearance) {
+    let light = matches!(
+        appearance,
+        WindowAppearance::Light | WindowAppearance::VibrantLight
+    );
+    SYSTEM_LIGHT.store(light, Ordering::Relaxed);
+}
+
+fn active_mode() -> u8 {
+    match MODE.load(Ordering::Relaxed) {
+        SYSTEM if SYSTEM_LIGHT.load(Ordering::Relaxed) => LIGHT,
+        SYSTEM => DARK,
+        mode => mode,
     }
 }
 
@@ -44,7 +64,7 @@ pub fn text_px(size: f32) -> Pixels {
 }
 
 fn color(dark: u32, light: u32, amoled: u32) -> Rgba {
-    match MODE.load(Ordering::Relaxed) {
+    match active_mode() {
         LIGHT => rgb(light),
         AMOLED => rgb(amoled),
         _ => rgb(dark),
@@ -136,5 +156,27 @@ pub fn parse_hex(value: Option<&str>, fallback: Rgba) -> Rgba {
     match u32::from_str_radix(digits, 16) {
         Ok(value) => rgb(value),
         Err(_) => fallback,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{WindowAppearance, rgb};
+
+    use super::{background, mode_name, set_mode, set_system_appearance};
+
+    #[test]
+    fn follows_the_system_unless_a_theme_is_chosen() {
+        set_mode("system");
+        set_system_appearance(WindowAppearance::Light);
+        assert_eq!(background(), rgb(0xf5fafb));
+        set_system_appearance(WindowAppearance::Dark);
+        assert_eq!(background(), rgb(0x0e1415));
+        set_mode("light");
+        assert_eq!(background(), rgb(0xf5fafb));
+        set_mode("amoled");
+        assert_eq!(background(), rgb(0x000000));
+        set_mode("unknown");
+        assert_eq!(mode_name(), "system");
     }
 }

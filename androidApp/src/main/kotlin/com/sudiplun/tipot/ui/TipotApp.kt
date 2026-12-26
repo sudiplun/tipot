@@ -1,8 +1,12 @@
 package com.sudiplun.tipot.ui
 
 import android.content.Context
+import android.graphics.Color
 import android.os.Build
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -74,6 +78,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
+private val NAVIGATION_SCRIM_LIGHT = Color.argb(0xE6, 0xFF, 0xFF, 0xFF)
+private val NAVIGATION_SCRIM_DARK = Color.argb(0x80, 0x1B, 0x1B, 0x1B)
+
 @Composable
 fun TipotApp(coreError: String?) {
     val client = remember { CoreClient() }
@@ -113,6 +120,14 @@ fun TipotApp(coreError: String?) {
             "light" -> false
             else -> isSystemInDarkTheme()
         }
+    val activity = LocalContext.current as? ComponentActivity
+    LaunchedEffect(darkMode) {
+        activity?.enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { darkMode },
+            navigationBarStyle =
+                SystemBarStyle.auto(NAVIGATION_SCRIM_LIGHT, NAVIGATION_SCRIM_DARK) { darkMode },
+        )
+    }
     val accountReady = step?.kind == "ready"
 
     CompositionLocalProvider(

@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
@@ -61,7 +60,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -134,6 +132,13 @@ private fun authenticate(context: Context, onSuccess: () -> Unit, onFailure: () 
     )
 }
 
+private fun themeLabel(theme: String?): String =
+    when (theme) {
+        "light" -> "Light"
+        "dark" -> "Dark"
+        else -> "System"
+    }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
@@ -146,6 +151,7 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var alert by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var themeMenu by remember { mutableStateOf(false) }
     var timeMenu by remember { mutableStateOf(false) }
     var languagePicker by remember { mutableStateOf(false) }
     var groupPicker by remember { mutableStateOf(false) }
@@ -238,29 +244,30 @@ fun SettingsScreen(
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                SettingsRow(
-                    icon = Icons.Filled.Brightness6,
-                    label = "Theme",
-                    trailing = {
-                        IconButton(
-                            onClick = {
-                                persist {
-                                    saveSetting(client, "theme", if (darkMode) "light" else "dark")
-                                }
+                Box {
+                    SettingsRow(
+                        icon = Icons.Filled.Brightness6,
+                        label = "Theme",
+                        onClick = { themeMenu = true },
+                        trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(themeLabel(settings.theme))
+                                Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
                             }
-                        ) {
-                            Icon(
-                                imageVector =
-                                    if (darkMode) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                                contentDescription = null,
-                                tint = if (darkMode) Color(0xFFFF9800) else Color.Black,
+                        },
+                    )
+                    DropdownMenu(expanded = themeMenu, onDismissRequest = { themeMenu = false }) {
+                        listOf(null, "light", "dark").forEach { theme ->
+                            DropdownMenuItem(
+                                text = { Text(themeLabel(theme)) },
+                                onClick = {
+                                    themeMenu = false
+                                    persist { saveSetting(client, "theme", theme) }
+                                },
                             )
                         }
-                    },
-                    onClick = {
-                        persist { saveSetting(client, "theme", if (darkMode) "light" else "dark") }
-                    },
-                )
+                    }
+                }
                 if (darkMode) {
                     SettingsRow(
                         icon = Icons.Filled.DarkMode,

@@ -36,7 +36,7 @@ The app follows the look of `androidApp` (cyan Material 3 palette, Inter) and ad
 
 ## 2. Colour
 
-Three themes: Dark (default), Light, and Black (`amoled`). Use the role, not the value.
+Three themes: Dark, Light, and Black (`amoled`). The default setting, System, follows the system between Dark and Light while the app runs. Use the role, not the value.
 
 | Role | Dark | Light | Black | Use |
 |---|---|---|---|---|

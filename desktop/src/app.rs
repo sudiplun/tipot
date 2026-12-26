@@ -434,6 +434,11 @@ impl TipotApp {
                 app.refresh(cx);
             }
         });
+        theme::set_system_appearance(window.appearance());
+        let appearance = cx.observe_window_appearance(window, |_, window, cx| {
+            theme::set_system_appearance(window.appearance());
+            cx.notify();
+        });
         let app = Self {
             paths: core_process::paths(),
             core: CoreProcess::new(),
@@ -498,7 +503,7 @@ impl TipotApp {
             hour24: false,
             backup_path: String::new(),
             focus_requested,
-            _subscriptions: vec![activation],
+            _subscriptions: vec![activation, appearance],
         };
         app.watch_core(cx);
         app
