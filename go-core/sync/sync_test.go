@@ -5,12 +5,16 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/sudiplun/tipot-core/crypto"
 	"github.com/sudiplun/tipot-core/store"
+	"github.com/sudiplun/tipot-core/supabase"
 	"github.com/sudiplun/tipot-core/wire"
 )
 
@@ -175,6 +179,39 @@ func TestMapSyncPushFailureRevertsState(t *testing.T) {
 	}
 	if state != int(wire.SyncInitial) {
 		t.Fatalf("row state should be reverted, got %d", state)
+	}
+}
+
+func TestFetchCursorFollowsServerClock(t *testing.T) {
+	serverNow := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	masterKey := bytes.Repeat([]byte{0x40}, 32)
+	incoming := enqueueForTest(t, map[string]any{
+		"id":         "cat-2",
+		"title":      "Inbox",
+		"updated_at": json.Number("200"),
+	}, "category", string(masterKey), "user-1", "device-2")
+	data := changeDataFrom(t, incoming, "user-1", "device-2")
+	delete(data, "server_at")
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Date", serverNow.Format(http.TimeFormat))
+		json.NewEncoder(w).Encode(map[string]any{"category": []any{data}})
+	}))
+	defer backend.Close()
+	db := openTestStore(t)
+	service := &MapSyncService{
+		Crypto: crypto.New(), Changes: db, Preferences: db.Preferences(), Store: db,
+		Remote:    &SupabaseRemoteSyncAPI{Client: supabase.New(backend.URL, "key", nil, nil)},
+		UserID:    "user-1",
+		DeviceID:  "device-1",
+		MasterKey: func() ([]byte, bool) { return masterKey, true },
+		NowISO:    func() string { return "2026-01-01 13:00:00.000000+00" },
+	}
+	if _, err := service.Fetch(); err != nil {
+		t.Fatal(err)
+	}
+	cursor, ok, _ := db.Preferences().Get(wire.PrefLastChangesFetchedAt)
+	if !ok || cursor >= wire.FormatCursor(serverNow) || cursor < wire.FormatCursor(serverNow.Add(-time.Minute)) {
+		t.Fatalf("cursor should sit just before the server clock, got %q", cursor)
 	}
 }
 

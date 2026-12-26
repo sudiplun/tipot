@@ -142,7 +142,11 @@ func NowMillis() int64 {
 }
 
 func NowISO() string {
-	return time.Now().UTC().Format("2006-01-02 15:04:05.000000+00")
+	return FormatCursor(time.Now())
+}
+
+func FormatCursor(at time.Time) string {
+	return at.UTC().Format("2006-01-02 15:04:05.000000+00")
 }
 
 func PushChangeTaskType(table string, thumbnailIsNull bool, itemType *ItemType) SyncChangeTask {

@@ -205,3 +205,15 @@ func TestStorageErrors(t *testing.T) {
 		t.Fatal("delete error = nil")
 	}
 }
+
+func TestUnreachableServerGivesReadableError(t *testing.T) {
+	client := New("http://127.0.0.1:1", "secret-key", nil, nil)
+	_, err := client.Select("keys", "")
+	var networkErr *NetworkError
+	if !errors.As(err, &networkErr) || strings.Contains(err.Error(), "127.0.0.1") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if networkErr.Unwrap() == nil {
+		t.Fatal("cause was lost")
+	}
+}

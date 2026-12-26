@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/sudiplun/tipot-core/store"
 	"github.com/sudiplun/tipot-core/supabase"
@@ -108,8 +110,19 @@ type RemoteSyncAPI interface {
 	FetchChanges(deviceID, lastAt string) (map[string][]json.RawMessage, error)
 }
 
+type ServerCursor interface {
+	FetchCursor() string
+}
+
+const fetchCursorOverlap = 5 * time.Second
+
 type SupabaseRemoteSyncAPI struct {
 	Client *supabase.Client
+	cursor string
+}
+
+func (a *SupabaseRemoteSyncAPI) FetchCursor() string {
+	return a.cursor
 }
 
 func remoteError(body []byte, status int) string {
@@ -140,9 +153,14 @@ func (a *SupabaseRemoteSyncAPI) PushChanges(deviceID string, batches []wire.Tabl
 
 func (a *SupabaseRemoteSyncAPI) FetchChanges(deviceID, lastAt string) (map[string][]json.RawMessage, error) {
 	body := map[string]any{"lastAt": lastAt}
-	status, data, err := a.Client.InvokeFunction("fetch_changes", body, map[string]string{"deviceId": deviceID})
+	started := time.Now()
+	status, data, header, err := a.Client.InvokeFunctionWithHeader("fetch_changes", body, map[string]string{"deviceId": deviceID})
 	if err != nil {
 		return nil, err
+	}
+	a.cursor = ""
+	if serverTime, err := http.ParseTime(header.Get("Date")); err == nil {
+		a.cursor = wire.FormatCursor(serverTime.Add(-time.Since(started) - fetchCursorOverlap))
 	}
 	if status < 200 || status > 299 {
 		return nil, &RemoteSyncError{Status: status, RemoteError: remoteError(data, status)}
@@ -373,6 +391,10 @@ func (a *SupabaseThumbnailAPI) DeleteKeys(changeID string) error {
 func IsNetworkFailure(err error) bool {
 	if err == nil {
 		return false
+	}
+	var requestErr *supabase.NetworkError
+	if errors.As(err, &requestErr) {
+		return true
 	}
 	var netErr net.Error
 	if errors.As(err, &netErr) {

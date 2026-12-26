@@ -269,6 +269,9 @@ func (m *MapSyncService) Fetch() (FetchResult, error) {
 
 	if len(response) > 0 && stillFailing == 0 {
 		cursor := maxServerAt
+		if remote, ok := m.Remote.(ServerCursor); ok && cursor == "" {
+			cursor = remote.FetchCursor()
+		}
 		if cursor == "" {
 			cursor = cursorBeforeFetch
 		}
