@@ -471,6 +471,26 @@ func (s *Store) UpsertChanges(changes []wire.Change) error {
 	return tx.Commit()
 }
 
+func (s *Store) InsertMissingChanges(changes []wire.Change) error {
+	if len(changes) == 0 {
+		return nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, change := range changes {
+		if _, err := tx.Exec(
+			"INSERT INTO change(id, name, data, type, thumbnail, map) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING",
+			change.ID, change.Name, change.Data, change.Type, nullable(change.Thumbnail), nullable(change.Map),
+		); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func (s *Store) UpdateChangeType(id string, task wire.SyncChangeTask) error {
 	_, err := s.db.Exec("UPDATE change SET type = ? WHERE id = ?", int(task), id)
 	return err
@@ -489,6 +509,8 @@ type RowStateUpdate struct {
 
 type ChangeAdvance struct {
 	ID        string
+	Data      string
+	Type      int
 	Table     string
 	RowID     string
 	NextType  *wire.SyncChangeTask
@@ -542,24 +564,43 @@ func (s *Store) AdvanceAll(advances []ChangeAdvance) error {
 	}
 	defer tx.Rollback()
 	for _, advance := range advances {
-		if advance.RowID != "" {
-			table, err := rowStateTable(advance.Table)
-			if err != nil {
-				return err
-			}
-			if _, err := tx.Exec("UPDATE "+table+" SET state = ? WHERE id = ?", int(advance.NextState), advance.RowID); err != nil {
-				return err
-			}
+		advanced, err := advanceChangeTx(tx, advance)
+		if err != nil {
+			return err
 		}
-		if advance.NextType == nil {
-			if _, err := tx.Exec("DELETE FROM change WHERE id = ?", advance.ID); err != nil {
-				return err
-			}
-		} else if _, err := tx.Exec("UPDATE change SET type = ? WHERE id = ?", int(*advance.NextType), advance.ID); err != nil {
+		if !advanced || advance.RowID == "" {
+			continue
+		}
+		table, err := rowStateTable(advance.Table)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec("UPDATE "+table+" SET state = ? WHERE id = ?", int(advance.NextState), advance.RowID); err != nil {
 			return err
 		}
 	}
 	return tx.Commit()
+}
+
+func advanceChangeTx(tx *sql.Tx, advance ChangeAdvance) (bool, error) {
+	var result sql.Result
+	var err error
+	if advance.NextType == nil {
+		result, err = tx.Exec(
+			"DELETE FROM change WHERE id = ? AND data = ? AND type = ?",
+			advance.ID, advance.Data, advance.Type,
+		)
+	} else {
+		result, err = tx.Exec(
+			"UPDATE change SET type = ? WHERE id = ? AND data = ? AND type = ?",
+			int(*advance.NextType), advance.ID, advance.Data, advance.Type,
+		)
+	}
+	if err != nil {
+		return false, err
+	}
+	affected, err := result.RowsAffected()
+	return affected > 0, err
 }
 
 type ServerRow struct {

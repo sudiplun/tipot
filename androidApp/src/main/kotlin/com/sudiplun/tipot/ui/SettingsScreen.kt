@@ -6,6 +6,7 @@ import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -149,6 +150,8 @@ fun SettingsScreen(
     var languagePicker by remember { mutableStateOf(false) }
     var groupPicker by remember { mutableStateOf(false) }
     var groups by remember { mutableStateOf<List<Group>>(emptyList()) }
+
+    BackHandler(onBack = onDismiss)
 
     LaunchedEffect(Unit) {
         runCatching {

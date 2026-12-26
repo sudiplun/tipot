@@ -93,6 +93,8 @@ func TestChangeQueueLifecycle(t *testing.T) {
 	next := wire.Delete
 	if err := s.AdvanceAll([]ChangeAdvance{{
 		ID:        "u1|row1",
+		Data:      change.Data,
+		Type:      int(wire.PushFile),
 		Table:     "category",
 		RowID:     "row1",
 		NextType:  &next,

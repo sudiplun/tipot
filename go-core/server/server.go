@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/sudiplun/tipot-core/auth"
 	"github.com/sudiplun/tipot-core/crypto"
@@ -51,7 +52,12 @@ type Server struct {
 	MediaDir    string
 	mu          sync.Mutex
 	lastStatus  wire.SyncStatus
+	nextRun     *syncRun
+	syncMu      sync.Mutex
+	syncPauses  atomic.Int32
 }
+
+var errSyncPaused = errors.New("sync was interrupted, try again")
 
 func New(config Config) (*Server, error) {
 	db, err := store.Open(config.DBPath)
@@ -240,6 +246,7 @@ func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	defer s.pauseSync()()
 	writeJSON(w, http.StatusOK, s.Account.SignIn(body.Email, body.Password))
 }
 
@@ -251,6 +258,7 @@ func (s *Server) handleGoogle(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	defer s.pauseSync()()
 	writeJSON(w, http.StatusOK, s.Account.SignInWithGoogle(body.IdToken))
 }
 
@@ -260,6 +268,7 @@ func (s *Server) handleSignUp(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	defer s.pauseSync()()
 	writeJSON(w, http.StatusOK, s.Account.SignUp(body.Email, body.Password))
 }
 
@@ -273,6 +282,7 @@ func (s *Server) handleVerify(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
+	defer s.pauseSync()()
 	writeJSON(w, http.StatusOK, s.Account.VerifyOtp(body.Email, body.Token, body.Purpose))
 }
 
@@ -310,7 +320,12 @@ func (s *Server) handleUpdatePassword(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSignOut(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": s.Account.SignOut()})
+	defer s.pauseSync()()
+	ok := s.Account.SignOut()
+	s.mu.Lock()
+	s.lastStatus = wire.SyncStatus{}
+	s.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": ok})
 }
 
 func (s *Server) handleStep(w http.ResponseWriter, r *http.Request) {
@@ -462,7 +477,43 @@ type syncSummary struct {
 	Failed  int `json:"failed"`
 }
 
+type syncRun struct {
+	done    chan struct{}
+	summary syncSummary
+	err     error
+}
+
 func (s *Server) runSyncOnce() (syncSummary, error) {
+	s.mu.Lock()
+	if run := s.nextRun; run != nil {
+		s.mu.Unlock()
+		<-run.done
+		return run.summary, run.err
+	}
+	run := &syncRun{done: make(chan struct{})}
+	s.nextRun = run
+	s.mu.Unlock()
+
+	s.syncMu.Lock()
+	defer s.syncMu.Unlock()
+	defer close(run.done)
+	s.mu.Lock()
+	s.nextRun = nil
+	s.mu.Unlock()
+	run.summary, run.err = s.syncCycle()
+	return run.summary, run.err
+}
+
+func (s *Server) pauseSync() func() {
+	s.syncPauses.Add(1)
+	s.syncMu.Lock()
+	return func() {
+		s.syncPauses.Add(-1)
+		s.syncMu.Unlock()
+	}
+}
+
+func (s *Server) syncCycle() (syncSummary, error) {
 	userID, deviceID, ok, err := s.session()
 	if err != nil {
 		return syncSummary{}, err
@@ -471,6 +522,9 @@ func (s *Server) runSyncOnce() (syncSummary, error) {
 		return syncSummary{}, errors.New("not signed in")
 	}
 	masterKey := func() ([]byte, bool) {
+		if s.syncPauses.Load() > 0 {
+			return nil, false
+		}
 		key, ok, err := s.Keys.MasterKey(userID)
 		if err != nil || !ok {
 			return nil, false
@@ -478,100 +532,109 @@ func (s *Server) runSyncOnce() (syncSummary, error) {
 		return key, true
 	}
 	if _, ok := masterKey(); !ok {
+		if s.syncPauses.Load() > 0 {
+			return syncSummary{}, errSyncPaused
+		}
 		return syncSummary{}, errors.New("no master key")
 	}
-	status := wire.SyncStatus{Running: true}
-	s.mu.Lock()
 	count, _ := s.DB.CountChanges()
-	status.PendingChanges = count
-	s.lastStatus = status
+	s.mu.Lock()
+	s.lastStatus.Running = true
+	s.lastStatus.PendingChanges = count
+	s.lastStatus.Error = nil
 	s.mu.Unlock()
 
 	summary := syncSummary{}
-	runErr := func() error {
-		mapSync := &coresync.MapSyncService{
-			Crypto:      s.Crypto,
-			Changes:     s.DB,
-			Remote:      &coresync.SupabaseRemoteSyncAPI{Client: s.Gateway.Client},
-			Preferences: s.Preferences,
-			Store:       s.DB,
-			UserID:      userID,
-			DeviceID:    deviceID,
-			MasterKey:   masterKey,
-		}
+	runErr := s.syncSteps(userID, deviceID, masterKey, &summary)
+	if runErr == nil && s.syncPauses.Load() > 0 {
+		runErr = errSyncPaused
+	}
+
+	count, _ = s.DB.CountChanges()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lastStatus.Running = false
+	s.lastStatus.PendingChanges = count
+	s.lastStatus.Offline = coresync.IsNetworkFailure(runErr)
+	var remoteErr *coresync.RemoteSyncError
+	switch {
+	case runErr == nil:
+		now := wire.NowMillis()
+		s.lastStatus.LastSyncedAt = &now
+	case errors.Is(runErr, errSyncPaused):
+	case errors.As(runErr, &remoteErr):
+		reason := remoteErr.RemoteError
+		s.lastStatus.Error = &reason
+	case s.lastStatus.Offline:
+	default:
+		reason := runErr.Error()
+		s.lastStatus.Error = &reason
+	}
+	return summary, runErr
+}
+
+func (s *Server) syncSteps(userID, deviceID string, masterKey func() ([]byte, bool), summary *syncSummary) error {
+	if err := s.Notes.QueueLocalContent(); err != nil {
+		return err
+	}
+	mapSync := &coresync.MapSyncService{
+		Crypto:      s.Crypto,
+		Changes:     s.DB,
+		Remote:      &coresync.SupabaseRemoteSyncAPI{Client: s.Gateway.Client},
+		Preferences: s.Preferences,
+		Store:       s.DB,
+		UserID:      userID,
+		DeviceID:    deviceID,
+		MasterKey:   masterKey,
+	}
+	for {
 		push, err := mapSync.Push()
 		if err != nil {
 			return err
 		}
-		summary.Pushed = push.Pushed
-		fetch, err := mapSync.Fetch()
-		if err != nil {
-			return err
+		summary.Pushed += push.Pushed
+		if !push.HasMore {
+			break
 		}
-		summary.Applied = fetch.Applied
-		summary.Failed = fetch.Failed
-		files := &coresync.FileService{
-			Crypto:    s.Crypto,
-			Changes:   s.DB,
-			Local:     s.DB,
-			Remote:    &coresync.SupabaseFileAPI{Client: s.Gateway.Client},
-			Files:     coresync.OSFileSystem{},
-			MasterKey: masterKey,
-		}
-		thumbnails := &coresync.ThumbnailService{
-			Crypto:    s.Crypto,
-			Changes:   s.DB,
-			Local:     s.DB,
-			Remote:    &coresync.SupabaseThumbnailAPI{Client: s.Gateway.Client},
-			MasterKey: masterKey,
-		}
-		if _, err := files.Delete(); err != nil {
-			return err
-		}
-		if _, err := thumbnails.Delete(); err != nil {
-			return err
-		}
-		if _, err := thumbnails.Push(); err != nil {
-			return err
-		}
-		if _, err := thumbnails.Fetch(); err != nil {
-			return err
-		}
-		if _, err := files.Push(); err != nil {
-			return err
-		}
-		if _, err := files.Fetch(); err != nil {
-			return err
-		}
-		return nil
-	}()
-
-	s.mu.Lock()
-	s.lastStatus.Running = false
-	if runErr != nil {
-		reason := runErr.Error()
-		var remoteErr *coresync.RemoteSyncError
-		if errors.As(runErr, &remoteErr) {
-			reason = remoteErr.RemoteError
-			s.lastStatus.Error = &reason
-			s.lastStatus.Offline = false
-		} else if coresync.IsNetworkFailure(runErr) {
-			s.lastStatus.Error = nil
-			s.lastStatus.Offline = true
-		} else {
-			s.lastStatus.Error = &reason
-			s.lastStatus.Offline = false
-		}
-	} else {
-		now := wire.NowMillis()
-		s.lastStatus.LastSyncedAt = &now
-		s.lastStatus.Error = nil
-		s.lastStatus.Offline = false
 	}
-	count, _ = s.DB.CountChanges()
-	s.lastStatus.PendingChanges = count
-	s.mu.Unlock()
-	return summary, runErr
+	fetch, err := mapSync.Fetch()
+	if err != nil {
+		return err
+	}
+	summary.Applied = fetch.Applied
+	summary.Failed = fetch.Failed
+	files := &coresync.FileService{
+		Crypto:    s.Crypto,
+		Changes:   s.DB,
+		Local:     s.DB,
+		Remote:    &coresync.SupabaseFileAPI{Client: s.Gateway.Client},
+		Files:     coresync.OSFileSystem{},
+		MasterKey: masterKey,
+	}
+	thumbnails := &coresync.ThumbnailService{
+		Crypto:    s.Crypto,
+		Changes:   s.DB,
+		Local:     s.DB,
+		Remote:    &coresync.SupabaseThumbnailAPI{Client: s.Gateway.Client},
+		MasterKey: masterKey,
+	}
+	if _, err := files.Delete(); err != nil {
+		return err
+	}
+	if _, err := thumbnails.Delete(); err != nil {
+		return err
+	}
+	if _, err := thumbnails.Push(); err != nil {
+		return err
+	}
+	if _, err := thumbnails.Fetch(); err != nil {
+		return err
+	}
+	if _, err := files.Push(); err != nil {
+		return err
+	}
+	_, err = files.Fetch()
+	return err
 }
 
 func (s *Server) handleSyncTrigger(w http.ResponseWriter, r *http.Request) {
@@ -590,6 +653,9 @@ func (s *Server) handleSyncStatus(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	status := s.lastStatus
 	s.mu.Unlock()
+	if count, err := s.DB.CountChanges(); err == nil {
+		status.PendingChanges = count
+	}
 	writeJSON(w, http.StatusOK, status)
 }
 

@@ -45,6 +45,7 @@ type Queue interface {
 	GetChange(id string) (*wire.Change, error)
 	UpsertChange(change wire.Change) error
 	UpsertChanges(changes []wire.Change) error
+	InsertMissingChanges(changes []wire.Change) error
 }
 
 type Service struct {
@@ -331,6 +332,11 @@ func (s *Service) enqueueWithMedia(table string, row map[string]any, deleteTask 
 	}
 	if err := s.Changes.UpsertChange(enqueued.Change); err != nil {
 		return err
+	}
+	if deleteTask == 0 {
+		if err := s.enqueueStarterParent(table, row); err != nil {
+			return err
+		}
 	}
 	if s.OnChanged != nil {
 		s.OnChanged()

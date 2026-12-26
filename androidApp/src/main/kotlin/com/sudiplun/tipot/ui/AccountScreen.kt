@@ -3,6 +3,7 @@ package com.sudiplun.tipot.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,6 +60,7 @@ fun AccountScreen(
     onSignedOut: () -> Unit,
 ) {
     var screen by remember { mutableStateOf("overview") }
+    BackHandler { if (screen == "overview") onDismiss() else screen = "overview" }
     when (screen) {
         "devices" -> DevicesScreen(client, timeFormat, { screen = "overview" })
         "accesskey" -> AccessKeyScreen(client, { screen = "overview" })
@@ -87,21 +89,43 @@ private fun OverviewScreen(
 ) {
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(true) }
-    var failed by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    var signingOut by remember { mutableStateOf(false) }
+    var confirmSignOut by remember { mutableStateOf(false) }
+    var pendingChanges by remember { mutableStateOf(0) }
     var status by remember { mutableStateOf<PlanStatus?>(null) }
     var email by remember { mutableStateOf("") }
 
     fun reload() {
         scope.launch {
             loading = true
-            failed = false
+            failure = null
             runCatching { client.plan() }
                 .onSuccess {
                     status = it
                     email = runCatching { client.email() }.getOrDefault("")
                 }
-                .onFailure { failed = true }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    failure = friendlyError(it.message ?: "Could not fetch details")
+                }
             loading = false
+        }
+    }
+
+    fun askSignOut() {
+        scope.launch {
+            pendingChanges = runCatching { client.syncStatus().pendingChanges }.getOrDefault(0)
+            confirmSignOut = true
+        }
+    }
+
+    fun signOut() {
+        if (signingOut) return
+        signingOut = true
+        scope.launch {
+            runCatching { client.signOut() }.onFailure { if (it is CancellationException) throw it }
+            onSignOut()
         }
     }
 
@@ -117,15 +141,19 @@ private fun OverviewScreen(
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
             when {
-                loading -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-                failed ->
+                loading || signingOut ->
+                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                failure != null ->
                     Column(
                         modifier = Modifier.align(Alignment.Center),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Text("Could not fetch details")
+                        Text(failure.orEmpty())
                         Button(onClick = ::reload) { Text("Retry") }
+                        TextButton(onClick = ::askSignOut) {
+                            Text("Sign Out", color = MaterialTheme.colorScheme.error)
+                        }
                     }
                 else -> {
                     val plan = status
@@ -198,18 +226,38 @@ private fun OverviewScreen(
                             headlineContent = {
                                 Text("Sign Out", color = MaterialTheme.colorScheme.error)
                             },
-                            modifier =
-                                Modifier.clickable {
-                                    scope.launch {
-                                        runCatching { client.signOut() }
-                                        onSignOut()
-                                    }
-                                },
+                            modifier = Modifier.clickable(onClick = ::askSignOut),
                         )
                     }
                 }
             }
         }
+    }
+    if (confirmSignOut) {
+        AlertDialog(
+            onDismissRequest = { confirmSignOut = false },
+            title = { Text("Sign out") },
+            text = {
+                Text(
+                    if (pendingChanges > 0)
+                        "$pendingChanges changes have not synced yet and will be lost. " +
+                            "Your notes will be removed from this device."
+                    else
+                        "Your notes will be removed from this device. Synced notes stay in your account."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmSignOut = false
+                        signOut()
+                    }
+                ) {
+                    Text("Sign Out", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -315,8 +363,8 @@ private fun DevicesScreen(client: CoreClient, timeFormat: String, onBack: () -> 
                             val ok =
                                 runCatching { client.disableDevice(target.id) }.getOrDefault(false)
                             if (ok) {
-                                snackbarHostState.showSnackbar("Device disabled!")
                                 reload()
+                                snackbarHostState.showSnackbar("Device disabled!")
                             } else {
                                 loading = false
                                 snackbarHostState.showSnackbar("Please try again")
@@ -434,11 +482,7 @@ private fun ChangePasswordScreen(client: CoreClient, onBack: () -> Unit) {
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth(),
             )
-            RuleCheckRow("At least 10 characters", password.length >= 10)
-            RuleCheckRow("At least one uppercase letter", password.any { it.isUpperCase() })
-            RuleCheckRow("At least one lowercase letter", password.any { it.isLowerCase() })
-            RuleCheckRow("At least one digit", password.any { it.isDigit() })
-            RuleCheckRow("At least one special character", password.any { !it.isLetterOrDigit() })
+            passwordRules(password).forEach { (label, met) -> RuleCheckRow(label, met) }
             message?.let {
                 Text(
                     it,
@@ -450,6 +494,10 @@ private fun ChangePasswordScreen(client: CoreClient, onBack: () -> Unit) {
                 onClick = {
                     if (password != confirm) {
                         message = "Passwords do not match."
+                        return@Button
+                    }
+                    if (passwordRules(password).any { !it.second }) {
+                        message = "The password does not meet the rules above."
                         return@Button
                     }
                     scope.launch {

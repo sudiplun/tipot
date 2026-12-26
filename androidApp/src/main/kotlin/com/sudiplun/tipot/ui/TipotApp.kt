@@ -2,6 +2,7 @@ package com.sudiplun.tipot.ui
 
 import android.content.Context
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,11 +43,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -59,10 +63,12 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.sudiplun.tipot.BuildConfig
 import com.sudiplun.tipot.core.CoreClient
+import com.sudiplun.tipot.core.Device
 import com.sudiplun.tipot.core.OnboardingStep
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
@@ -77,13 +83,27 @@ fun TipotApp(coreError: String?) {
     var screen by remember { mutableStateOf("home") }
     var loading by remember { mutableStateOf(true) }
     var reload by remember { mutableIntStateOf(0) }
-    var accountFlowOpen by remember { mutableStateOf(false) }
+    var accountFlowOpen by rememberSaveable { mutableStateOf(false) }
+    var stepError by remember { mutableStateOf<String?>(null) }
+    var stepLoading by remember { mutableStateOf(false) }
 
     LaunchedEffect(reload) {
+        stepLoading = true
         coroutineScope {
             launch { runCatching { settings = loadSettings(client) } }
-            launch { runCatching { step = client.step() } }
+            launch {
+                runCatching { client.step() }
+                    .onSuccess {
+                        step = it
+                        stepError = null
+                    }
+                    .onFailure {
+                        if (it is CancellationException) throw it
+                        stepError = friendlyError(it.message ?: "Could not load your account.")
+                    }
+            }
         }
+        stepLoading = false
         loading = false
     }
 
@@ -148,18 +168,24 @@ fun TipotApp(coreError: String?) {
                                 accountFlowOpen = true
                                 reload++
                             },
+                            onAccountChanged = { reload++ },
                         )
                 }
             }
             if (accountFlowOpen && coreError == null) {
                 Dialog(
-                    onDismissRequest = { accountFlowOpen = false },
+                    onDismissRequest = {
+                        accountFlowOpen = false
+                        reload++
+                    },
                     properties = DialogProperties(usePlatformDefaultWidth = false),
                 ) {
                     Surface(modifier = Modifier.fillMaxSize()) {
                         AccountFlow(
                             client = client,
                             step = step,
+                            error = stepError,
+                            loading = stepLoading,
                             onChanged = { reload++ },
                             onClose = {
                                 accountFlowOpen = false
@@ -177,10 +203,23 @@ fun TipotApp(coreError: String?) {
 private fun AccountFlow(
     client: CoreClient,
     step: OnboardingStep?,
+    error: String?,
+    loading: Boolean,
     onChanged: () -> Unit,
     onClose: () -> Unit,
 ) {
+    if (error != null) {
+        AccountScaffold("Account", onClose = onClose) {
+            Text(error, color = MaterialTheme.colorScheme.error)
+            Button(onClick = onChanged, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
+                Text("Retry")
+            }
+            Progress(loading, "Please wait")
+        }
+        return
+    }
     when (step?.kind) {
+        null -> AccountMessage()
         "register_device" -> RegisterDeviceScreen(client, onClose, onChanged)
         "choose_key_type" -> ChooseKeyTypeScreen(client, onClose, onChanged)
         "unlock_password",
@@ -295,14 +334,60 @@ private suspend fun googleIdToken(appContext: Context, serverClientId: String): 
 private fun SignedOutScreen(client: CoreClient, onClose: () -> Unit, onDone: () -> Unit) {
     val appContext = LocalContext.current
     val scope = rememberCoroutineScope()
-    var mode by remember { mutableStateOf("signin") }
-    var email by remember { mutableStateOf("") }
+    var mode by rememberSaveable { mutableStateOf("signin") }
+    var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    var info by remember { mutableStateOf<String?>(null) }
+    var info by rememberSaveable { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        val previous = runCatching { client.email() }.getOrDefault("")
+        if (previous.isNotBlank() && email.isBlank() && mode == "signin") {
+            email = previous
+            info =
+                "Your session has expired. Sign in again to keep syncing. " +
+                    "Changes waiting to sync are kept. " +
+                    "Signing in with a different account replaces the notes on this device."
+        }
+    }
+
+    fun showMode(next: String) {
+        mode = next
+        token = ""
+        message = null
+        info = null
+    }
+
+    fun sendCode(reset: Boolean) {
+        if (busy) return
+        scope.launch {
+            busy = true
+            message = null
+            runCatching {
+                    if (reset) client.sendPasswordResetOtp(email.trim())
+                    else client.resendSignUpOtp(email.trim())
+                }
+                .onSuccess { outcome ->
+                    if (outcome.kind == "success") {
+                        info = "A new code was sent to ${email.trim()}"
+                    } else {
+                        message = authMessage(outcome)
+                    }
+                }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    message = it.message ?: "request failed"
+                }
+            busy = false
+        }
+    }
+
+    BackHandler(enabled = mode != "signin" && mode != "resetPassword") {
+        if (!busy) showMode("signin")
+    }
 
     val title =
         when (mode) {
@@ -347,7 +432,7 @@ private fun SignedOutScreen(client: CoreClient, onClose: () -> Unit, onDone: () 
                                         runCatching { client.signInWithGoogle(idToken) }
                                             .onSuccess { outcome ->
                                                 if (outcome.kind == "success") onDone()
-                                                else message = outcome.reason ?: outcome.kind
+                                                else message = authMessage(outcome)
                                             }
                                             .onFailure {
                                                 if (it is CancellationException) throw it
@@ -358,9 +443,15 @@ private fun SignedOutScreen(client: CoreClient, onClose: () -> Unit, onDone: () 
                                         if (error is CancellationException) throw error
                                         if (error !is GetCredentialCancellationException) {
                                             message =
-                                                if (error is GetCredentialException)
-                                                    "Google sign-in failed: ${error.type}"
-                                                else error.message ?: "Google sign-in failed"
+                                                when (error) {
+                                                    is NoCredentialException ->
+                                                        "No Google account was found on this " +
+                                                            "device. Add one in system settings " +
+                                                            "or sign in with your email."
+                                                    is GetCredentialException ->
+                                                        "Google sign-in failed: ${error.type}"
+                                                    else -> error.message ?: "Google sign-in failed"
+                                                }
                                         }
                                     }
                                 busy = false
@@ -378,21 +469,33 @@ private fun SignedOutScreen(client: CoreClient, onClose: () -> Unit, onDone: () 
                             message = "Passwords do not match."
                             return@Button
                         }
+                        val signingIn = mode == "signin"
                         scope.launch {
                             busy = true
                             message = null
+                            var unconfirmed = false
                             runCatching {
-                                    if (mode == "signin") client.signIn(email.trim(), password)
+                                    if (signingIn) client.signIn(email.trim(), password)
                                     else client.signUp(email.trim(), password)
                                 }
                                 .onSuccess { outcome ->
                                     when (outcome.kind) {
                                         "success" -> onDone()
                                         "confirmation_required" -> {
-                                            mode = "otp"
+                                            showMode("otp")
                                             info = "Enter the code sent to ${email.trim()}"
                                         }
-                                        else -> message = outcome.reason ?: outcome.kind
+                                        else ->
+                                            if (
+                                                signingIn &&
+                                                    outcome.reason
+                                                        .orEmpty()
+                                                        .contains("not confirmed", true)
+                                            ) {
+                                                unconfirmed = true
+                                            } else {
+                                                message = authMessage(outcome)
+                                            }
                                     }
                                 }
                                 .onFailure {
@@ -400,6 +503,11 @@ private fun SignedOutScreen(client: CoreClient, onClose: () -> Unit, onDone: () 
                                     message = it.message ?: "request failed"
                                 }
                             busy = false
+                            if (unconfirmed) {
+                                showMode("otp")
+                                info = "Confirm your email to finish creating your account."
+                                sendCode(false)
+                            }
                         }
                     },
                     enabled = !busy && email.isNotBlank() && password.isNotBlank(),
@@ -409,11 +517,7 @@ private fun SignedOutScreen(client: CoreClient, onClose: () -> Unit, onDone: () 
                 }
                 Progress(busy, "Processing")
                 TextButton(
-                    onClick = {
-                        mode = if (mode == "signin") "signup" else "signin"
-                        message = null
-                        info = null
-                    },
+                    onClick = { showMode(if (mode == "signin") "signup" else "signin") },
                     enabled = !busy,
                 ) {
                     Text(
@@ -422,14 +526,7 @@ private fun SignedOutScreen(client: CoreClient, onClose: () -> Unit, onDone: () 
                     )
                 }
                 if (mode == "signin") {
-                    TextButton(
-                        onClick = {
-                            mode = "forgot"
-                            message = null
-                            info = null
-                        },
-                        enabled = !busy,
-                    ) {
+                    TextButton(onClick = { showMode("forgot") }, enabled = !busy) {
                         Text("Forgot password?")
                     }
                 }
@@ -446,7 +543,7 @@ private fun SignedOutScreen(client: CoreClient, onClose: () -> Unit, onDone: () 
                             runCatching { client.verifyOtp(email.trim(), token.trim(), "SIGN_UP") }
                                 .onSuccess { outcome ->
                                     if (outcome.kind == "success") onDone()
-                                    else message = outcome.reason ?: outcome.kind
+                                    else message = authMessage(outcome)
                                 }
                                 .onFailure {
                                     if (it is CancellationException) throw it
@@ -461,30 +558,8 @@ private fun SignedOutScreen(client: CoreClient, onClose: () -> Unit, onDone: () 
                     Text("Verify")
                 }
                 Progress(busy, "Processing")
-                TextButton(
-                    onClick = {
-                        scope.launch {
-                            runCatching { client.resendSignUpOtp(email.trim()) }
-                                .onSuccess { message = "Code sent again" }
-                                .onFailure {
-                                    if (it is CancellationException) throw it
-                                    message = it.message
-                                }
-                        }
-                    },
-                    enabled = !busy,
-                ) {
-                    Text("Resend code")
-                }
-                TextButton(
-                    onClick = {
-                        mode = "signin"
-                        message = null
-                    },
-                    enabled = !busy,
-                ) {
-                    Text("Cancel")
-                }
+                TextButton(onClick = { sendCode(false) }, enabled = !busy) { Text("Resend code") }
+                TextButton(onClick = { showMode("signin") }, enabled = !busy) { Text("Cancel") }
             }
             "forgot" -> {
                 AuthField(email, { email = it }, "Email", keyboardType = KeyboardType.Email)
@@ -497,10 +572,10 @@ private fun SignedOutScreen(client: CoreClient, onClose: () -> Unit, onDone: () 
                             runCatching { client.sendPasswordResetOtp(email.trim()) }
                                 .onSuccess { outcome ->
                                     if (outcome.kind == "success") {
-                                        mode = "resetOtp"
+                                        showMode("resetOtp")
                                         info = "Enter the code sent to ${email.trim()}"
                                     } else {
-                                        message = outcome.reason ?: outcome.kind
+                                        message = authMessage(outcome)
                                     }
                                 }
                                 .onFailure {
@@ -516,15 +591,7 @@ private fun SignedOutScreen(client: CoreClient, onClose: () -> Unit, onDone: () 
                     Text("Send reset code")
                 }
                 Progress(busy, "Processing")
-                TextButton(
-                    onClick = {
-                        mode = "signin"
-                        message = null
-                    },
-                    enabled = !busy,
-                ) {
-                    Text("Cancel")
-                }
+                TextButton(onClick = { showMode("signin") }, enabled = !busy) { Text("Cancel") }
             }
             "resetOtp" -> {
                 info?.let { Text(text = it, style = MaterialTheme.typography.bodyMedium) }
@@ -540,10 +607,11 @@ private fun SignedOutScreen(client: CoreClient, onClose: () -> Unit, onDone: () 
                                 }
                                 .onSuccess { outcome ->
                                     if (outcome.kind == "success") {
-                                        mode = "resetPassword"
-                                        message = null
+                                        password = ""
+                                        confirm = ""
+                                        showMode("resetPassword")
                                     } else {
-                                        message = outcome.reason ?: outcome.kind
+                                        message = authMessage(outcome)
                                     }
                                 }
                                 .onFailure {
@@ -559,30 +627,8 @@ private fun SignedOutScreen(client: CoreClient, onClose: () -> Unit, onDone: () 
                     Text("Verify code")
                 }
                 Progress(busy, "Processing")
-                TextButton(
-                    onClick = {
-                        scope.launch {
-                            runCatching { client.sendPasswordResetOtp(email.trim()) }
-                                .onSuccess { message = "Code sent again" }
-                                .onFailure {
-                                    if (it is CancellationException) throw it
-                                    message = it.message
-                                }
-                        }
-                    },
-                    enabled = !busy,
-                ) {
-                    Text("Resend code")
-                }
-                TextButton(
-                    onClick = {
-                        mode = "signin"
-                        message = null
-                    },
-                    enabled = !busy,
-                ) {
-                    Text("Cancel")
-                }
+                TextButton(onClick = { sendCode(true) }, enabled = !busy) { Text("Resend code") }
+                TextButton(onClick = { showMode("signin") }, enabled = !busy) { Text("Cancel") }
             }
             "resetPassword" -> {
                 AuthField(password, { password = it }, "New password", password = true)
@@ -607,14 +653,12 @@ private fun SignedOutScreen(client: CoreClient, onClose: () -> Unit, onDone: () 
                             runCatching { client.updatePassword(password) }
                                 .onSuccess { outcome ->
                                     if (outcome.kind == "success") {
-                                        mode = "signin"
                                         password = ""
                                         confirm = ""
-                                        token = ""
-                                        message = null
-                                        info = "Password updated. Sign in."
+                                        showMode("signin")
+                                        onDone()
                                     } else {
-                                        message = outcome.reason ?: "Could not update password."
+                                        message = authMessage(outcome)
                                     }
                                 }
                                 .onFailure {
@@ -644,6 +688,17 @@ private fun RegisterDeviceScreen(client: CoreClient, onClose: () -> Unit, onDone
     var title by remember { mutableStateOf(Build.MODEL ?: "Android device") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var devices by remember { mutableStateOf<List<Device>>(emptyList()) }
+    var pending by remember { mutableStateOf<Device?>(null) }
+
+    suspend fun loadDevices() {
+        runCatching { client.devices() }
+            .onSuccess { list -> devices = list.filter { it.status == 1 } }
+            .onFailure {
+                if (it is CancellationException) throw it
+                message = friendlyError(it.message ?: "Could not load your devices.")
+            }
+    }
 
     AccountScaffold("Register device", onClose = onClose) {
         Text(
@@ -661,9 +716,11 @@ private fun RegisterDeviceScreen(client: CoreClient, onClose: () -> Unit, onDone
                         .onSuccess { outcome ->
                             when (outcome.kind) {
                                 "success" -> onDone()
-                                "device_limit_exceeded" ->
-                                    message = "Device limit reached. Remove a device first."
-                                else -> message = outcome.reason ?: outcome.kind
+                                "device_limit_exceeded" -> {
+                                    message = authMessage(outcome)
+                                    loadDevices()
+                                }
+                                else -> message = authMessage(outcome)
                             }
                         }
                         .onFailure {
@@ -679,6 +736,52 @@ private fun RegisterDeviceScreen(client: CoreClient, onClose: () -> Unit, onDone
             Text("Continue")
         }
         Progress(busy, "Please wait")
+        devices.forEach { device ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(device.title.ifBlank { "Device" }, modifier = Modifier.weight(1f))
+                TextButton(onClick = { pending = device }, enabled = !busy) {
+                    Text("Remove", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+    }
+    pending?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text("Remove device") },
+            text = {
+                Text(
+                    "${target.title.ifBlank { "This device" }} will stop syncing with your account."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pending = null
+                        scope.launch {
+                            busy = true
+                            message = null
+                            runCatching { client.disableDevice(target.id) }
+                                .onSuccess { ok ->
+                                    if (ok) loadDevices()
+                                    else message = "Could not remove the device. Try again."
+                                }
+                                .onFailure {
+                                    if (it is CancellationException) throw it
+                                    message = friendlyError(it.message ?: "request failed")
+                                }
+                            busy = false
+                        }
+                    }
+                ) {
+                    Text("Remove", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -694,6 +797,11 @@ private fun ChooseKeyTypeScreen(client: CoreClient, onClose: () -> Unit, onDone:
     var confirm by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+
+    suspend fun keyCreationFailed(reason: String) {
+        val kind = runCatching { client.step().kind }.getOrNull()
+        if (kind != null && kind != "choose_key_type") onDone() else message = reason
+    }
 
     when {
         words != null ->
@@ -756,17 +864,21 @@ private fun ChooseKeyTypeScreen(client: CoreClient, onClose: () -> Unit, onDone:
                             message = "Passwords do not match."
                             return@Button
                         }
+                        if (passwordRules(password).any { !it.second }) {
+                            message = "The password does not meet the rules above."
+                            return@Button
+                        }
                         scope.launch {
                             busy = true
                             message = null
                             runCatching { client.createPasswordKey(password) }
                                 .onSuccess { ok ->
                                     if (ok) onDone()
-                                    else message = "Could not create the password key"
+                                    else keyCreationFailed("Could not create the password key.")
                                 }
                                 .onFailure {
                                     if (it is CancellationException) throw it
-                                    message = it.message ?: "request failed"
+                                    keyCreationFailed(it.message ?: "request failed")
                                 }
                             busy = false
                         }
@@ -816,7 +928,7 @@ private fun ChooseKeyTypeScreen(client: CoreClient, onClose: () -> Unit, onDone:
                                 .onSuccess { words = it }
                                 .onFailure {
                                     if (it is CancellationException) throw it
-                                    message = it.message ?: "request failed"
+                                    keyCreationFailed(it.message ?: "request failed")
                                 }
                             busy = false
                         }
@@ -864,7 +976,10 @@ private fun UnlockScreen(
 
     AccountScaffold(if (passwordMode) "Unlock password" else "Access key", onClose = onClose) {
         Text(
-            if (passwordMode) "Enter your account password." else "Enter your 24 access key words.",
+            if (passwordMode)
+                "Enter the password that protects your encryption key. " +
+                    "It can be different from your sign-in password."
+            else "Enter your 24 access key words.",
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -877,6 +992,11 @@ private fun UnlockScreen(
                 label = { Text("Enter your 24 word phrase") },
                 placeholder = { Text("Enter your recovery phrase here") },
                 minLines = 3,
+                keyboardOptions =
+                    KeyboardOptions(
+                        capitalization = KeyboardCapitalization.None,
+                        autoCorrectEnabled = false,
+                    ),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -896,7 +1016,9 @@ private fun UnlockScreen(
                         }
                         .onSuccess { ok ->
                             if (ok) onDone()
-                            else message = "Unlock failed. Check your secret and try again."
+                            else if (passwordMode)
+                                message = "This password is not correct. Try again."
+                            else message = "These words are not correct. Check them and try again."
                         }
                         .onFailure {
                             if (it is CancellationException) throw it

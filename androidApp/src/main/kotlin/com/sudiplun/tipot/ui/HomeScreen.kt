@@ -10,6 +10,7 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
@@ -112,6 +113,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
@@ -140,6 +142,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.sudiplun.tipot.core.Category
 import com.sudiplun.tipot.core.CoreClient
 import com.sudiplun.tipot.core.Group
@@ -153,6 +158,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -160,6 +166,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
+
+private const val AUTO_SYNC_GAP_MILLIS = 8_000L
+private const val AUTO_SYNC_INTERVAL_MILLIS = 60_000L
 
 private data class HomeEntryUi(
     val kind: String,
@@ -225,6 +234,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenAccount: () -> Unit,
     onOpenAccountFlow: () -> Unit,
+    onAccountChanged: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -279,11 +289,15 @@ fun HomeScreen(
     var goToDateOpen by remember { mutableStateOf(false) }
     var autoOpened by remember { mutableStateOf(false) }
     var autoSyncAt by remember { mutableStateOf(0L) }
+    var autoSyncPending by remember { mutableStateOf(false) }
+    var autoSyncJob by remember { mutableStateOf<Job?>(null) }
+    var wasReady by remember { mutableStateOf(accountReady) }
     var groupPreviews by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var categoryGroupCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
 
     val online = rememberOnline(context)
     val offline = !online || status?.offline == true
+    val canSync by rememberUpdatedState(accountReady && online)
     val showDateTime = selectedGroup?.let { groupShowDateTime(it.data) } ?: true
     val noteBorder = selectedGroup?.let { groupNoteBorder(it.data) } ?: true
     val taskMode = selectedGroup?.let { groupTaskMode(it.data) } ?: false
@@ -362,12 +376,27 @@ fun HomeScreen(
         }
     }
 
-    fun autoSync() {
-        if (!accountReady || offline) return
-        val now = System.currentTimeMillis()
-        if (now - autoSyncAt < 8000) return
-        autoSyncAt = now
-        scope.launch { runCatching { client.triggerSync() }.onSuccess { runCatching { reload() } } }
+    fun autoSync(skipRecent: Boolean = false) {
+        if (!canSync) return
+        if (skipRecent && System.currentTimeMillis() - autoSyncAt < AUTO_SYNC_GAP_MILLIS) return
+        autoSyncPending = true
+        if (autoSyncJob?.isActive == true) return
+        autoSyncJob =
+            scope.launch {
+                while (autoSyncPending) {
+                    val wait = autoSyncAt + AUTO_SYNC_GAP_MILLIS - System.currentTimeMillis()
+                    if (wait > 0) delay(wait.coerceAtMost(AUTO_SYNC_GAP_MILLIS))
+                    autoSyncPending = false
+                    if (!canSync) break
+                    autoSyncAt = System.currentTimeMillis()
+                    runCatching { client.triggerSync() }
+                        .onSuccess { runCatching { reload() } }
+                        .onFailure {
+                            if (it is CancellationException) throw it
+                            onAccountChanged()
+                        }
+                }
+            }
     }
 
     fun runAction(done: (() -> Unit)? = null, action: suspend () -> Unit) {
@@ -393,13 +422,15 @@ fun HomeScreen(
     fun triggerManualSync() {
         if (manualSyncing) return
         manualSyncing = true
+        autoSyncAt = System.currentTimeMillis()
         scope.launch {
             try {
                 runCatching { client.triggerSync() }
                     .onSuccess { message = null }
                     .onFailure {
                         if (it is CancellationException) throw it
-                        message = it.message ?: "sync failed"
+                        message = friendlyError(it.message ?: "sync failed")
+                        onAccountChanged()
                     }
                 runCatching { reload() }
             } finally {
@@ -417,7 +448,21 @@ fun HomeScreen(
                 message = it.message ?: "cannot load notes"
             }
         busy = false
-        autoSync()
+        autoSync(skipRecent = true)
+    }
+
+    LaunchedEffect(accountReady) {
+        if (accountReady && !wasReady) triggerManualSync()
+        wasReady = accountReady
+    }
+
+    LaunchedEffect(context) {
+        (context as? LifecycleOwner)?.lifecycle?.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                if (!reorderMode) autoSync(skipRecent = true)
+                delay(AUTO_SYNC_INTERVAL_MILLIS)
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -501,31 +546,34 @@ fun HomeScreen(
         selectedIds = if (item.id in selectedIds) selectedIds - item.id else selectedIds + item.id
     }
 
+    fun showMedia(item: NoteItem) {
+        val info = mediaInfo(item.data)
+        val path = info?.path
+        when {
+            path == null -> message = "File is not available yet"
+            item.type == ITEM_DOCUMENT -> openDocument(context, path, info.mime)
+            else -> viewingItem = item
+        }
+    }
+
     fun openMedia(item: NoteItem) {
         val info = mediaInfo(item.data)
         val path = info?.path
-        if (item.state == 50) {
-            if (path == null || info?.name == null) {
-                message = "File is not available yet"
-                return
-            }
-            runAction(
-                action = {
-                    val ok = client.mediaDownload(item.id, info.name, path)
-                    if (!ok) throw IllegalStateException("File is not available yet")
-                },
-                done = { viewingItem = item.copy(state = 40) },
-            )
+        if (item.state != 50 && !mediaFileMissing(item)) {
+            showMedia(item)
             return
         }
-        if (path == null) {
+        if (path == null || info.name == null) {
             message = "File is not available yet"
             return
         }
-        when (item.type) {
-            ITEM_DOCUMENT -> openDocument(context, path, info?.mime)
-            else -> viewingItem = item
-        }
+        runAction(
+            action = {
+                val ok = client.mediaDownload(item.id, info.name, path)
+                if (!ok) throw IllegalStateException("File is not available yet")
+            },
+            done = { showMedia(item.copy(state = 40)) },
+        )
     }
 
     fun openOrEdit(item: NoteItem) {
@@ -592,6 +640,7 @@ fun HomeScreen(
                     replyingTo = null
                     reload()
                 }
+                .onSuccess { autoSync() }
                 .onFailure {
                     if (it is CancellationException) throw it
                     message = it.message ?: "upload failed"
@@ -623,6 +672,7 @@ fun HomeScreen(
                     file.delete()
                     reload()
                 }
+                .onSuccess { autoSync() }
                 .onFailure {
                     if (it is CancellationException) throw it
                     message = it.message ?: "upload failed"
@@ -648,6 +698,7 @@ fun HomeScreen(
                     selectedGroup = updated
                     reload()
                 }
+                .onSuccess { autoSync() }
                 .onFailure {
                     if (it is CancellationException) throw it
                     message = it.message ?: "request failed"
@@ -683,6 +734,7 @@ fun HomeScreen(
                     level = "items"
                     reload()
                 }
+                .onSuccess { autoSync() }
                 .onFailure {
                     if (it is CancellationException) throw it
                     message = it.message ?: "request failed"
@@ -724,6 +776,7 @@ fun HomeScreen(
                     selectedIds = emptySet()
                     reload()
                 }
+                .onSuccess { autoSync() }
                 .onFailure {
                     if (it is CancellationException) throw it
                     message = it.message ?: "request failed"
@@ -767,6 +820,38 @@ fun HomeScreen(
                 PackageManager.PERMISSION_GRANTED
         if (granted) recordingOpen = true
         else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    fun leaveLevel() {
+        if (level == "items") {
+            selectedGroup = null
+            if (openedFromHome) {
+                selectedCategory = null
+                openedFromHome = false
+                level = "categories"
+            } else {
+                level = "groups"
+            }
+        } else {
+            selectedCategory = null
+            level = "categories"
+        }
+    }
+
+    fun navigateBack() {
+        when {
+            reorderMode -> reorderMode = false
+            selectedIds.isNotEmpty() -> selectedIds = emptySet()
+            collection != null -> collection = null
+            else -> leaveLevel()
+        }
+    }
+
+    BackHandler(
+        enabled =
+            reorderMode || selectedIds.isNotEmpty() || collection != null || level != "categories"
+    ) {
+        navigateBack()
     }
 
     val title =
@@ -839,26 +924,7 @@ fun HomeScreen(
                             Text("\u2190", style = MaterialTheme.typography.titleLarge)
                         }
                     } else if (level != "categories") {
-                        IconButton(
-                            onClick = {
-                                when (level) {
-                                    "items" -> {
-                                        selectedGroup = null
-                                        if (openedFromHome) {
-                                            selectedCategory = null
-                                            openedFromHome = false
-                                            level = "categories"
-                                        } else {
-                                            level = "groups"
-                                        }
-                                    }
-                                    "groups" -> {
-                                        selectedCategory = null
-                                        level = "categories"
-                                    }
-                                }
-                            }
-                        ) {
+                        IconButton(onClick = { leaveLevel() }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                         }
                     }
@@ -1088,7 +1154,7 @@ fun HomeScreen(
             if (manualSyncing) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
-            val syncMessage = message ?: status?.error
+            val syncMessage = message ?: status?.error?.let(::friendlyError)
             syncMessage?.let {
                 Text(
                     text = it,
@@ -2602,6 +2668,8 @@ private fun NoteCard(
     val task = item.type == ITEM_TASK || item.type == ITEM_COMPLETED_TASK
     val media = mediaInfo(item.data)
     val contact = contactInfo(item.data)
+    val needsDownload =
+        remember(item.state, item.data) { item.state == 50 || mediaFileMissing(item) }
     val reply = remember(item.data) { replyInfo(item.data) }
     val thumbnail =
         remember(item.thumbnail, media?.path) {
@@ -2723,7 +2791,7 @@ private fun NoteCard(
                             )
                         }
                     }
-                    if (item.state == 50) {
+                    if (needsDownload) {
                         Text(
                             "Download",
                             style = MaterialTheme.typography.labelSmall,

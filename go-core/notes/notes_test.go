@@ -241,3 +241,49 @@ func TestValidationAndQueuedPayload(t *testing.T) {
 		t.Fatal("change data missing")
 	}
 }
+
+func TestStarterContentStaysLocalUntilUsed(t *testing.T) {
+	service, db, _ := newTestService(t)
+	if _, err := service.SeedDefaults(); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.QueueLocalContent(); err != nil {
+		t.Fatal(err)
+	}
+	if count, _ := db.CountChanges(); count != 0 {
+		t.Fatalf("untouched starter content queued %d changes", count)
+	}
+	var groupID, categoryID string
+	if err := db.DB().QueryRow("SELECT id, category_id FROM itemgroup WHERE title = 'Fitness'").Scan(&groupID, &categoryID); err != nil {
+		t.Fatal(err)
+	}
+	item, err := service.CreateItem(groupID, "Stretch", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{item["id"].(string), groupID, categoryID} {
+		if change, _ := db.GetChange("user-1|" + id); change == nil {
+			t.Fatalf("row %s was not queued", id)
+		}
+	}
+	if count, _ := db.CountChanges(); count != 3 {
+		t.Fatalf("queued %d changes", count)
+	}
+}
+
+func TestQueueLocalContentKeepsPendingChanges(t *testing.T) {
+	service, db, _ := newTestService(t)
+	category, err := service.CreateCategory("Work", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	changeID := "user-1|" + category["id"].(string)
+	before, _ := db.GetChange(changeID)
+	if err := service.QueueLocalContent(); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := db.GetChange(changeID)
+	if after == nil || after.Data != before.Data {
+		t.Fatal("pending change was replaced")
+	}
+}

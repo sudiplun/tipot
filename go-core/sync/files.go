@@ -75,9 +75,7 @@ func (f *FileService) Push() (bool, error) {
 			f.reportError("pushFiles|"+file.ID, err)
 			continue
 		}
-		if change, err := f.Changes.GetChange(file.ChangeID); err == nil && change != nil {
-			f.advance(*change, true)
-		}
+		f.advanceUploaded(file.ChangeID)
 	}
 	pending, err := f.Local.PendingUploads()
 	if err != nil {
@@ -292,9 +290,7 @@ func (f *FileService) pushFile(file FileRow) {
 		return
 	}
 	if server.UploadedAt > 0 {
-		if change, err := f.Changes.GetChange(file.ChangeID); err == nil && change != nil {
-			f.advance(*change, true)
-		}
+		f.advanceUploaded(file.ChangeID)
 		return
 	}
 	plain, err := f.Files.Read(file.Path)
@@ -327,9 +323,7 @@ func (f *FileService) pushFile(file FileRow) {
 		f.reportError("pushFile|"+fileName, err)
 		return
 	}
-	if change, err := f.Changes.GetChange(file.ChangeID); err == nil && change != nil {
-		f.advance(*change, true)
-	}
+	f.advanceUploaded(file.ChangeID)
 }
 
 func (f *FileService) fetchOne(change wire.Change) (bool, error) {
@@ -408,23 +402,15 @@ func (f *FileService) markDownloadable(change wire.Change) {
 }
 
 func (f *FileService) advance(change wire.Change, updateState bool) {
-	current, ok := wire.SyncChangeTaskFromValue(change.Type)
-	if !ok {
+	advanceMediaChange(f.Changes, change, updateState)
+}
+
+func (f *FileService) advanceUploaded(changeID string) {
+	change, err := f.Changes.GetChange(changeID)
+	if err != nil || change == nil || change.Type != int(wire.PushFile) {
 		return
 	}
-	next := wire.NextTaskType(current)
-	if updateState {
-		_, rowID, ok := splitChangeID(change.ID)
-		if !ok {
-			return
-		}
-		_ = f.Local.SetRowState(change.Name, rowID, wire.NextSyncState(current))
-	}
-	if next == wire.Delete {
-		_ = f.Changes.DeleteChange(change.ID)
-	} else {
-		_ = f.Changes.UpdateChangeType(change.ID, next)
-	}
+	f.advance(*change, true)
 }
 
 func (f *FileService) decryptFileKey(keyCipher, keyNonce string) ([]byte, bool) {

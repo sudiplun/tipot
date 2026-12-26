@@ -5,12 +5,16 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/sudiplun/tipot-core/crypto"
 	"github.com/sudiplun/tipot-core/store"
+	"github.com/sudiplun/tipot-core/supabase"
 	"github.com/sudiplun/tipot-core/wire"
 )
 
@@ -28,9 +32,13 @@ type fakeRemoteSync struct {
 	pushed   []wire.TableChanges
 	response map[string][]json.RawMessage
 	err      error
+	onPush   func()
 }
 
 func (f *fakeRemoteSync) PushChanges(deviceID string, batches []wire.TableChanges) error {
+	if f.onPush != nil {
+		f.onPush()
+	}
 	if f.err != nil {
 		return f.err
 	}
@@ -174,9 +182,79 @@ func TestMapSyncPushFailureRevertsState(t *testing.T) {
 	}
 }
 
+func TestFetchCursorFollowsServerClock(t *testing.T) {
+	serverNow := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	masterKey := bytes.Repeat([]byte{0x40}, 32)
+	incoming := enqueueForTest(t, map[string]any{
+		"id":         "cat-2",
+		"title":      "Inbox",
+		"updated_at": json.Number("200"),
+	}, "category", string(masterKey), "user-1", "device-2")
+	data := changeDataFrom(t, incoming, "user-1", "device-2")
+	delete(data, "server_at")
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Date", serverNow.Format(http.TimeFormat))
+		json.NewEncoder(w).Encode(map[string]any{"category": []any{data}})
+	}))
+	defer backend.Close()
+	db := openTestStore(t)
+	service := &MapSyncService{
+		Crypto: crypto.New(), Changes: db, Preferences: db.Preferences(), Store: db,
+		Remote:    &SupabaseRemoteSyncAPI{Client: supabase.New(backend.URL, "key", nil, nil)},
+		UserID:    "user-1",
+		DeviceID:  "device-1",
+		MasterKey: func() ([]byte, bool) { return masterKey, true },
+		NowISO:    func() string { return "2026-01-01 13:00:00.000000+00" },
+	}
+	if _, err := service.Fetch(); err != nil {
+		t.Fatal(err)
+	}
+	cursor, ok, _ := db.Preferences().Get(wire.PrefLastChangesFetchedAt)
+	if !ok || cursor >= wire.FormatCursor(serverNow) || cursor < wire.FormatCursor(serverNow.Add(-time.Minute)) {
+		t.Fatalf("cursor should sit just before the server clock, got %q", cursor)
+	}
+}
+
+func TestMapSyncPushKeepsEditMadeDuringPush(t *testing.T) {
+	db := openTestStore(t)
+	masterKey := bytes.Repeat([]byte{0x40}, 32)
+	build := func(title, updatedAt string) wire.Change {
+		return enqueueForTest(t, map[string]any{
+			"id":         "cat-1",
+			"title":      title,
+			"updated_at": json.Number(updatedAt),
+		}, "category", string(masterKey), "user-1", "device-1")
+	}
+	if err := db.UpsertChange(build("First", "100")); err != nil {
+		t.Fatal(err)
+	}
+	edited := build("Second", "200")
+	remote := &fakeRemoteSync{onPush: func() { _ = db.UpsertChange(edited) }}
+	service := &MapSyncService{
+		Crypto: crypto.New(), Changes: db, Remote: remote, Preferences: db.Preferences(), Store: db,
+		UserID: "user-1", DeviceID: "device-1",
+		MasterKey: func() ([]byte, bool) { return masterKey, true },
+	}
+	if _, err := service.Push(); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := db.GetChange(edited.ID)
+	if err != nil || loaded == nil || loaded.Data != edited.Data {
+		t.Fatalf("edit made during push was dropped: %+v, %v", loaded, err)
+	}
+	remote.onPush = nil
+	if _, err := service.Push(); err != nil {
+		t.Fatal(err)
+	}
+	if count, _ := db.CountChanges(); count != 0 {
+		t.Fatalf("queue should drain on the next push, got %d", count)
+	}
+}
+
 type fakeFileRemote struct {
-	rows    map[string]*FileRow
-	storage map[string][]byte
+	rows     map[string]*FileRow
+	storage  map[string][]byte
+	onUpload func()
 }
 
 func newFakeFileRemote() *fakeFileRemote {
@@ -184,6 +262,9 @@ func newFakeFileRemote() *fakeFileRemote {
 }
 
 func (f *fakeFileRemote) Upload(userID, fileName string, cipher []byte) error {
+	if f.onUpload != nil {
+		f.onUpload()
+	}
 	f.storage[userID+"/"+fileName] = append([]byte{}, cipher...)
 	return nil
 }
@@ -298,6 +379,48 @@ func TestFileServicePushAndFetch(t *testing.T) {
 	}
 	if loaded, _ := db.GetChange(fetchChange.ID); loaded != nil {
 		t.Fatal("fetch file change should be drained")
+	}
+}
+
+func TestFileServicePushKeepsEditMadeDuringUpload(t *testing.T) {
+	db := openTestStore(t)
+	masterKey := bytes.Repeat([]byte{0x41}, 32)
+	path := filepath.Join(t.TempDir(), "note.bin")
+	if err := os.WriteFile(path, []byte("content"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	change := wire.Change{
+		ID: "user-1|item-1", Name: "item", Data: `{"v":1}`, Type: int(wire.PushFile),
+		Map: strPtr(`{"path":"` + path + `","name":"note.bin"}`),
+	}
+	if err := db.UpsertChange(change); err != nil {
+		t.Fatal(err)
+	}
+	edited := change
+	edited.Data = `{"v":2}`
+	edited.Type = int(wire.PushMapFile)
+	remote := newFakeFileRemote()
+	remote.onUpload = func() { _ = db.UpsertChange(edited) }
+	service := &FileService{
+		Crypto: crypto.New(), Changes: db, Local: db, Remote: remote, Files: OSFileSystem{},
+		MasterKey: func() ([]byte, bool) { return masterKey, true },
+	}
+	if _, err := service.Push(); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := db.GetChange(change.ID)
+	if err != nil || loaded == nil || loaded.Type != int(wire.PushMapFile) || loaded.Data != edited.Data {
+		t.Fatalf("edit made during upload was dropped: %+v, %v", loaded, err)
+	}
+}
+
+func TestFileSystemWriteCreatesMissingFolder(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ntsmedia", "image", "photo.jpg")
+	if err := (OSFileSystem{}).Write(path, []byte("photo")); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "photo" {
+		t.Fatalf("unexpected file: %q, %v", data, err)
 	}
 }
 

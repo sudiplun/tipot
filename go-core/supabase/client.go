@@ -5,10 +5,25 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
+
+const (
+	dialTimeout           = 15 * time.Second
+	responseHeaderTimeout = 2 * time.Minute
+	requestTimeout        = 15 * time.Minute
+)
+
+func defaultHTTPClient() *http.Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.DialContext = (&net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}).DialContext
+	transport.ResponseHeaderTimeout = responseHeaderTimeout
+	return &http.Client{Transport: transport, Timeout: requestTimeout}
+}
 
 type Client struct {
 	BaseURL string
@@ -19,7 +34,7 @@ type Client struct {
 
 func New(baseURL, anonKey string, httpClient *http.Client, token func() (string, error)) *Client {
 	if httpClient == nil {
-		httpClient = &http.Client{}
+		httpClient = defaultHTTPClient()
 	}
 	return &Client{
 		BaseURL: strings.TrimRight(baseURL, "/"),
@@ -37,13 +52,18 @@ func (c *Client) token() (string, error) {
 }
 
 func (c *Client) do(method, path string, body []byte, headers map[string]string) (int, []byte, error) {
+	status, data, _, err := c.doWithHeader(method, path, body, headers)
+	return status, data, err
+}
+
+func (c *Client) doWithHeader(method, path string, body []byte, headers map[string]string) (int, []byte, http.Header, error) {
 	request, err := http.NewRequest(method, c.BaseURL+path, bytes.NewReader(body))
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, nil, err
 	}
 	request.Header.Set("apikey", c.AnonKey)
 	if token, err := c.token(); err != nil {
-		return 0, nil, err
+		return 0, nil, nil, err
 	} else if token != "" {
 		request.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -52,14 +72,14 @@ func (c *Client) do(method, path string, body []byte, headers map[string]string)
 	}
 	response, err := c.HTTP.Do(request)
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, nil, &NetworkError{Err: err}
 	}
 	defer response.Body.Close()
 	data, err := io.ReadAll(response.Body)
 	if err != nil {
-		return response.StatusCode, nil, err
+		return response.StatusCode, nil, nil, &NetworkError{Err: err}
 	}
-	return response.StatusCode, data, nil
+	return response.StatusCode, data, response.Header, nil
 }
 
 func (c *Client) DoJSON(method, path string, body any, extraHeaders map[string]string) (int, []byte, error) {
@@ -152,11 +172,16 @@ func (c *Client) Delete(table, query string) error {
 }
 
 func (c *Client) InvokeFunction(name string, body any, headers map[string]string) (int, []byte, error) {
+	status, data, _, err := c.InvokeFunctionWithHeader(name, body, headers)
+	return status, data, err
+}
+
+func (c *Client) InvokeFunctionWithHeader(name string, body any, headers map[string]string) (int, []byte, http.Header, error) {
 	var payload []byte
 	if body != nil {
 		encoded, err := json.Marshal(body)
 		if err != nil {
-			return 0, nil, err
+			return 0, nil, nil, err
 		}
 		payload = encoded
 	}
@@ -164,7 +189,7 @@ func (c *Client) InvokeFunction(name string, body any, headers map[string]string
 	for key, value := range headers {
 		merged[key] = value
 	}
-	return c.do(http.MethodPost, "/functions/v1/"+name, payload, merged)
+	return c.doWithHeader(http.MethodPost, "/functions/v1/"+name, payload, merged)
 }
 
 func (c *Client) StorageUpload(bucket, objectPath string, data []byte, upsert bool) error {
@@ -202,6 +227,18 @@ func (c *Client) StorageDelete(bucket, objectPath string) error {
 		return &RestError{Status: status, Body: string(body)}
 	}
 	return nil
+}
+
+type NetworkError struct {
+	Err error
+}
+
+func (e *NetworkError) Error() string {
+	return "Could not reach the server. Check your internet connection."
+}
+
+func (e *NetworkError) Unwrap() error {
+	return e.Err
 }
 
 type RestError struct {

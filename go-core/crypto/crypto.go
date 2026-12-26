@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/tyler-smith/go-bip39"
 	"golang.org/x/crypto/argon2"
@@ -275,7 +276,7 @@ func EntropyToMnemonic(entropy []byte) (string, error) {
 }
 
 func MnemonicToEntropy(mnemonic string) ([]byte, error) {
-	return bip39.EntropyFromMnemonic(mnemonic)
+	return bip39.EntropyFromMnemonic(strings.ToLower(mnemonic))
 }
 
 func IsValidMnemonic(mnemonic string) bool {
