@@ -9,6 +9,7 @@ BarWidget {
   id: root
   moduleName: "lun.tipot"
 
+  readonly property int maxText: 10000
   readonly property string stateDir: {
     var base = Quickshell.env("XDG_STATE_HOME")
     if (!base || base.length === 0) base = Quickshell.env("HOME") + "/.local/state"
@@ -23,17 +24,30 @@ BarWidget {
   readonly property string socketPath: runtimeDir + "/tipot.sock"
 
   property var statusData: null
+  property var categories: []
+  property var groups: []
+  property var looseGroups: []
   property var items: []
-  property string defaultGroupTitle: ""
-  property bool popupOpen: false
+  property bool categoriesLoaded: false
+  property bool groupsLoaded: false
+  property bool itemsLoaded: false
+  property bool selectionReady: false
+  property bool hour24: true
+  property string selectedCategoryId: ""
+  property string selectedGroupId: ""
+  property bool opened: false
+  property bool popoutSwitchClosing: false
   property bool newIsTask: false
   property string editingId: ""
-  property string confirmDeleteId: ""
+  property string undoId: ""
   property string commandError: ""
-  property string editingText: ""
-  property bool refreshQueued: false
   property bool reachable: true
   property int tick: 0
+
+  signal noteAdded()
+
+  readonly property bool loaded: root.categoriesLoaded && root.groupsLoaded
+  readonly property bool signedIn: root.statusData !== null && root.statusData.signedIn
 
   readonly property string statusKey: {
     var s = root.statusData
@@ -45,6 +59,7 @@ BarWidget {
     if (s.error.length > 0) return "error"
     if (s.offline) return "offline"
     if (s.running) return "syncing"
+    if (s.pendingChanges > 0) return "waiting"
     return "synced"
   }
 
@@ -52,36 +67,191 @@ BarWidget {
     switch (root.statusKey) {
       case "synced": return "\u{F0160}"
       case "syncing": return "\u{F063F}"
+      case "waiting": return "\u{F0167}"
       case "error": return "\u{F09E0}"
       case "offline": return "\u{F05AA}"
       case "notRunning": return "\u{F048D}"
-      case "notConfigured": return "\u{F0163}"
-      case "signedOut": return "\u{F0163}"
       default: return "\u{F0163}"
     }
   }
 
   readonly property bool alerting: root.statusKey === "error"
-  readonly property bool muted: root.statusKey === "notRunning" || root.statusKey === "notConfigured" || root.statusKey === "signedOut" || root.statusKey === "offline"
+  readonly property bool muted: ["notRunning", "notConfigured", "signedOut", "offline"].indexOf(root.statusKey) >= 0
+
+  readonly property string statusDetail: {
+    var s = root.statusData
+    if (!s) return ""
+    if (root.statusKey === "signedOut") return catalog.t("status.signedOutDetail")
+    if (root.statusKey === "error") return /^[A-Z].*[.!?]$/.test(s.error) ? s.error : catalog.t("error.sync_failed")
+    if (s.pendingChanges > 0) return catalog.tn("status.pending", s.pendingChanges).arg(Commons.I18n.formatNumber(s.pendingChanges))
+    if (s.lastSyncedAt <= 0) return catalog.t("status.neverSynced")
+    return catalog.t("status.lastSynced").arg(root.locale().toString(new Date(s.lastSyncedAt), root.hour24 ? "d MMM HH:mm" : "d MMM h:mm AP"))
+  }
+
+  readonly property string noticeText: {
+    if (root.commandError !== "") {
+      var key = "error." + root.commandError
+      var label = catalog.t(key)
+      return label === key ? catalog.t("error.generic") : label
+    }
+    return root.undoId !== "" ? catalog.t("list.trashed") : ""
+  }
+
+  readonly property var categoryRows: {
+    var rows = root.categories.map(function(category) {
+      return { id: category.id, title: category.title, color: category.color, count: root.groupsFor(category.id).length }
+    })
+    if (root.loaded) rows.push({ id: "", title: catalog.t("column.uncategorized"), color: "", count: root.looseGroups.length })
+    return rows
+  }
+  readonly property var categoryGroups: root.groupsFor(root.selectedCategoryId)
+  readonly property string selectedCategoryTitle: {
+    var found = root.categories.find(function(category) { return category.id === root.selectedCategoryId })
+    return found ? found.title : (root.loaded ? catalog.t("column.uncategorized") : "")
+  }
+  readonly property string selectedGroupTitle: {
+    var found = root.categoryGroups.find(function(group) { return group.id === root.selectedGroupId })
+    if (!found) return ""
+    return found.title !== "" ? found.title : catalog.t("list.untitledGroup")
+  }
+  readonly property var itemRows: {
+    var source = root.items.slice().sort(function(a, b) { return root.itemTime(a) - root.itemTime(b) })
+    var rows = []
+    var lastDay = ""
+    for (var i = 0; i < source.length; i++) {
+      var day = new Date(root.itemTime(source[i])).toDateString()
+      if (day !== lastDay) rows.push({ header: true, title: root.dayTitle(root.itemTime(source[i])) })
+      lastDay = day
+      rows.push({ header: false, item: source[i] })
+    }
+    return rows
+  }
+
+  function locale() { return Qt.locale(Commons.I18n.formatLocale) }
+  function itemTime(item) { return item.at > 0 ? item.at : item.updatedAt }
+  function formatTime(millis) { return root.locale().toString(new Date(millis), root.hour24 ? "HH:mm" : "h:mm AP") }
+  function dayTitle(millis) {
+    var day = new Date(millis)
+    var today = new Date()
+    var daysAgo = Math.round((new Date(today.getFullYear(), today.getMonth(), today.getDate())
+      - new Date(day.getFullYear(), day.getMonth(), day.getDate())) / 86400000)
+    if (daysAgo === 0) return catalog.t("date.today")
+    if (daysAgo === 1) return catalog.t("date.yesterday")
+    if (daysAgo >= 2 && daysAgo <= 6) return root.locale().toString(day, "dddd")
+    return root.locale().toString(day, "MMMM d, yyyy")
+  }
+
+  function groupsFor(categoryId) {
+    if (categoryId === "") return root.looseGroups
+    return root.groups.filter(function(group) { return group.categoryId === categoryId })
+  }
+
+  function isTodayGroup(group) {
+    var now = new Date()
+    var title = group.title.trim().toLowerCase()
+    return ["MMMM dd, dddd", "MMM dd, dddd"].some(function(format) {
+      return [Qt.locale("en_US"), Qt.locale()].some(function(locale) {
+        return locale.toString(now, format).toLowerCase() === title
+      })
+    })
+  }
+
+  function applySelection() {
+    if (!root.loaded) return
+    var known = root.selectedCategoryId === "" || root.categories.some(function(category) { return category.id === root.selectedCategoryId })
+    if (!root.selectionReady || !known) {
+      var all = root.groups.concat(root.looseGroups)
+      var start = all.find(root.isTodayGroup) || all[0]
+      root.selectedCategoryId = start ? start.categoryId : (root.categories.length > 0 ? root.categories[0].id : "")
+      root.selectedGroupId = start ? start.id : ""
+      root.selectionReady = true
+    }
+    var list = root.categoryGroups
+    if (!list.some(function(group) { return group.id === root.selectedGroupId })) {
+      var next = list.find(root.isTodayGroup) || list[0]
+      root.selectedGroupId = next ? next.id : ""
+    }
+    root.refreshItems()
+  }
+
+  function selectCategory(id) {
+    root.cancelEdit()
+    root.commandError = ""
+    root.selectedCategoryId = id
+    root.applySelection()
+  }
+
+  function selectGroup(id) {
+    root.cancelEdit()
+    root.commandError = ""
+    root.selectedGroupId = id
+    root.refreshItems()
+  }
+
+  function stepGroup(direction) {
+    var index = root.categoryGroups.findIndex(function(group) { return group.id === root.selectedGroupId })
+    var next = root.categoryGroups[index + direction]
+    if (index >= 0 && next) root.selectGroup(next.id)
+  }
+
+  onSelectedGroupIdChanged: {
+    root.items = []
+    root.itemsLoaded = false
+  }
 
   function open() {
-    if (!root.popupOpen) root.togglePopup()
+    if (root.opened) return
+    root.commandError = ""
+    root.undoId = ""
+    root.editingId = ""
+    root.opened = true
+    root.reload()
   }
 
-  function close() {
-    root.popupOpen = false
+  function close() { root.opened = false }
+
+  function closeForPopoutSwitch() {
+    root.popoutSwitchClosing = true
+    root.close()
+    Qt.callLater(function() { root.popoutSwitchClosing = false })
   }
 
-  function togglePopup() {
-    root.popupOpen = !root.popupOpen
-    if (root.popupOpen) {
-      root.commandError = ""
-      root.editingId = ""
-      root.confirmDeleteId = ""
-      root.editingText = ""
-      statusFile.reload()
-      root.refreshList()
+  function toggle() { root.opened ? root.close() : root.open() }
+
+  function reload() {
+    if (root.statusKey === "notRunning") return
+    core.send("categories")
+    core.send("groups")
+  }
+
+  function refreshItems() {
+    if (root.selectedGroupId === "") {
+      root.items = []
+      root.itemsLoaded = true
+      return
     }
+    core.send("list", { groupId: root.selectedGroupId })
+  }
+
+  function clip(value, limit) { return typeof value === "string" ? value.slice(0, limit) : "" }
+  function whole(value) { return typeof value === "number" && isFinite(value) ? Math.max(0, Math.floor(value)) : 0 }
+  function hex(value) { return typeof value === "string" && /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(value) ? value : "" }
+  function rows(value) {
+    return Array.isArray(value) ? value.filter(function(row) {
+      return row && typeof row === "object" && typeof row.id === "string" && row.id.length > 0 && row.id.length <= 64
+    }) : []
+  }
+  function same(a, b) { return JSON.stringify(a) === JSON.stringify(b) }
+
+  function cleanGroups(value, loose) {
+    return root.rows(value).map(function(group) {
+      return {
+        id: group.id,
+        title: root.clip(group.title, 200),
+        categoryId: loose ? "" : root.clip(group.categoryId, 64),
+        color: root.hex(group.color)
+      }
+    })
   }
 
   function applyStatus(raw) {
@@ -101,198 +271,157 @@ BarWidget {
       signedIn: parsed.signedIn === true,
       running: parsed.running === true,
       offline: parsed.offline === true,
-      lastSyncedAt: typeof parsed.lastSyncedAt === "number" && isFinite(parsed.lastSyncedAt) ? parsed.lastSyncedAt : 0,
-      pendingChanges: typeof parsed.pendingChanges === "number" && isFinite(parsed.pendingChanges) ? Math.max(0, Math.floor(parsed.pendingChanges)) : 0,
-      error: typeof parsed.error === "string" ? parsed.error.slice(0, 300) : "",
-      updatedAt: typeof parsed.updatedAt === "number" ? parsed.updatedAt : 0
+      lastSyncedAt: root.whole(parsed.lastSyncedAt),
+      pendingChanges: root.whole(parsed.pendingChanges),
+      error: root.clip(parsed.error, 300),
+      updatedAt: root.whole(parsed.updatedAt)
     }
-    if (root.statusData.updatedAt > 0 && Math.abs(Date.now() - root.statusData.updatedAt) < 5000) root.reachable = true
+    if (Math.abs(Date.now() - root.statusData.updatedAt) < 5000) root.reachable = true
   }
 
-  function statusText() {
-    return strings.t("status." + root.statusKey)
-  }
-
-  function tooltipText() {
-    return strings.t("tooltip." + root.statusKey)
-  }
-
-  function lastSyncText() {
-    var s = root.statusData
-    if (!s || s.lastSyncedAt <= 0) return strings.t("status.neverSynced")
-    var when = Qt.locale(Commons.I18n.formatLocale).toString(new Date(s.lastSyncedAt), "dd MMM HH:mm")
-    return strings.t("status.lastSynced").arg(when)
-  }
-
-  function pendingText() {
-    var s = root.statusData
-    if (!s || s.pendingChanges <= 0) return ""
-    return strings.tn("status.pending", s.pendingChanges).arg(Commons.I18n.formatNumber(s.pendingChanges))
-  }
-
-  function errorText(code) {
-    var key = "error." + String(code || "")
-    var label = strings.t(key)
-    return label === key ? strings.t("error.generic") : label
-  }
-
-  function errorLabel() {
-    if (root.commandError.length === 0) return ""
-    var key = "error." + root.commandError
-    var label = strings.t(key)
-    return label === key ? root.commandError : label
-  }
-
-  function sendCommand(action, obj) {
-    if (commandProc.running) {
-      root.commandError = "busy"
-      return false
-    }
-    var payload = obj || {}
-    payload.cmd = action
-    commandProc.action = action
-    commandProc.payload = JSON.stringify(payload) + "\n"
-    commandProc.stdinEnabled = true
-    commandProc.running = true
-    return true
-  }
-
-  function refreshList() {
-    if (commandProc.running) {
-      root.refreshQueued = true
-      return
-    }
-    root.sendCommand("list", {})
-  }
-
-  function handleResponse(action, raw) {
-    var line = String(raw || "").trim()
-    if (line.length === 0) return
-    var data = null
-    try {
-      data = JSON.parse(line)
-    } catch (e) {
-      data = null
-    }
-    if (!data || typeof data !== "object") {
-      root.commandError = "generic"
-      return
-    }
-    if (data.ok !== true) {
-      root.commandError = typeof data.error === "string" ? data.error : "generic"
-      return
-    }
-    root.commandError = ""
+  function applyReply(action, request, data) {
     root.reachable = true
-    if (action === "list") {
-      var list = Array.isArray(data.items) ? data.items.slice(0, 100) : []
-      var clean = []
-      for (var i = 0; i < list.length; i++) {
-        var it = list[i]
-        if (!it || typeof it !== "object") continue
-        if (typeof it.id !== "string" || it.id.length === 0) continue
-        if (typeof it.text !== "string") continue
-        clean.push({
-          id: it.id.slice(0, 64),
-          text: it.text.slice(0, 10000),
-          type: typeof it.type === "string" ? it.type : "text",
-          completed: it.completed === true,
-          groupTitle: typeof it.groupTitle === "string" ? it.groupTitle.slice(0, 200) : ""
-        })
+    if (action === "categories") {
+      var categories = root.rows(data.categories).map(function(category) {
+        return { id: category.id, title: root.clip(category.title, 200), color: root.hex(category.color) }
+      })
+      if (!root.same(categories, root.categories)) root.categories = categories
+      root.hour24 = data.hour24 === true
+      root.categoriesLoaded = true
+    } else if (action === "groups") {
+      var groups = root.cleanGroups(data.groups, false)
+      var looseGroups = root.cleanGroups(data.uncategorized, true)
+      if (!root.same(groups, root.groups)) root.groups = groups
+      if (!root.same(looseGroups, root.looseGroups)) root.looseGroups = looseGroups
+      root.groupsLoaded = true
+      root.applySelection()
+    } else if (action === "list") {
+      if (request.groupId !== root.selectedGroupId || root.editingId !== "") return
+      var items = root.rows(data.items).map(function(item) {
+        return {
+          id: item.id,
+          text: root.clip(item.text, root.maxText),
+          type: item.type === "task" || item.type === "completed_task" ? item.type : "text",
+          completed: item.completed === true,
+          at: root.whole(item.at),
+          updatedAt: root.whole(item.updatedAt)
+        }
+      })
+      if (!root.same(items, root.items)) root.items = items
+      root.itemsLoaded = true
+    } else if (action === "create_group") {
+      var created = root.rows([data.group])[0]
+      if (created) root.selectedGroupId = created.id
+      root.reload()
+    } else {
+      root.commandError = ""
+      if (action === "create") {
+        root.noteAdded()
+        if (root.selectedGroupId === "") {
+          root.selectionReady = false
+          root.reload()
+        }
+      } else if (action === "update") {
+        root.editingId = ""
+      } else if (action === "trash") {
+        root.undoId = request.id
+        undoTimer.restart()
+      } else if (action === "untrash") {
+        root.undoId = ""
       }
-      root.items = clean
-      root.defaultGroupTitle = typeof data.defaultGroupTitle === "string" ? data.defaultGroupTitle.slice(0, 200) : ""
-    } else if (action === "create") {
-      inputField.text = ""
-      root.refreshList()
-    } else if (action === "update") {
-      root.editingId = ""
-      root.editingText = ""
-      root.refreshList()
-    } else if (action === "delete") {
-      root.confirmDeleteId = ""
-      root.refreshList()
-    } else if (action === "complete") {
-      root.refreshList()
-    } else if (action === "sync") {
-      statusFile.reload()
-      root.refreshList()
+      root.refreshItems()
     }
   }
 
-  function addItem() {
-    var value = String(inputField.text || "").trim()
-    if (value.length === 0) return
-    if (value.length > 10000) {
+  function applyFailure(action, code) {
+    if (code === "unreachable") root.reachable = false
+    root.commandError = code
+  }
+
+  function addItem(value) {
+    var note = String(value || "").trim()
+    if (note.length === 0) return
+    if (note.length > root.maxText) {
       root.commandError = "text_too_long"
       return
     }
-    root.sendCommand("create", { text: value, type: root.newIsTask ? "task" : "text" })
+    core.send("create", { text: note, type: root.newIsTask ? "task" : "text", groupId: root.selectedGroupId })
+  }
+
+  function createGroup() {
+    root.cancelEdit()
+    var today = root.categoryGroups.find(root.isTodayGroup)
+    if (today) {
+      root.selectGroup(today.id)
+      return
+    }
+    core.send("create_group", { title: Qt.locale("en_US").toString(new Date(), "MMMM dd, dddd"), categoryId: root.selectedCategoryId })
   }
 
   function beginEdit(item) {
-    root.editingId = item.id
-    root.editingText = item.text
-    root.confirmDeleteId = ""
     root.commandError = ""
+    root.editingId = item.id
   }
 
-  function cancelEdit() {
-    root.editingId = ""
-    root.editingText = ""
-  }
+  function cancelEdit() { root.editingId = "" }
 
   function saveEdit(id, value) {
-    var text = String(value || "").trim()
-    if (text.length === 0) {
-      root.commandError = "empty_text"
-      return
-    }
-    if (text.length > 10000) {
-      root.commandError = "text_too_long"
-      return
-    }
-    root.sendCommand("update", { id: id, text: text })
+    var note = String(value || "").trim()
+    if (note.length === 0) root.commandError = "empty_text"
+    else if (note.length > root.maxText) root.commandError = "text_too_long"
+    else core.send("update", { id: id, text: note })
   }
 
-  function setCompleted(item, completed) {
-    root.sendCommand("complete", { id: item.id, completed: completed })
-  }
-
-  function askDelete(id) {
-    root.confirmDeleteId = id
-    root.editingId = ""
-  }
-
-  function cancelDelete() {
-    root.confirmDeleteId = ""
-  }
-
-  function deleteItem(id) {
-    root.sendCommand("delete", { id: id })
-  }
-
-  function syncNow() {
-    root.sendCommand("sync", {})
-  }
+  function setCompleted(item, completed) { core.send("complete", { id: item.id, completed: completed }) }
+  function trashItem(id) { core.send("trash", { id: id }) }
+  function undoTrash() { core.send("untrash", { id: root.undoId }) }
+  function copyText(value) { Quickshell.clipboardText = value }
+  function syncNow() { if (root.signedIn && !syncer.busy) syncer.send("sync") }
 
   function openApp() {
+    root.close()
     if (root.bar) root.bar.run("tipot-desktop")
   }
+
+  onStatusKeyChanged: if (root.opened && !root.loaded) root.reload()
 
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
   Translations {
-    id: strings
+    id: catalog
     directory: Qt.resolvedUrl("i18n")
+  }
+
+  CoreClient {
+    id: core
+    path: root.socketPath
+    onReplied: function(action, request, data) { root.applyReply(action, request, data) }
+    onFailed: function(action, code) { root.applyFailure(action, code) }
+  }
+
+  CoreClient {
+    id: syncer
+    path: root.socketPath
+    timeout: 35000
+    onReplied: root.reload()
+    onFailed: function(action, code) { root.applyFailure(action, code) }
   }
 
   Timer {
     interval: 2000
     running: true
     repeat: true
-    onTriggered: root.tick++
+    onTriggered: {
+      root.tick++
+      if (root.opened && root.editingId === "" && !core.busy) root.reload()
+    }
+  }
+
+  Timer {
+    id: undoTimer
+    interval: 6000
+    onTriggered: root.undoId = ""
   }
 
   FileView {
@@ -300,38 +429,9 @@ BarWidget {
     path: root.statusPath
     watchChanges: true
     printErrors: false
-    blockLoading: true
     onLoaded: root.applyStatus(text())
     onLoadFailed: root.statusData = null
     onFileChanged: reload()
-  }
-
-  Process {
-    id: commandProc
-    property string payload: ""
-    property string action: ""
-    command: ["socat", "-t", "10", "-", "UNIX-CONNECT:" + root.socketPath]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: root.handleResponse(commandProc.action, text)
-    }
-    onStarted: {
-      if (stdinEnabled) {
-        write(payload)
-        payload = ""
-        stdinEnabled = false
-      }
-    }
-    onExited: function(exitCode) {
-      if (exitCode !== 0) {
-        root.commandError = "unreachable"
-        root.reachable = false
-      }
-      if (root.refreshQueued) {
-        root.refreshQueued = false
-        root.refreshList()
-      }
-    }
   }
 
   WidgetButton {
@@ -341,372 +441,27 @@ BarWidget {
     text: root.glyph
     active: root.alerting
     dimmed: root.muted
-    tooltipText: root.tooltipText()
+    tooltipText: catalog.t("tooltip." + root.statusKey)
     onPressed: function(mouseButton) {
       if (mouseButton === Qt.RightButton) root.syncNow()
       else if (mouseButton === Qt.MiddleButton) root.openApp()
-      else root.togglePopup()
+      else root.toggle()
     }
   }
 
-  PopupCard {
-    id: popup
+  KeyboardPanel {
+    id: panel
     anchorItem: root
     bar: root.bar
     owner: root
-    open: root.popupOpen
-    contentWidth: popup.fittedContentWidth(Style.space(340))
-    contentHeight: popup.fittedContentHeight(column.implicitHeight, Style.space(560))
+    open: root.opened
+    focusTarget: panel.loadedContent ? panel.loadedContent.focusTarget : null
+    contentWidth: panel.fittedContentWidth(Style.space(1000))
+    contentHeight: panel.fittedContentHeight(Style.space(560))
 
-    Column {
-      id: column
-      width: parent.width
-      spacing: Style.space(8)
-
-      Item {
-        width: parent.width
-        height: Math.max(titleText.implicitHeight, stateText.implicitHeight)
-
-        Text {
-          id: titleText
-          textFormat: Text.PlainText
-          anchors.left: parent.left
-          anchors.verticalCenter: parent.verticalCenter
-          text: strings.t("popup.title")
-          color: Commons.Color.popups.text
-          font.family: Style.font.family
-          font.pixelSize: Style.font.subtitle
-          font.bold: true
-        }
-
-        Text {
-          id: stateText
-          textFormat: Text.PlainText
-          anchors.right: parent.right
-          anchors.verticalCenter: parent.verticalCenter
-          text: root.statusText()
-          color: Commons.Color.popups.text
-          opacity: root.alerting ? 1 : 0.72
-          font.family: Style.font.family
-          font.pixelSize: Style.font.bodySmall
-        }
-      }
-
-      Text {
-        textFormat: Text.PlainText
-        width: parent.width
-        text: root.lastSyncText()
-        color: Commons.Color.popups.text
-        opacity: 0.72
-        font.family: Style.font.family
-        font.pixelSize: Style.font.bodySmall
-        elide: Text.ElideRight
-      }
-
-      Text {
-        textFormat: Text.PlainText
-        width: parent.width
-        visible: root.pendingText().length > 0
-        text: root.pendingText()
-        color: Commons.Color.popups.text
-        opacity: 0.72
-        font.family: Style.font.family
-        font.pixelSize: Style.font.bodySmall
-      }
-
-      Text {
-        textFormat: Text.PlainText
-        width: parent.width
-        visible: root.statusData !== null && root.statusData.error.length > 0
-        text: root.statusData ? root.statusData.error : ""
-        color: Commons.Color.urgent
-        font.family: Style.font.family
-        font.pixelSize: Style.font.bodySmall
-        wrapMode: Text.Wrap
-      }
-
-      Text {
-        textFormat: Text.PlainText
-        width: parent.width
-        visible: root.commandError.length > 0 && root.statusKey !== "notRunning"
-        text: root.errorLabel()
-        color: Commons.Color.urgent
-        font.family: Style.font.family
-        font.pixelSize: Style.font.bodySmall
-        wrapMode: Text.Wrap
-      }
-
-      Row {
-        width: parent.width
-        spacing: Style.space(6)
-
-        Button {
-          iconText: "\u{F0450}"
-          text: strings.t("action.sync")
-          foreground: Commons.Color.popups.text
-          fontFamily: Style.font.family
-          fontSize: Style.font.bodySmall
-          iconSize: Style.font.bodySmall
-          tooltipText: strings.t("action.sync")
-          onClicked: root.syncNow()
-        }
-
-        Button {
-          iconText: "\u{F03CC}"
-          text: strings.t("action.open")
-          foreground: Commons.Color.popups.text
-          fontFamily: Style.font.family
-          fontSize: Style.font.bodySmall
-          iconSize: Style.font.bodySmall
-          tooltipText: strings.t("action.open")
-          onClicked: root.openApp()
-        }
-      }
-
-      Rectangle {
-        width: parent.width
-        height: 1
-        color: Commons.Color.popups.text
-        opacity: 0.16
-      }
-
-      TextField {
-        id: inputField
-        width: parent.width
-        placeholderText: strings.t("input.placeholder")
-        foreground: Commons.Color.popups.text
-        font.family: Style.font.family
-        onAccepted: root.addItem()
-      }
-
-      Row {
-        width: parent.width
-        spacing: Style.space(6)
-
-        Button {
-          iconText: "\u{F0131}"
-          text: strings.t("input.task")
-          selected: root.newIsTask
-          bordered: true
-          foreground: Commons.Color.popups.text
-          fontFamily: Style.font.family
-          fontSize: Style.font.bodySmall
-          iconSize: Style.font.bodySmall
-          tooltipText: strings.t("input.task")
-          onClicked: root.newIsTask = !root.newIsTask
-        }
-
-        Button {
-          iconText: "\u{F0415}"
-          text: strings.t("input.add")
-          foreground: Commons.Color.popups.text
-          fontFamily: Style.font.family
-          fontSize: Style.font.bodySmall
-          iconSize: Style.font.bodySmall
-          tooltipText: strings.t("input.add")
-          onClicked: root.addItem()
-        }
-
-        Text {
-          textFormat: Text.PlainText
-          visible: root.defaultGroupTitle.length > 0
-          text: strings.t("input.group").arg(root.defaultGroupTitle)
-          color: Commons.Color.popups.text
-          opacity: 0.62
-          font.family: Style.font.family
-          font.pixelSize: Style.font.bodySmall
-          elide: Text.ElideRight
-          width: Math.max(0, parent.width - parent.children[0].width - parent.children[1].width - Style.space(16))
-        }
-      }
-
-      Text {
-        textFormat: Text.PlainText
-        width: parent.width
-        visible: root.items.length === 0
-        text: strings.t("list.empty")
-        color: Commons.Color.popups.text
-        opacity: 0.62
-        font.family: Style.font.family
-        font.pixelSize: Style.font.bodySmall
-      }
-
-      Flickable {
-        id: listFlick
-        width: parent.width
-        visible: root.items.length > 0
-        height: Math.min(contentHeight, Style.space(260))
-        contentWidth: width
-        contentHeight: listColumn.implicitHeight
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-
-        Column {
-          id: listColumn
-          width: listFlick.width
-          spacing: Style.space(6)
-
-          Repeater {
-            model: root.items
-
-            delegate: Rectangle {
-              id: row
-              required property var modelData
-              readonly property bool editing: root.editingId === modelData.id
-              readonly property bool confirming: root.confirmDeleteId === modelData.id
-              readonly property bool isTask: modelData.type === "task" || modelData.type === "completed_task"
-
-              width: listColumn.width
-              height: editing ? editRow.implicitHeight + Style.space(6) : (confirming ? confirmRow.implicitHeight + Style.space(6) : itemLine.height + Style.space(6))
-              color: "transparent"
-
-              Item {
-                id: itemLine
-                visible: !row.editing && !row.confirming
-                width: parent.width
-                height: Math.max(rowText.implicitHeight, rowActions.implicitHeight)
-
-                Button {
-                  id: toggleButton
-                  visible: row.isTask
-                  anchors.left: parent.left
-                  anchors.verticalCenter: parent.verticalCenter
-                  iconText: row.modelData.completed ? "\u{F0135}" : "\u{F0131}"
-                  foreground: Commons.Color.popups.text
-                  fontFamily: Style.font.family
-                  fontSize: Style.font.body
-                  iconSize: Style.font.body
-                  horizontalPadding: Style.space(2)
-                  tooltipText: row.modelData.completed ? strings.t("list.markIncomplete") : strings.t("list.markComplete")
-                  onClicked: root.setCompleted(row.modelData, !row.modelData.completed)
-                }
-
-                Text {
-                  id: rowText
-                  textFormat: Text.PlainText
-                  anchors.left: parent.left
-                  anchors.leftMargin: row.isTask ? Style.space(30) : 0
-                  anchors.right: rowActions.left
-                  anchors.rightMargin: Style.space(6)
-                  anchors.verticalCenter: parent.verticalCenter
-                  text: row.modelData.text
-                  color: Commons.Color.popups.text
-                  opacity: row.modelData.completed ? 0.55 : 1
-                  font.family: Style.font.family
-                  font.pixelSize: Style.font.body
-                  font.strikeout: row.modelData.completed
-                  wrapMode: Text.Wrap
-                }
-
-                Row {
-                  id: rowActions
-                  anchors.right: parent.right
-                  anchors.verticalCenter: parent.verticalCenter
-                  spacing: Style.space(2)
-
-                  Button {
-                    iconText: "\u{F03EB}"
-                    foreground: Commons.Color.popups.text
-                    fontFamily: Style.font.family
-                    fontSize: Style.font.bodySmall
-                    iconSize: Style.font.bodySmall
-                    horizontalPadding: Style.space(4)
-                    tooltipText: strings.t("list.edit")
-                    onClicked: root.beginEdit(row.modelData)
-                  }
-
-                  Button {
-                    iconText: "\u{F01B4}"
-                    foreground: Commons.Color.popups.text
-                    fontFamily: Style.font.family
-                    fontSize: Style.font.bodySmall
-                    iconSize: Style.font.bodySmall
-                    horizontalPadding: Style.space(4)
-                    tooltipText: strings.t("list.delete")
-                    onClicked: root.askDelete(row.modelData.id)
-                  }
-                }
-              }
-
-              Row {
-                id: editRow
-                visible: row.editing
-                width: parent.width
-                spacing: Style.space(4)
-
-                TextField {
-                  id: editField
-                  width: parent.width - editSave.implicitWidth - editCancel.implicitWidth - parent.spacing * 2
-                  text: row.modelData.text
-                  foreground: Commons.Color.popups.text
-                  font.family: Style.font.family
-                  onAccepted: root.saveEdit(row.modelData.id, text)
-                }
-
-                Button {
-                  id: editSave
-                  iconText: "\u{F0135}"
-                  foreground: Commons.Color.popups.text
-                  fontFamily: Style.font.family
-                  fontSize: Style.font.bodySmall
-                  iconSize: Style.font.bodySmall
-                  horizontalPadding: Style.space(4)
-                  tooltipText: strings.t("list.save")
-                  onClicked: root.saveEdit(row.modelData.id, editField.text)
-                }
-
-                Button {
-                  id: editCancel
-                  iconText: "\u{2715}"
-                  foreground: Commons.Color.popups.text
-                  fontFamily: Style.font.family
-                  fontSize: Style.font.bodySmall
-                  iconSize: Style.font.bodySmall
-                  horizontalPadding: Style.space(4)
-                  tooltipText: strings.t("list.cancel")
-                  onClicked: root.cancelEdit()
-                }
-              }
-
-              Row {
-                id: confirmRow
-                visible: row.confirming
-                width: parent.width
-                spacing: Style.space(4)
-
-                Text {
-                  textFormat: Text.PlainText
-                  anchors.verticalCenter: parent.verticalCenter
-                  text: strings.t("list.confirmDelete")
-                  color: Commons.Color.popups.text
-                  font.family: Style.font.family
-                  font.pixelSize: Style.font.bodySmall
-                }
-
-                Button {
-                  text: strings.t("list.confirmDeleteAction")
-                  foreground: Commons.Color.popups.text
-                  fontFamily: Style.font.family
-                  fontSize: Style.font.bodySmall
-                  iconSize: Style.font.bodySmall
-                  horizontalPadding: Style.space(6)
-                  onClicked: root.deleteItem(row.modelData.id)
-                }
-
-                Button {
-                  text: strings.t("list.cancel")
-                  foreground: Commons.Color.popups.text
-                  fontFamily: Style.font.family
-                  fontSize: Style.font.bodySmall
-                  iconSize: Style.font.bodySmall
-                  horizontalPadding: Style.space(6)
-                  onClicked: root.cancelDelete()
-                }
-              }
-            }
-          }
-        }
-      }
+    content: NotesPanel {
+      widget: root
+      strings: catalog
     }
   }
 }

@@ -118,6 +118,58 @@ func TestControlSocketCommands(t *testing.T) {
 		t.Fatalf("completed item = %v", completedItem)
 	}
 
+	category, err := core.Notes.CreateCategory("Work", "#3b82f6")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := core.Preferences.Put("time_format", "H24"); err != nil {
+		t.Fatal(err)
+	}
+	categories := controlCall(t, socketPath, map[string]any{"cmd": "categories"})
+	categoryList, _ := categories["categories"].([]any)
+	if categories["ok"] != true || categories["hour24"] != true || len(categoryList) != 2 {
+		t.Fatalf("categories = %v", categories)
+	}
+	for _, categoryID := range []string{"", category["id"].(string)} {
+		made := controlCall(t, socketPath, map[string]any{
+			"cmd": "create_group", "title": "Plan", "categoryId": categoryID,
+		})
+		group, _ := made["group"].(map[string]any)
+		if made["ok"] != true || group["title"] != "Plan" {
+			t.Fatalf("create group = %v", made)
+		}
+		noted := controlCall(t, socketPath, map[string]any{
+			"cmd": "create", "text": "one\ntwo", "groupId": group["id"],
+		})
+		notedItem, _ := noted["item"].(map[string]any)
+		if noted["ok"] != true || notedItem["text"] != "one\ntwo" || notedItem["groupTitle"] != "Plan" {
+			t.Fatalf("create in group = %v", noted)
+		}
+	}
+	groups = controlCall(t, socketPath, map[string]any{"cmd": "groups"})
+	groupList, _ = groups["groups"].([]any)
+	uncategorized, _ := groups["uncategorized"].([]any)
+	if len(groupList) != 2 || len(uncategorized) != 1 {
+		t.Fatalf("groups = %v", groups)
+	}
+
+	groupID := createdItem["groupId"]
+	for _, step := range []struct {
+		cmd   string
+		count int
+	}{{"trash", 0}, {"untrash", 1}} {
+		if reply := controlCall(t, socketPath, map[string]any{"cmd": step.cmd, "id": itemID}); reply["ok"] != true {
+			t.Fatalf("%s = %v", step.cmd, reply)
+		}
+		listed = controlCall(t, socketPath, map[string]any{"cmd": "list", "groupId": groupID})
+		if items, _ = listed["items"].([]any); len(items) != step.count {
+			t.Fatalf("items after %s = %v", step.cmd, items)
+		}
+	}
+	if reply := controlCall(t, socketPath, map[string]any{"cmd": "trash", "id": "none"}); reply["error"] != "not_found" {
+		t.Fatalf("trash missing = %v", reply)
+	}
+
 	deleted := controlCall(t, socketPath, map[string]any{"cmd": "delete", "id": itemID})
 	if deleted["ok"] != true {
 		t.Fatalf("delete = %v", deleted)

@@ -18,6 +18,7 @@ import (
 const (
 	controlMaxRequestBytes = 1_000_000
 	controlMaxTextLength   = 10_000
+	controlMaxTitleLength  = 200
 	controlMaxItems        = 100
 )
 
@@ -83,10 +84,18 @@ func (s *Server) writeControlStatus(path string) {
 	_ = os.Rename(tmp, path)
 }
 
+type controlCategory struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Color     string `json:"color"`
+	UpdatedAt int64  `json:"updatedAt"`
+}
+
 type controlGroup struct {
 	ID         string `json:"id"`
 	Title      string `json:"title"`
 	CategoryID string `json:"categoryId"`
+	Color      string `json:"color"`
 	UpdatedAt  int64  `json:"updatedAt"`
 }
 
@@ -101,6 +110,40 @@ type controlItem struct {
 	At         int64  `json:"at"`
 	UpdatedAt  int64  `json:"updatedAt"`
 	GroupTitle string `json:"groupTitle,omitempty"`
+}
+
+func controlGroupFromRow(row map[string]any) controlGroup {
+	return controlGroup{
+		ID:         wire.GetString(row, "id", ""),
+		Title:      wire.GetString(row, "title", ""),
+		CategoryID: wire.GetString(row, "category_id", ""),
+		Color:      wire.GetString(row, "color", ""),
+		UpdatedAt:  wire.GetLong(row, "updated_at", 0),
+	}
+}
+
+func (s *Server) controlUncategorizedGroups() ([]controlGroup, error) {
+	rows, err := s.Notes.DndGroups()
+	if err != nil {
+		return nil, err
+	}
+	out := []controlGroup{}
+	for _, row := range rows {
+		out = append(out, controlGroupFromRow(row))
+	}
+	return out, nil
+}
+
+func (s *Server) controlAllGroups() ([]controlGroup, error) {
+	groups, err := s.controlActiveGroups()
+	if err != nil {
+		return nil, err
+	}
+	uncategorized, err := s.controlUncategorizedGroups()
+	if err != nil {
+		return nil, err
+	}
+	return append(groups, uncategorized...), nil
 }
 
 func (s *Server) controlActiveGroups() ([]controlGroup, error) {
@@ -123,12 +166,7 @@ func (s *Server) controlActiveGroups() ([]controlGroup, error) {
 			return nil, err
 		}
 		for _, group := range groups {
-			out = append(out, controlGroup{
-				ID:         wire.GetString(group, "id", ""),
-				Title:      wire.GetString(group, "title", ""),
-				CategoryID: wire.GetString(group, "category_id", ""),
-				UpdatedAt:  wire.GetLong(group, "updated_at", 0),
-			})
+			out = append(out, controlGroupFromRow(group))
 		}
 	}
 	return out, nil
@@ -188,7 +226,7 @@ func (s *Server) pickControlDefaultGroup(groups []controlGroup) *controlGroup {
 }
 
 func (s *Server) ensureControlDefaultGroup() (controlGroup, error) {
-	groups, err := s.controlActiveGroups()
+	groups, err := s.controlAllGroups()
 	if err != nil {
 		return controlGroup{}, err
 	}
@@ -214,12 +252,7 @@ func (s *Server) ensureControlDefaultGroup() (controlGroup, error) {
 	if err != nil {
 		return controlGroup{}, err
 	}
-	return controlGroup{
-		ID:         wire.GetString(created, "id", ""),
-		Title:      wire.GetString(created, "title", ""),
-		CategoryID: wire.GetString(created, "category_id", ""),
-		UpdatedAt:  wire.GetLong(created, "updated_at", 0),
-	}, nil
+	return controlGroupFromRow(created), nil
 }
 
 func (s *Server) groupTitleByID(groups []controlGroup, id string) string {
@@ -259,7 +292,15 @@ func (s *Server) handleControlRequest(line string) (map[string]any, bool) {
 		if err != nil {
 			return controlError("groups_failed", err.Error()), false
 		}
-		return controlOK(map[string]any{"groups": groups}), false
+		uncategorized, err := s.controlUncategorizedGroups()
+		if err != nil {
+			return controlError("groups_failed", err.Error()), false
+		}
+		return controlOK(map[string]any{"groups": groups, "uncategorized": uncategorized}), false
+	case "categories":
+		return s.handleControlCategories(), false
+	case "create_group":
+		return s.handleControlCreateGroup(stringField("title"), stringField("categoryId")), false
 	case "list":
 		return s.handleControlList(stringField("groupId")), false
 	case "create":
@@ -268,6 +309,10 @@ func (s *Server) handleControlRequest(line string) (map[string]any, bool) {
 		return s.handleControlUpdate(stringField("id"), stringField("text")), false
 	case "delete":
 		return s.handleControlDelete(stringField("id")), false
+	case "trash":
+		return s.handleControlTrash(stringField("id"), true), false
+	case "untrash":
+		return s.handleControlTrash(stringField("id"), false), false
 	case "complete":
 		completed, ok := request["completed"].(bool)
 		if !ok {
@@ -279,8 +324,59 @@ func (s *Server) handleControlRequest(line string) (map[string]any, bool) {
 	}
 }
 
+func (s *Server) handleControlCategories() map[string]any {
+	rows, err := s.Notes.Categories()
+	if err != nil {
+		return controlError("categories_failed", err.Error())
+	}
+	categories := []controlCategory{}
+	for _, row := range rows {
+		categories = append(categories, controlCategory{
+			ID:        wire.GetString(row, "id", ""),
+			Title:     wire.GetString(row, "title", ""),
+			Color:     wire.GetString(row, "color", ""),
+			UpdatedAt: wire.GetLong(row, "updated_at", 0),
+		})
+	}
+	timeFormat, _, _ := s.Preferences.Get("time_format")
+	return controlOK(map[string]any{"categories": categories, "hour24": timeFormat == "H24"})
+}
+
+func (s *Server) handleControlCreateGroup(title, categoryID string) map[string]any {
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return controlError("empty_text", "")
+	}
+	if len([]rune(title)) > controlMaxTitleLength {
+		return controlError("text_too_long", "")
+	}
+	row, err := s.Notes.CreateGroup(categoryID, title, "")
+	if err != nil {
+		return controlError("create_group_failed", err.Error())
+	}
+	return controlOK(map[string]any{"group": controlGroupFromRow(row)})
+}
+
+func (s *Server) handleControlTrash(id string, trashed bool) map[string]any {
+	if id == "" {
+		return controlError("missing_id", "")
+	}
+	change, code := s.Notes.UntrashItem, "restore_failed"
+	if trashed {
+		change, code = s.Notes.TrashItem, "delete_failed"
+	}
+	row, err := change(id)
+	if err != nil {
+		return controlError(code, err.Error())
+	}
+	if row == nil {
+		return controlError("not_found", "")
+	}
+	return controlOK(map[string]any{"id": id})
+}
+
 func (s *Server) handleControlList(groupID string) map[string]any {
-	groups, err := s.controlActiveGroups()
+	groups, err := s.controlAllGroups()
 	if err != nil {
 		return controlError("list_failed", err.Error())
 	}
@@ -335,7 +431,7 @@ func (s *Server) handleControlCreate(text, itemType, groupID string) map[string]
 	if len([]rune(text)) > controlMaxTextLength {
 		return controlError("text_too_long", "")
 	}
-	groups, err := s.controlActiveGroups()
+	groups, err := s.controlAllGroups()
 	if err != nil {
 		return controlError("create_failed", err.Error())
 	}
@@ -394,7 +490,7 @@ func (s *Server) handleControlUpdate(id, text string) map[string]any {
 	if updated == nil {
 		return controlError("not_found", "")
 	}
-	groups, _ := s.controlActiveGroups()
+	groups, _ := s.controlAllGroups()
 	title := s.groupTitleByID(groups, wire.GetString(updated, "group_id", ""))
 	return controlOK(map[string]any{"item": controlItemFromRow(updated, title)})
 }
@@ -424,7 +520,7 @@ func (s *Server) handleControlComplete(id string, completed bool) map[string]any
 	if updated == nil {
 		return controlError("not_found", "")
 	}
-	groups, _ := s.controlActiveGroups()
+	groups, _ := s.controlAllGroups()
 	title := s.groupTitleByID(groups, wire.GetString(updated, "group_id", ""))
 	return controlOK(map[string]any{"item": controlItemFromRow(updated, title)})
 }

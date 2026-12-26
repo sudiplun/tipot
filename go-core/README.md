@@ -81,7 +81,7 @@ go run ./cmd/tipot-core complete -addr 127.0.0.1:8787 <id>
 go run ./cmd/tipot-core delete -addr 127.0.0.1:8787 <id>
 ```
 
-All commands print JSON. `socket` starts the HTTP API and a Unix control socket at `$XDG_RUNTIME_DIR/tipot/tipot.sock` (fallback `$XDG_STATE_HOME/tipot/tipot.sock`, then `~/.local/state/tipot/tipot.sock`). It also writes `$XDG_STATE_HOME/tipot/sync-status.json`. The socket uses the same JSON-line protocol as the Omarchy plugin in `omarchy-plugin/lun.tipot`: `status`, `sync`, `list`, `groups`, `create`, `update`, `delete`, `complete`, `quit`.
+All commands print JSON. `socket` starts the HTTP API and a Unix control socket at `$XDG_RUNTIME_DIR/tipot/tipot.sock` (fallback `$XDG_STATE_HOME/tipot/tipot.sock`, then `~/.local/state/tipot/tipot.sock`). It also writes `$XDG_STATE_HOME/tipot/sync-status.json`. The socket uses the same JSON-line protocol as the Omarchy plugin in `omarchy-plugin/lun.tipot`: `status`, `sync`, `list`, `categories`, `groups`, `create_group`, `create`, `update`, `trash`, `untrash`, `delete`, `complete`, `quit`.
 
 `-db` defaults to `$XDG_DATA_HOME/tipot/tipot.db` (fallback `~/.local/share/tipot/tipot.db`), and the command creates the data folder before it opens the database. A new XDG tree works without extra setup.
 
