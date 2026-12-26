@@ -7,7 +7,7 @@
 - **Android NDK**: `/home/lun/Android/Sdk/ndk/28.2.13676358` for gomobile AAR builds.
 - **Go**: Go toolchain plus `gomobile` on `PATH` for the Android AAR. Add mise shims when needed: `PATH="$HOME/.local/share/mise/shims:$PATH"`.
 - **Rust**: stable Rust and Cargo for the GPUI desktop app. GPUI 0.3.0 also needs a working Wayland or X11 and GPU/EGL/Vulkan runtime. Keep the `gpui_platform` `wayland` and `x11` features in `desktop/Cargo.toml`; without them the app starts headless and opens no window.
-- **Supabase**: Set `SUPABASE_URL` and `SUPABASE_KEY` in the environment or in `.env` at the repo root. Empty values build an offline-only app.
+- **Supabase**: Set `SUPABASE_URL` and `SUPABASE_KEY` in the environment or in `.env` at the repo root. Empty values build an offline-only app. An installed desktop core also reads them from `~/.config/tipot/.env`.
 - **Android release signing**: Configured via `androidApp/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) or the same env vars (`STORE_FILE`, `STORE_PASSWORD` or `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`). Missing config fails the release build.
 
 ## Commands
@@ -66,7 +66,7 @@ bash desktop/packaging/build-packages.sh
 
 The first window takes about 10 seconds in a debug build. The window class is `tipot-desktop`. It uses a compact layout below 1120 px of width: 200 px sidebar and 250 px editor. The single-instance lock is `$XDG_RUNTIME_DIR/tipot/desktop.lock`.
 
-Packages: `desktop/packaging/build-packages.sh` builds `tipot-desktop` and `tipot-core` and writes `.deb`, `.rpm`, and `.pkg.tar.zst` files to `build/packages/`. It needs `nfpm` on `PATH`. The version comes from `desktop/Cargo.toml`.
+Packages: `desktop/packaging/build-packages.sh` builds `tipot-desktop` and `tipot-core` and writes `.deb`, `.rpm`, and `.pkg.tar.zst` files to `build/packages/`. It needs `nfpm` on `PATH`. `./dev desktop package` runs it on the remote machine. The version comes from `desktop/Cargo.toml`.
 
 ## Docs
 

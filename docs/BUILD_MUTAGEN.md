@@ -43,17 +43,18 @@ Run these from the repository root:
 ./dev android release
 ./dev android all
 ./dev desktop
+./dev desktop package
 ./dev tipot-core
 ./dev all
 ```
 
-`./dev android` builds debug APKs. `./dev android release` builds signed release APKs. `./dev android all` builds both variants. `./dev desktop` runs `cargo fmt --check`, Clippy with warnings as errors, and `cargo test`, then builds the Rust desktop app in release mode. `./dev tipot-core` builds the CLI for Linux, macOS, and Windows on amd64 and arm64. `./dev all` runs Go tests, Go vet, `spotlessCheck`, then builds the CLI, the desktop app, and both APK variants.
+`./dev android` builds debug APKs. `./dev android release` builds signed release APKs. `./dev android all` builds both variants. `./dev desktop` runs `cargo fmt --check`, Clippy with warnings as errors, and `cargo test`, then builds the Rust desktop app in release mode. `./dev desktop package` does the same, then runs `desktop/packaging/build-packages.sh` and downloads the `.deb`, `.rpm`, and pacman packages under `packages/`. `./dev tipot-core` builds the CLI for Linux, macOS, and Windows on amd64 and arm64. `./dev all` runs Go tests, Go vet, `spotlessCheck`, then builds the CLI, the desktop app, and both APK variants.
 
 Every command flushes source changes to the remote machine before building and copies generated artifacts back to `build/remote-artifacts/<run-id>/`. If a later build in `./dev all` fails, artifacts from earlier successful builds are still downloaded.
 
 ## Remote machine setup
 
-The remote machine needs JDK 21, Go, the Android SDK with `platforms;android-37.1`, and the Android NDK for gomobile. Desktop builds also need the Rust toolchain (`cargo`) and the Wayland, X11, and font development libraries.
+The remote machine needs JDK 21, Go, the Android SDK with `platforms;android-37.1`, and the Android NDK for gomobile. Desktop builds also need the Rust toolchain (`cargo`) and the Wayland, X11, and font development libraries. `./dev desktop package` also needs `nfpm`.
 
 `./dev provision` installs whatever is missing and is safe to run again. It accepts the Android SDK licences, adds 4 GB of swap when the machine has under 12 GB of RAM and no swap, and keeps an existing Go or Rust. It supports x86_64 machines with `apt` or `dnf` and needs root or passwordless `sudo`. It copies no secrets.
 

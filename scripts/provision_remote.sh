@@ -5,6 +5,7 @@ JDK_VERSION=21
 GO_VERSION=1.27.5
 GO_SHA256=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
 GOMOBILE_VERSION=v0.0.0-20261210021432-8278c22f72ca
+NFPM_VERSION=v2.49.2
 RUSTUP_VERSION=1.29.4
 RUSTUP_SHA256=dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13
 ANDROID_TOOLS_BUILD=17093898
@@ -208,6 +209,18 @@ install_go() {
     fi
 }
 
+install_nfpm() {
+    local bin
+    if command -v nfpm >/dev/null; then
+        return
+    fi
+    printf 'Installing nfpm %s\n' "$NFPM_VERSION"
+    go install "github.com/goreleaser/nfpm/v2/cmd/nfpm@$NFPM_VERSION" </dev/null
+    bin="$(go env GOBIN)"
+    bin="${bin:-$(go env GOPATH)/bin}"
+    command -v nfpm >/dev/null || as_root ln -sfn "$bin/nfpm" /usr/local/bin/nfpm
+}
+
 install_rust() {
     local work="$1"
     export PATH="$HOME/.cargo/bin:$PATH"
@@ -262,6 +275,7 @@ main() {
     export PATH="$JAVA_HOME/bin:$PATH"
     install_android_sdk "$work" "$sdk"
     install_go "$work"
+    install_nfpm
     install_rust "$work"
     report "$project_root" "$sdk"
 }

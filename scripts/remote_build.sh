@@ -29,6 +29,15 @@ build_desktop() {
     cp desktop/target/release/tipot-desktop "$artifact_root/desktop/"
 }
 
+build_desktop_package() {
+    if ! command -v nfpm >/dev/null; then
+        echo 'nfpm is not installed on the remote machine. Run ./dev provision first.' >&2
+        exit 1
+    fi
+    build_desktop
+    bash desktop/packaging/build-packages.sh "$PWD/$artifact_root/packages"
+}
+
 build_android_debug() {
     scripts/build_go_core_android.sh
     ./gradlew :androidApp:assembleDebug
@@ -59,6 +68,9 @@ case "$target" in
         ;;
     desktop)
         build_desktop
+        ;;
+    desktop-package)
+        build_desktop_package
         ;;
     all)
         (cd go-core && go test ./... && go vet ./...)

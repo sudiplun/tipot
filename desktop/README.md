@@ -45,6 +45,7 @@ The sidebar opens Search, Recent, Starred, Archive, and Trash, then the categori
 
 ### Settings
 
+- The theme follows the system light or dark setting until you choose one in Settings.
 - Theme, text size, and clock are stored in the core as `desktop_theme`, `desktop_font_percent`, and `time_format`.
 - Back up writes a zip under the core data folder. Restore replaces all notes on this device with a backup file.
 - The settings list all keyboard shortcuts.
@@ -80,13 +81,17 @@ cd go-core && go build -o ~/.local/bin/tipot-core ./cmd/tipot-core
 bash desktop/packaging/build-packages.sh
 ```
 
-- `tipot-desktop_0.1.0_amd64.deb` for Debian and Ubuntu: `sudo apt install ./tipot-desktop_0.1.0_amd64.deb`
-- `tipot-desktop-0.1.0-1.x86_64.rpm` for Fedora and openSUSE: `sudo dnf install ./tipot-desktop-0.1.0-1.x86_64.rpm`
-- `tipot-desktop-0.1.0-1-x86_64.pkg.tar.zst` for Arch and Omarchy: `sudo pacman -U tipot-desktop-0.1.0-1-x86_64.pkg.tar.zst`
+`./dev desktop package` runs the same script on the remote build machine and downloads the packages to `build/remote-artifacts/<run-id>/packages/`.
+
+- `tipot-desktop_0.2.0_amd64.deb` for Debian and Ubuntu: `sudo apt install ./tipot-desktop_0.2.0_amd64.deb`
+- `tipot-desktop-0.2.0-1.x86_64.rpm` for Fedora and openSUSE: `sudo dnf install ./tipot-desktop-0.2.0-1.x86_64.rpm`
+- `tipot-desktop-0.2.0-1-x86_64.pkg.tar.zst` for Arch and Omarchy: `sudo pacman -U tipot-desktop-0.2.0-1-x86_64.pkg.tar.zst`
 
 The version comes from `Cargo.toml`. Each package installs `tipot-desktop`, `tipot-core`, and `tipot-service` in `/usr/bin`, the systemd user unit `tipot.service` in `/usr/lib/systemd/user`, the desktop entry, and the icon. The packages need `nfpm` on `PATH`: `go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest`.
 
 Use `tipot-service start|stop|restart|status|enable|disable|logs` to manage the `tipot.service` user unit.
+
+The packages contain no server settings. To sign in and sync, put `SUPABASE_URL` and `SUPABASE_KEY` in `~/.config/tipot/.env`, then restart Tipot. Without them the app works offline.
 
 The packages do not include the Omarchy bar plugin. Install it with the steps in `omarchy-plugin/lun.tipot/README.md`.
 
