@@ -42,15 +42,23 @@ val colorPalette =
         "#ef4444",
     )
 
+const val DEFAULT_SYNC_SECONDS = 60
+val SYNC_SECONDS_RANGE = 10..86_400
+
 data class AppSettings(
     val theme: String? = null,
+    val syncSeconds: Int = DEFAULT_SYNC_SECONDS,
     val amoled: Boolean = false,
     val fontScale: Double = 1.2,
     val localAuth: Boolean = false,
+    val pinLock: Boolean = false,
     val timeFormat: String = "H12",
     val autoOpenGroupId: String = "",
     val locale: String? = null,
-)
+) {
+    val appLock: Boolean
+        get() = localAuth || pinLock
+}
 
 suspend fun loadSettings(client: CoreClient): AppSettings {
     val keys =
@@ -74,9 +82,13 @@ suspend fun loadSettings(client: CoreClient): AppSettings {
     val locale = values[6]?.takeIf { it.isNotEmpty() }
     return AppSettings(
         theme = theme,
+        syncSeconds =
+            all["sync_interval_seconds"]?.toIntOrNull()?.coerceIn(SYNC_SECONDS_RANGE)
+                ?: DEFAULT_SYNC_SECONDS,
         amoled = amoled == "yes" || amoled == "true",
         fontScale = fontScale.coerceIn(0.7, 1.8),
         localAuth = localAuth == "yes" || localAuth == "true",
+        pinLock = client.lockEnabled(),
         timeFormat = timeFormat,
         autoOpenGroupId = autoOpen,
         locale = locale,
@@ -85,6 +97,11 @@ suspend fun loadSettings(client: CoreClient): AppSettings {
 
 suspend fun saveSetting(client: CoreClient, key: String, value: String?) {
     if (value.isNullOrEmpty()) client.deletePreference(key) else client.putPreference(key, value)
+}
+
+fun durationLabel(seconds: Int): String {
+    val (count, unit) = if (seconds % 60 == 0) seconds / 60 to "minute" else seconds to "second"
+    return if (count == 1) "1 $unit" else "$count ${unit}s"
 }
 
 fun colorOf(hex: String): Color {

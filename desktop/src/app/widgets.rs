@@ -6,6 +6,7 @@ use gpui::{
 };
 
 use crate::icons::{self, Icon, icon};
+use crate::keys;
 use crate::theme;
 
 pub struct Tooltip(SharedString);
@@ -72,12 +73,13 @@ pub fn pressable(id: impl Into<ElementId>) -> Stateful<Div> {
 }
 
 pub fn icon_button(id: impl Into<ElementId>, source: Icon, tip: &'static str) -> Stateful<Div> {
+    let tip = keys::label(tip);
     pressable(id)
         .size(px(34.))
         .rounded(px(10.))
         .hover(|style| style.bg(theme::surface_high()))
         .active(|style| style.bg(theme::surface_highest()))
-        .tooltip(tooltip(tip))
+        .tooltip(tooltip(tip.clone()))
         .role(Role::Button)
         .aria_label(tip)
         .child(icon(source, 20., theme::dim()))
@@ -263,7 +265,7 @@ pub fn menu_item(
             div()
                 .text_size(theme::text_px(11.))
                 .text_color(theme::dim())
-                .child(shortcut),
+                .child(keys::label(shortcut)),
         )
 }
 

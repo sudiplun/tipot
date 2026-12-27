@@ -3,6 +3,7 @@ use gpui::{AnyElement, Context, FontWeight};
 use super::widgets::{icon_button, spinner, tooltip};
 use super::*;
 use crate::icons::{self, icon};
+use crate::keys;
 
 impl TipotApp {
     pub(super) fn composer(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -105,7 +106,7 @@ impl TipotApp {
                                         .size(px(34.))
                                         .rounded(px(10.))
                                         .hover(|style| style.bg(theme::surface_high()))
-                                        .tooltip(tooltip("Write tasks (Ctrl+T)"))
+                                        .tooltip(tooltip(keys::label("Write tasks (Ctrl+T)")))
                                         .child(icon(
                                             if self.task_mode {
                                                 icons::CHECKBOX_ON

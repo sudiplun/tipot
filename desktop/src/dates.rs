@@ -15,8 +15,28 @@ struct LocalTime {
     tm_zone: *const i8,
 }
 
+#[cfg(unix)]
 unsafe extern "C" {
     fn localtime_r(timep: *const i64, result: *mut LocalTime) -> *mut LocalTime;
+}
+
+#[cfg(windows)]
+unsafe extern "C" {
+    fn _localtime64_s(result: *mut LocalTime, timep: *const i64) -> i32;
+}
+
+#[cfg(unix)]
+fn local_time(seconds: i64) -> Option<LocalTime> {
+    let mut time: LocalTime = unsafe { std::mem::zeroed() };
+    let result = unsafe { localtime_r(&seconds, &mut time) };
+    (!result.is_null()).then_some(time)
+}
+
+#[cfg(windows)]
+fn local_time(seconds: i64) -> Option<LocalTime> {
+    let mut time: LocalTime = unsafe { std::mem::zeroed() };
+    let error = unsafe { _localtime64_s(&mut time, &seconds) };
+    (error == 0).then_some(time)
 }
 
 const WEEKDAYS: [&str; 7] = [
@@ -60,10 +80,7 @@ pub fn now_ms() -> i64 {
 }
 
 fn local_parts(ms: i64) -> Parts {
-    let seconds = ms.div_euclid(1000);
-    let mut time: LocalTime = unsafe { std::mem::zeroed() };
-    let result = unsafe { localtime_r(&seconds, &mut time) };
-    if result.is_null() {
+    let Some(time) = local_time(ms.div_euclid(1000)) else {
         return Parts {
             year: 1970,
             month: 1,
@@ -71,7 +88,7 @@ fn local_parts(ms: i64) -> Parts {
             hour: 0,
             minute: 0,
         };
-    }
+    };
     Parts {
         year: i64::from(time.tm_year) + 1900,
         month: i64::from(time.tm_mon) + 1,
@@ -199,7 +216,12 @@ pub fn group_title_for_today() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{days_from_civil, days_in_month, shift_month, weekday_index};
+    use super::{days_from_civil, days_in_month, shift_month, weekday_index, year_month};
+
+    #[test]
+    fn reads_the_system_calendar() {
+        assert_eq!(year_month(1_781_524_800_000), (2026, 6));
+    }
 
     #[test]
     fn counts_days_in_months() {

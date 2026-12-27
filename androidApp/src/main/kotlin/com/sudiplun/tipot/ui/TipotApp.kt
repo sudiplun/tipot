@@ -134,7 +134,7 @@ fun TipotApp(coreError: String?) {
             else -> isSystemInDarkTheme()
         }
     val activity = LocalContext.current as? ComponentActivity
-    val locked = settings.localAuth && !AppLock.unlocked
+    val locked = settings.appLock && !AppLock.unlocked
     DisposableEffect(activity) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) AppLock.left()
@@ -143,9 +143,9 @@ fun TipotApp(coreError: String?) {
         activity?.lifecycle?.addObserver(observer)
         onDispose { activity?.lifecycle?.removeObserver(observer) }
     }
-    LaunchedEffect(settings.localAuth) {
+    LaunchedEffect(settings.appLock) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            activity?.setRecentsScreenshotEnabled(!settings.localAuth)
+            activity?.setRecentsScreenshotEnabled(!settings.appLock)
         }
     }
     LaunchedEffect(locked, settingsLoaded) { if (settingsLoaded && !locked) opened = true }
@@ -180,6 +180,7 @@ fun TipotApp(coreError: String?) {
                         SettingsScreen(
                             client = client,
                             settings = settings,
+                            signedIn = step != null && step?.kind != "signed_out",
                             darkMode = darkMode,
                             onChanged = { settings = it },
                             onDismiss = { screen = "home" },
@@ -239,7 +240,16 @@ fun TipotApp(coreError: String?) {
                 }
             }
             if (settingsLoaded && locked && coreError == null) {
-                LockScreen()
+                LockScreen(
+                    client = client,
+                    pinLock = settings.pinLock,
+                    signedIn = step != null && step?.kind != "signed_out",
+                    onSignedOut = {
+                        screen = "home"
+                        accountFlowOpen = false
+                        reload++
+                    },
+                )
             }
         }
     }

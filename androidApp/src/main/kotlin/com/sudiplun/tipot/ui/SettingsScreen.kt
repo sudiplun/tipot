@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Translate
@@ -39,6 +41,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -56,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -92,6 +96,8 @@ private val languages =
         "zh" to "Chinese (Simplified)",
     )
 
+private val syncChoices = listOf(30, DEFAULT_SYNC_SECONDS, 300)
+
 private fun themeLabel(theme: String?): String =
     when (theme) {
         "light" -> "Light"
@@ -104,6 +110,7 @@ private fun themeLabel(theme: String?): String =
 fun SettingsScreen(
     client: CoreClient,
     settings: AppSettings,
+    signedIn: Boolean,
     darkMode: Boolean,
     onChanged: (AppSettings) -> Unit,
     onDismiss: () -> Unit,
@@ -113,9 +120,14 @@ fun SettingsScreen(
     var alert by remember { mutableStateOf<Pair<String, String>?>(null) }
     var themeMenu by remember { mutableStateOf(false) }
     var timeMenu by remember { mutableStateOf(false) }
+    var lockPicker by remember { mutableStateOf(false) }
+    var settingPin by remember { mutableStateOf(false) }
+    var removingPin by remember { mutableStateOf(false) }
     var languagePicker by remember { mutableStateOf(false) }
     var groupPicker by remember { mutableStateOf(false) }
     var groups by remember { mutableStateOf<List<Group>>(emptyList()) }
+    var syncMenu by remember { mutableStateOf(false) }
+    var customSync by remember { mutableStateOf(false) }
 
     BackHandler(onBack = onDismiss)
 
@@ -141,7 +153,7 @@ fun SettingsScreen(
         }
     }
 
-    fun toggleLock() {
+    fun togglePhoneLock() {
         val turnOn = !settings.localAuth
         if (turnOn && !hasScreenLock(context)) {
             alert =
@@ -156,6 +168,14 @@ fun SettingsScreen(
                 persist { saveSetting(client, "local_auth", if (turnOn) "yes" else "no") }
             },
         )
+    }
+
+    fun toggleLock() {
+        when {
+            settings.pinLock -> removingPin = true
+            settings.localAuth -> togglePhoneLock()
+            else -> lockPicker = true
+        }
     }
 
     fun createBackup() {
@@ -280,10 +300,15 @@ fun SettingsScreen(
                 SettingsRow(
                     icon = Icons.Filled.Lock,
                     label = "App lock",
-                    subtitle = "Ask for your fingerprint, face or screen lock",
+                    subtitle =
+                        when {
+                            settings.pinLock -> "Asks for your 6-digit PIN"
+                            settings.localAuth -> "Asks for your fingerprint, face or screen lock"
+                            else -> "Ask for a PIN or your phone lock"
+                        },
                     onClick = { toggleLock() },
                     trailing = {
-                        Switch(checked = settings.localAuth, onCheckedChange = { toggleLock() })
+                        Switch(checked = settings.appLock, onCheckedChange = { toggleLock() })
                     },
                 )
                 SettingsRow(
@@ -312,6 +337,41 @@ fun SettingsScreen(
                                     onClick = {
                                         timeMenu = false
                                         persist { saveSetting(client, "time_format", "H24") }
+                                    },
+                                )
+                            }
+                        }
+                    },
+                )
+                SettingsRow(
+                    icon = Icons.Filled.Sync,
+                    label = "Sync every",
+                    subtitle = "While Tipot is open. Your own changes sync within seconds.",
+                    onClick = { syncMenu = true },
+                    trailing = {
+                        Box {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(durationLabel(settings.syncSeconds))
+                                Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+                            }
+                            DropdownMenu(
+                                expanded = syncMenu,
+                                onDismissRequest = { syncMenu = false },
+                            ) {
+                                syncChoices.forEach { seconds ->
+                                    DropdownMenuItem(
+                                        text = { Text(durationLabel(seconds)) },
+                                        onClick = {
+                                            syncMenu = false
+                                            persist { saveSyncSeconds(client, seconds) }
+                                        },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text("Custom…") },
+                                    onClick = {
+                                        syncMenu = false
+                                        customSync = true
                                     },
                                 )
                             }
@@ -407,6 +467,16 @@ fun SettingsScreen(
         }
     }
 
+    if (customSync) {
+        SyncSecondsDialog(
+            current = settings.syncSeconds,
+            onDismiss = { customSync = false },
+            onSave = { seconds ->
+                customSync = false
+                persist { saveSyncSeconds(client, seconds) }
+            },
+        )
+    }
     if (languagePicker) {
         PickerDialog(
             title = "Select language",
@@ -431,6 +501,44 @@ fun SettingsScreen(
             },
         )
     }
+    if (lockPicker) {
+        PickerDialog(
+            title = "Lock Tipot with",
+            rows =
+                listOf(
+                    "pin" to "6-digit PIN, only for Tipot",
+                    "phone" to "Fingerprint, face or screen lock of this phone",
+                ),
+            selected = null,
+            onDismiss = { lockPicker = false },
+            onPick = {
+                lockPicker = false
+                if (it == "pin") settingPin = true else togglePhoneLock()
+            },
+        )
+    }
+    if (settingPin) {
+        SetPinDialog(
+            client = client,
+            signedIn = signedIn,
+            onDismiss = { settingPin = false },
+            onDone = {
+                settingPin = false
+                AppLock.unlock()
+                persist {}
+            },
+        )
+    }
+    if (removingPin) {
+        RemovePinDialog(
+            client = client,
+            onDismiss = { removingPin = false },
+            onDone = {
+                removingPin = false
+                persist {}
+            },
+        )
+    }
     alert?.let { (title, message) ->
         AlertDialog(
             onDismissRequest = { alert = null },
@@ -439,6 +547,38 @@ fun SettingsScreen(
             confirmButton = { TextButton(onClick = { alert = null }) { Text("OK") } },
         )
     }
+}
+
+private suspend fun saveSyncSeconds(client: CoreClient, seconds: Int) =
+    saveSetting(client, "sync_interval_seconds", seconds.toString())
+
+@Composable
+private fun SyncSecondsDialog(current: Int, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
+    var text by remember { mutableStateOf(current.toString()) }
+    val seconds = text.toIntOrNull()?.takeIf { it in SYNC_SECONDS_RANGE }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Sync every") },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { value -> text = value.filter { it in '0'..'9' }.take(5) },
+                label = { Text("Seconds") },
+                supportingText = {
+                    Text("From ${SYNC_SECONDS_RANGE.first} to ${SYNC_SECONDS_RANGE.last} seconds.")
+                },
+                isError = seconds == null,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+        },
+        confirmButton = {
+            TextButton(enabled = seconds != null, onClick = { seconds?.let(onSave) }) {
+                Text("Save")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable

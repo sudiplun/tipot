@@ -63,6 +63,7 @@ actions!(
         NoteComplete,
         NoteTrash,
         NoteSelectAll,
+        Quit,
     ]
 );
 
@@ -71,18 +72,18 @@ pub fn init(cx: &mut App) {
     let list = Some("NoteList");
     let targets = Some("TargetList");
     cx.bind_keys([
-        KeyBinding::new("ctrl-k", OpenSearch, root),
-        KeyBinding::new("ctrl-f", OpenSearch, root),
-        KeyBinding::new("ctrl-,", OpenSettings, root),
-        KeyBinding::new("ctrl-n", NewGroup, root),
-        KeyBinding::new("ctrl-shift-n", NewCategory, root),
-        KeyBinding::new("ctrl-l", FocusComposer, root),
-        KeyBinding::new("ctrl-t", ToggleTaskMode, root),
-        KeyBinding::new("ctrl-o", AttachFiles, root),
-        KeyBinding::new("ctrl-r", SyncNow, root),
+        KeyBinding::new(primary!("k"), OpenSearch, root),
+        KeyBinding::new(primary!("f"), OpenSearch, root),
+        KeyBinding::new(primary!(","), OpenSettings, root),
+        KeyBinding::new(primary!("n"), NewGroup, root),
+        KeyBinding::new(primary!("shift-n"), NewCategory, root),
+        KeyBinding::new(primary!("l"), FocusComposer, root),
+        KeyBinding::new(primary!("t"), ToggleTaskMode, root),
+        KeyBinding::new(primary!("o"), AttachFiles, root),
+        KeyBinding::new(primary!("r"), SyncNow, root),
         KeyBinding::new("?", ShowShortcuts, Some("Tipot && !TextInput")),
-        KeyBinding::new("ctrl-/", ShowShortcuts, root),
-        KeyBinding::new("ctrl-shift-l", LockNow, root),
+        KeyBinding::new(primary!("/"), ShowShortcuts, root),
+        KeyBinding::new(primary!("shift-l"), LockNow, root),
         KeyBinding::new("escape", Dismiss, root),
         KeyBinding::new("alt-up", PreviousGroup, root),
         KeyBinding::new("alt-down", NextGroup, root),
@@ -96,14 +97,26 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("enter", NoteEdit, list),
         KeyBinding::new("e", NoteEdit, list),
         KeyBinding::new("r", NoteReply, list),
-        KeyBinding::new("ctrl-c", NoteCopy, list),
+        KeyBinding::new(primary!("c"), NoteCopy, list),
         KeyBinding::new("s", NoteStar, list),
         KeyBinding::new("p", NotePin, list),
         KeyBinding::new("m", NoteMove, list),
         KeyBinding::new("space", NoteComplete, list),
         KeyBinding::new("delete", NoteTrash, list),
-        KeyBinding::new("ctrl-a", NoteSelectAll, list),
+        KeyBinding::new(primary!("a"), NoteSelectAll, list),
     ]);
+    cx.on_action(|_: &Quit, cx| cx.quit());
+    #[cfg(target_os = "macos")]
+    {
+        cx.bind_keys([
+            KeyBinding::new("backspace", NoteTrash, list),
+            KeyBinding::new("cmd-q", Quit, None),
+            KeyBinding::new("cmd-w", Quit, None),
+        ]);
+        cx.set_menus(
+            [gpui::Menu::new("Tipot").items([gpui::MenuItem::action("Quit Tipot", Quit)])],
+        );
+    }
 }
 
 const POLL: Duration = Duration::from_secs(2);
@@ -288,6 +301,7 @@ enum Dialog {
         action: ConfirmAction,
     },
     ProfileName,
+    SyncInterval,
     AppLock {
         on: bool,
     },
@@ -310,6 +324,7 @@ enum AuthMode {
 struct Inputs {
     draft: Entity<TextInput>,
     name: Entity<TextInput>,
+    seconds: Entity<TextInput>,
     search: Entity<TextInput>,
     email: Entity<TextInput>,
     password: Entity<TextInput>,
@@ -386,6 +401,7 @@ pub struct TipotApp {
     new_access_key: Option<String>,
     hour24: bool,
     profile_name: String,
+    sync_seconds: u32,
     device_id: String,
     lock: Lock,
     lock_on: bool,
@@ -449,6 +465,10 @@ impl TipotApp {
                 TextInput::new("Name", cx)
                     .on_submit(submit_handler(app.clone(), TipotApp::submit_dialog))
             }),
+            seconds: cx.new(|cx| {
+                TextInput::new("Seconds", cx)
+                    .on_submit(submit_handler(app.clone(), TipotApp::submit_dialog))
+            }),
             search: cx.new(|cx| {
                 TextInput::new("Search notes", cx)
                     .frameless()
@@ -463,9 +483,9 @@ impl TipotApp {
             pin: pin_input("6-digit PIN", cx),
             pin_again: pin_input("Repeat the PIN", cx),
         };
-        inputs
-            .device
-            .update(cx, |input, cx| input.set_text("Linux desktop", cx));
+        inputs.device.update(cx, |input, cx| {
+            input.set_text(core_process::DEVICE_NAME, cx)
+        });
         let activation = cx.observe_window_activation(window, |app, window, cx| {
             if window.is_window_active() {
                 app.window_returned(cx);
@@ -473,6 +493,10 @@ impl TipotApp {
             } else {
                 app.window_left(cx);
             }
+        });
+        let quitting = cx.on_app_quit(|app, _| {
+            app.core.stop();
+            std::future::ready(())
         });
         theme::set_system_appearance(window.appearance());
         let appearance = cx.observe_window_appearance(window, |_, window, cx| {
@@ -544,6 +568,7 @@ impl TipotApp {
             new_access_key: None,
             hour24: false,
             profile_name: String::new(),
+            sync_seconds: settings::DEFAULT_SYNC_SECONDS,
             device_id: String::new(),
             lock: Lock::Unknown,
             lock_on: false,
@@ -553,7 +578,7 @@ impl TipotApp {
             left_at: None,
             backup_path: String::new(),
             focus_requested,
-            _subscriptions: vec![activation, appearance],
+            _subscriptions: vec![activation, appearance, quitting],
         };
         app.watch_core(cx);
         app
@@ -690,6 +715,10 @@ impl TipotApp {
                 .get("time_format")
                 .is_some_and(|format| format == "H24");
             app.profile_name = preferences.get("profile_name").cloned().unwrap_or_default();
+            app.sync_seconds = preferences
+                .get("sync_interval_seconds")
+                .and_then(|value| settings::sync_seconds(value))
+                .unwrap_or(settings::DEFAULT_SYNC_SECONDS);
             if app.selected_group.is_none() {
                 app.selected_group = preferences.get("desktop_last_group").cloned();
             }
