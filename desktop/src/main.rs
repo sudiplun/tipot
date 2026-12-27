@@ -21,9 +21,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui::{
-    App, AppContext, Bounds, QuitMode, TitlebarOptions, WindowBounds, WindowOptions, px, size,
+    App, AppContext, Bounds, Pixels, QuitMode, TitlebarOptions, WindowBounds, WindowOptions, px,
+    size,
 };
 use gpui_platform::application;
+
+const TITLE_BAR_ROOM: Pixels = px(80.);
 
 const FONTS: [&[u8]; 4] = [
     include_bytes!("../../androidApp/src/main/res/font/inter_regular.ttf"),
@@ -56,7 +59,10 @@ fn main() {
             {
                 eprintln!("Could not load the Inter font: {error:?}");
             }
-            let bounds = Bounds::centered(None, size(px(1180.), px(760.)), cx);
+            let height = cx.primary_display().map_or(px(760.), |display| {
+                px(760.).min(display.visible_bounds().size.height - TITLE_BAR_ROOM)
+            });
+            let bounds = Bounds::centered(None, size(px(1180.), height), cx);
             let focus = focus_requested.clone();
             let opening = cx.open_window(
                 WindowOptions {
