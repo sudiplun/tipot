@@ -57,6 +57,7 @@ type Server struct {
 	syncPauses  atomic.Int32
 	edits       atomic.Int64
 	lock        *appLock
+	google      googleSignIn
 }
 
 var errSyncPaused = errors.New("sync was interrupted, try again")
@@ -150,6 +151,10 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("POST /v1/auth/signin", s.handleSignIn)
 	mux.HandleFunc("POST /v1/auth/google", s.handleGoogle)
+	mux.HandleFunc("POST /v1/auth/google/start", s.handleGoogleStart)
+	mux.HandleFunc("GET /v1/auth/google/callback/{id}", s.handleGoogleCallback)
+	mux.HandleFunc("GET /v1/auth/google/status", s.handleGoogleStatus)
+	mux.HandleFunc("POST /v1/auth/google/cancel", s.handleGoogleCancel)
 	mux.HandleFunc("POST /v1/auth/signup", s.handleSignUp)
 	mux.HandleFunc("POST /v1/auth/verify", s.handleVerify)
 	mux.HandleFunc("POST /v1/auth/resend", s.handleResend)

@@ -107,6 +107,69 @@ impl TipotApp {
         cx.notify();
     }
 
+    fn start_google(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.account_task(window, cx, account::google_start, |app, start, _, cx| {
+            if !start.url.starts_with("https://") {
+                app.account_error = Some("The server sent a wrong sign-in address.".to_string());
+                return;
+            }
+            cx.open_url(&start.url);
+            app.google_url = Some(start.url);
+            app.google_run += 1;
+            app.wait_for_google(app.google_run, cx);
+        });
+    }
+
+    fn wait_for_google(&self, run: u64, cx: &mut Context<Self>) {
+        let base = self.base_url.clone();
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(GOOGLE_POLL).await;
+                let address = base.clone();
+                let status = cx
+                    .background_executor()
+                    .spawn(async move { account::google_status(&address) })
+                    .await;
+                let waiting = this.update(cx, |app, cx| app.google_answered(run, status, cx));
+                if !waiting.unwrap_or(false) {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn google_answered(
+        &mut self,
+        run: u64,
+        status: Result<account::GoogleStatus, String>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.google_run != run || self.google_url.is_none() {
+            return false;
+        }
+        let error = match status {
+            Ok(status) if status.state == "waiting" => return true,
+            Ok(status) if status.state == "done" && status.outcome.success() => None,
+            Ok(status) if status.state == "done" => Some(status.outcome.label()),
+            Ok(_) => Some("Google sign-in took too long. Try again.".to_string()),
+            Err(error) => Some(error),
+        };
+        self.google_url = None;
+        self.account_error = error;
+        self.load_account(cx);
+        cx.notify();
+        false
+    }
+
+    fn cancel_google(&mut self, cx: &mut Context<Self>) {
+        self.google_url = None;
+        self.background(cx, account::google_cancel, |app, _, cx| {
+            app.load_account(cx)
+        });
+        cx.notify();
+    }
+
     fn new_password_value(&mut self, cx: &mut Context<Self>) -> Option<String> {
         let password = self.inputs.password.read(cx).value().to_string();
         let problem = account::password_problem(&password).or_else(|| {
@@ -439,6 +502,19 @@ impl TipotApp {
         .into_any_element()
     }
 
+    fn google_button(&self, cx: &mut Context<Self>) -> AnyElement {
+        button(
+            "google",
+            "Continue with Google",
+            ButtonKind::Tonal,
+            !self.account_busy,
+        )
+        .w_full()
+        .min_h(px(42.))
+        .on_click(cx.listener(|app, _, window, cx| app.start_google(window, cx)))
+        .into_any_element()
+    }
+
     fn mode_link(&self, label: &'static str, mode: AuthMode, cx: &mut Context<Self>) -> AnyElement {
         button(label, label, ButtonKind::Text, !self.account_busy)
             .on_click(cx.listener(move |app, _, window, cx| app.set_auth_mode(mode, window, cx)))
@@ -537,6 +613,24 @@ impl TipotApp {
                 .child(self.submit_button("Unlock", cx))
                 .child(self.sign_out_link(cx)),
             _ => match self.auth_mode {
+                _ if self.google_url.is_some() => form
+                    .child(heading("Continue in your browser"))
+                    .child(hint(
+                        "Choose your Google account there. Tipot goes on by itself when you are done.",
+                    ))
+                    .child(
+                        button("google-again", "Open the browser again", ButtonKind::Tonal, true)
+                            .w_full()
+                            .on_click(cx.listener(|app, _, _, cx| {
+                                if let Some(url) = app.google_url.as_ref() {
+                                    cx.open_url(url);
+                                }
+                            })),
+                    )
+                    .child(
+                        button("google-cancel", "Cancel", ButtonKind::Text, true)
+                            .on_click(cx.listener(|app, _, _, cx| app.cancel_google(cx))),
+                    ),
                 AuthMode::SignUp => form
                     .child(heading("Create an account"))
                     .child(hint("Sync your notes between devices, encrypted end to end."))
@@ -548,6 +642,7 @@ impl TipotApp {
                     ))
                     .child(self.messages())
                     .child(self.submit_button("Create account", cx))
+                    .child(self.google_button(cx))
                     .child(self.mode_link("I have an account", AuthMode::SignIn, cx)),
                 AuthMode::Code | AuthMode::ResetCode => form
                     .child(heading("Check your email"))
@@ -578,6 +673,7 @@ impl TipotApp {
                     .child(inputs.password.clone())
                     .child(self.messages())
                     .child(self.submit_button("Sign in", cx))
+                    .child(self.google_button(cx))
                     .child(
                         div()
                             .flex()

@@ -162,6 +162,32 @@ pub fn update_password(base_url: &str, password: &str) -> Result<Outcome, String
     )
 }
 
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct GoogleStart {
+    #[serde(default)]
+    pub url: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct GoogleStatus {
+    #[serde(default)]
+    pub state: String,
+    #[serde(default)]
+    pub outcome: Outcome,
+}
+
+pub fn google_start(base_url: &str) -> Result<GoogleStart, String> {
+    http::post_empty(base_url, "/v1/auth/google/start")
+}
+
+pub fn google_status(base_url: &str) -> Result<GoogleStatus, String> {
+    http::get(base_url, "/v1/auth/google/status")
+}
+
+pub fn google_cancel(base_url: &str) -> Result<serde_json::Value, String> {
+    http::post_empty(base_url, "/v1/auth/google/cancel")
+}
+
 pub fn sign_out(base_url: &str) -> Result<serde_json::Value, String> {
     http::post_empty(base_url, "/v1/auth/signout")
 }

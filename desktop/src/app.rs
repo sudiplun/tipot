@@ -107,6 +107,7 @@ pub fn init(cx: &mut App) {
 }
 
 const POLL: Duration = Duration::from_secs(2);
+const GOOGLE_POLL: Duration = Duration::from_secs(1);
 const TOAST_TIME: Duration = Duration::from_secs(6);
 const DEFAULT_COLOR: &str = "#06b6d4";
 
@@ -377,6 +378,8 @@ pub struct TipotApp {
     password_key: bool,
     change_password: bool,
     account_busy: bool,
+    google_url: Option<String>,
+    google_run: u64,
     account_error: Option<String>,
     account_info: Option<String>,
     new_access_key: Option<String>,
@@ -533,6 +536,8 @@ impl TipotApp {
             password_key: false,
             change_password: false,
             account_busy: false,
+            google_url: None,
+            google_run: 0,
             account_error: None,
             account_info: None,
             new_access_key: None,

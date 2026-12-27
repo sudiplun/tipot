@@ -90,6 +90,29 @@ func (c *Client) doWithHeader(method, path string, body []byte, headers map[stri
 	return response.StatusCode, data, response.Header, nil
 }
 
+func (c *Client) Redirect(path string) (string, int, []byte, error) {
+	if !c.Configured() {
+		return "", 0, nil, ErrNotConfigured
+	}
+	request, err := http.NewRequest(http.MethodGet, c.BaseURL+path, nil)
+	if err != nil {
+		return "", 0, nil, err
+	}
+	request.Header.Set("apikey", c.AnonKey)
+	client := *c.HTTP
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	response, err := client.Do(request)
+	if err != nil {
+		return "", 0, nil, &NetworkError{Err: err}
+	}
+	defer response.Body.Close()
+	data, err := io.ReadAll(response.Body)
+	if err != nil {
+		return "", response.StatusCode, nil, &NetworkError{Err: err}
+	}
+	return response.Header.Get("Location"), response.StatusCode, data, nil
+}
+
 func (c *Client) DoJSON(method, path string, body any, extraHeaders map[string]string) (int, []byte, error) {
 	var payload []byte
 	if body != nil {

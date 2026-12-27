@@ -36,6 +36,7 @@ All endpoints return JSON.
 | --- | --- |
 | `GET /health` | Liveness check, and `configured` when server settings exist |
 | `POST /v1/auth/signin`, `signup`, `verify`, `resend`, `reset`, `password`, `google`, `signout` | Supabase Auth flows |
+| `POST /v1/auth/google/start`, `GET .../status`, `POST .../cancel`, `GET .../callback/{id}` | Google sign-in through the browser for desktop: get the address to open, read the result, stop waiting, and the page Google returns to |
 | `GET /v1/account/step` | Onboarding step (`signed_out`, `register_device`, `choose_key_type`, `unlock_password`, `unlock_access_key`, `ready`) |
 | `POST /v1/account/register` | Register this device |
 | `POST /v1/account/keys/access`, `keys/password`, `keys/password/change` | Create or change the master key wrapper |

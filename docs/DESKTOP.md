@@ -48,6 +48,8 @@ If you forget the PIN, sign out from the lock screen and sign in again. Without 
 
 ### Account
 
+`Continue with Google` opens the browser and returns to the core on `127.0.0.1`. The server needs the setup in [supabase/README.md](../supabase/README.md#google-sign-in).
+
 The view follows the core step: signed out, register device, choose key type, unlock with access key or password, and ready. A new access key stays on screen until you confirm that you saved it. When ready, it shows the plan, storage, devices, and key. Sign out removes all notes from this device, so it asks first.
 
 ## Single instance
