@@ -35,7 +35,16 @@ Notes sync a few seconds after a change and every minute. Ctrl+R or the button i
 - The theme follows the system light or dark setting until you choose one in Settings.
 - Theme, text size, and clock are stored in the core as `desktop_theme`, `desktop_font_percent`, and `time_format`.
 - Back up writes a zip under the core data folder. Restore replaces all notes on this device with a backup file.
-- The settings list all keyboard shortcuts.
+- Name replaces the email in the sidebar. It stays on this device, as `profile_name`.
+- Press `?` outside a text field, or Ctrl+/ anywhere, for all keyboard shortcuts.
+
+### App lock
+
+App lock is off until you turn it on in the settings and choose a 6-digit PIN. Tipot then asks for the PIN when it opens, after 5 minutes without focus, and after Ctrl+Shift+L. After five wrong PINs, each further try has to wait 30 seconds.
+
+The lock hides the notes in the desktop app only. It does not encrypt the database, and the Omarchy plugin still shows notes.
+
+If you forget the PIN, sign out from the lock screen and sign in again. Without an account, delete `app-lock.json` in the data folder.
 
 ### Account
 
@@ -53,3 +62,4 @@ The app creates the data, state, and runtime folders before it starts the core. 
 - State: `$XDG_STATE_HOME/tipot` or `~/.local/state/tipot`
 - Socket: `$XDG_RUNTIME_DIR/tipot/tipot.sock` (fallback to the state folder)
 - Database: `$XDG_DATA_HOME/tipot/tipot.db`
+- App lock PIN, hashed: `$XDG_DATA_HOME/tipot/app-lock.json`

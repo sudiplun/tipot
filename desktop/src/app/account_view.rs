@@ -315,7 +315,7 @@ impl TipotApp {
         }
     }
 
-    fn ask_sign_out(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn ask_sign_out(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let synced = self.snapshot.account_state == "ready"
             && self.snapshot.pending_changes == 0
             && self.snapshot.last_synced_at.is_some();
@@ -342,6 +342,8 @@ impl TipotApp {
                 app.account_busy = false;
                 match result {
                     Ok(()) => {
+                        app.lock = Lock::Open;
+                        app.lock_on = false;
                         app.auth_mode = AuthMode::SignIn;
                         app.show_access_key = false;
                         app.change_password = false;
@@ -748,19 +750,22 @@ impl TipotApp {
                         } else {
                             device.title.clone()
                         };
+                        let current = device.id == self.device_id;
                         let detail = match (device.enabled(), device.last_at) {
                             (false, _) => "Disabled".to_string(),
+                            _ if current => "This device".to_string(),
                             (true, 0) => "Active".to_string(),
                             (true, at) => format!("Last used {}", dates::ago(at)),
                         };
-                        let body = format!("{title} stops syncing with this account.");
+                        let question = format!("Disable {title}?");
+                        let body = "It stops syncing with your account.";
                         div()
                             .flex()
                             .items_center()
                             .pl(px(16.))
                             .child(icon(icons::DEVICE, 20., theme::dim()))
                             .child(setting(title, detail).flex_1())
-                            .when(device.enabled(), |el| {
+                            .when(device.enabled() && !current, |el| {
                                 el.child(
                                     icon_button(
                                         SharedString::from(format!("device-{}", device.id)),
@@ -771,8 +776,8 @@ impl TipotApp {
                                     .on_click(cx.listener(
                                         move |app, _, window, cx| {
                                             app.confirm(
-                                                "Disable this device?",
-                                                body.clone(),
+                                                question.clone(),
+                                                body,
                                                 "Disable",
                                                 ConfirmAction::DisableDevice(id.clone()),
                                                 window,

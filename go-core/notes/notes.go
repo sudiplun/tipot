@@ -551,7 +551,14 @@ func (s *Service) CreateGroup(categoryID, title, color string) (map[string]any, 
 	if err := s.DB.DB().QueryRow("SELECT COUNT(*) FROM itemgroup WHERE category_id = ?", categoryID).Scan(&count); err != nil {
 		return nil, err
 	}
-	position := count * 1000
+	var top sql.NullInt64
+	if err := s.DB.DB().QueryRow("SELECT MIN(position) FROM itemgroup WHERE category_id = ?", categoryID).Scan(&top); err != nil {
+		return nil, err
+	}
+	position := 0
+	if top.Valid {
+		position = int(top.Int64) - 1000
+	}
 	if wire.GetString(category, "title", "") == DndTitle {
 		position, err = s.nextTopHomePosition()
 		if err != nil {

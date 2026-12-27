@@ -10,32 +10,6 @@ const FONT_SIZES: [(u32, &str); 4] = [
     (130, "Huge"),
 ];
 
-const SHORTCUTS: [(&str, &str); 23] = [
-    ("Ctrl K", "Search"),
-    ("Ctrl N", "New group"),
-    ("Ctrl Shift N", "New category"),
-    ("Ctrl L", "Write a note"),
-    ("Ctrl T", "Switch between notes and tasks"),
-    ("Ctrl O", "Attach files"),
-    ("Ctrl R", "Sync now"),
-    ("Ctrl ,", "Settings"),
-    ("Alt ↑ / ↓", "Previous or next group"),
-    ("Enter", "Add the note"),
-    ("Shift Enter", "New line"),
-    ("↑ in an empty note", "Select the last note"),
-    ("↑ / ↓", "Move the selection"),
-    ("Ctrl click", "Select several notes"),
-    ("E", "Edit"),
-    ("R", "Reply"),
-    ("Space", "Complete a task"),
-    ("S / P", "Star or pin"),
-    ("M", "Move to another group"),
-    ("Ctrl C", "Copy"),
-    ("R in archive or trash", "Restore"),
-    ("Delete", "Move to trash"),
-    ("Esc", "Close, cancel or go back"),
-];
-
 pub(super) fn card() -> Div {
     div()
         .flex()
@@ -114,6 +88,23 @@ impl TipotApp {
             .child(
                 page("settings-page").child(
                     column()
+                        .when(ready, |el| {
+                            let name = if self.profile_name.is_empty() {
+                                "Not set. The sidebar shows your email.".to_string()
+                            } else {
+                                self.profile_name.clone()
+                            };
+                            el.child(section("Profile")).child(
+                                card().child(
+                                    setting("Name", name).child(
+                                        button("profile-name", "Change", ButtonKind::Tonal, true)
+                                            .on_click(cx.listener(|app, _, window, cx| {
+                                                app.open_profile_dialog(window, cx)
+                                            })),
+                                    ),
+                                ),
+                            )
+                        })
                         .child(section("Appearance"))
                         .child(
                             card()
@@ -195,29 +186,25 @@ impl TipotApp {
                                     .into_any_element()
                             },
                         )))
+                        .child(section("Privacy"))
+                        .child(card().child(self.lock_setting(cx)))
                         .child(section("Backup"))
                         .child(self.backup_card(cx))
                         .child(section("Keyboard"))
-                        .child(card().py(px(8.)).children(SHORTCUTS.map(|(keys, action)| {
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(12.))
-                                .px(px(16.))
-                                .py(px(5.))
-                                .text_size(theme::text_px(13.))
-                                .child(div().flex_1().child(action))
-                                .child(
-                                    div()
-                                        .px(px(8.))
-                                        .py(px(2.))
-                                        .rounded(px(6.))
-                                        .bg(theme::surface_high())
-                                        .text_size(theme::text_px(12.))
-                                        .text_color(theme::dim())
-                                        .child(keys),
+                        .child(
+                            card().child(
+                                setting(
+                                    "Keyboard shortcuts",
+                                    "Press ? outside a text field, or Ctrl+/ anywhere.",
                                 )
-                        })))
+                                .child(
+                                    button("show-shortcuts", "Show", ButtonKind::Tonal, true)
+                                        .on_click(cx.listener(|app, _, window, cx| {
+                                            app.toggle_shortcuts(window, cx)
+                                        })),
+                                ),
+                            ),
+                        )
                         .child(
                             hint(format!(
                                 "Tipot {}",

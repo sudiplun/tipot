@@ -27,9 +27,29 @@ impl TipotApp {
         .on_action(cx.listener(|app, _: &ToggleTaskMode, _, cx| app.toggle_task_mode(cx)))
         .on_action(cx.listener(|app, _: &AttachFiles, window, cx| app.pick_files(window, cx)))
         .on_action(cx.listener(|app, _: &SyncNow, _, cx| app.sync_now(cx)))
+        .on_action(
+            cx.listener(|app, _: &ShowShortcuts, window, cx| app.toggle_shortcuts(window, cx)),
+        )
+        .on_action(cx.listener(|app, _: &LockNow, _, cx| app.lock_now(cx)))
         .on_action(cx.listener(|app, _: &Dismiss, window, cx| app.dismiss(window, cx)))
         .on_action(cx.listener(|app, _: &PreviousGroup, window, cx| app.step_group(-1, window, cx)))
         .on_action(cx.listener(|app, _: &NextGroup, window, cx| app.step_group(1, window, cx)))
+        .on_action(cx.listener(|app, _: &FocusNext, window, cx| app.step_focus(true, window, cx)))
+        .on_action(
+            cx.listener(|app, _: &FocusPrevious, window, cx| app.step_focus(false, window, cx)),
+        )
+    }
+
+    pub(super) fn bind_lock_actions(
+        &self,
+        el: Stateful<Div>,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        el.on_action(cx.listener(|app, _: &Dismiss, window, cx| {
+            if app.dialog.is_some() {
+                app.close_dialog(window, cx);
+            }
+        }))
         .on_action(cx.listener(|app, _: &FocusNext, window, cx| app.step_focus(true, window, cx)))
         .on_action(
             cx.listener(|app, _: &FocusPrevious, window, cx| app.step_focus(false, window, cx)),

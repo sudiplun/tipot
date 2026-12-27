@@ -143,6 +143,14 @@ pub fn get<T: DeserializeOwned>(base_url: &str, path: &str) -> Result<T, String>
     parse(agent(path).get(&format!("{base_url}{path}")).call())
 }
 
+pub fn get_optional<T: DeserializeOwned>(base_url: &str, path: &str) -> Result<Option<T>, String> {
+    let response = agent(path).get(&format!("{base_url}{path}")).call();
+    if matches!(&response, Ok(answer) if answer.status().as_u16() == 404) {
+        return Ok(None);
+    }
+    parse(response).map(Some)
+}
+
 pub fn post<T: DeserializeOwned>(base_url: &str, path: &str, body: &str) -> Result<T, String> {
     parse(
         agent(path)

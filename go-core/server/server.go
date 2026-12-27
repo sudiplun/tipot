@@ -56,6 +56,7 @@ type Server struct {
 	syncMu      sync.Mutex
 	syncPauses  atomic.Int32
 	edits       atomic.Int64
+	lock        *appLock
 }
 
 var errSyncPaused = errors.New("sync was interrupted, try again")
@@ -129,6 +130,7 @@ func New(config Config) (*Server, error) {
 		Account:     account,
 		Notes:       notesService,
 		MediaDir:    mediaDir,
+		lock:        newAppLock(filepath.Join(filepath.Dir(config.DBPath), "app-lock.json")),
 	}
 	notesService.OnChanged = func() { core.edits.Add(1) }
 	return core, nil
@@ -168,6 +170,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/account/access-key", s.handleAccessKeyWords)
 	mux.HandleFunc("POST /v1/sync/trigger", s.handleSyncTrigger)
 	mux.HandleFunc("GET /v1/sync/status", s.handleSyncStatus)
+	mux.HandleFunc("GET /v1/lock", s.handleLockStatus)
+	mux.HandleFunc("PUT /v1/lock", s.handleLockSet)
+	mux.HandleFunc("POST /v1/lock/check", s.handleLockCheck(false))
+	mux.HandleFunc("POST /v1/lock/remove", s.handleLockCheck(true))
 	mux.HandleFunc("GET /v1/preferences", s.handlePreferences)
 	mux.HandleFunc("GET /v1/preferences/{key}", s.handleGetPreference)
 	mux.HandleFunc("PUT /v1/preferences/{key}", s.handlePutPreference)
@@ -331,6 +337,10 @@ func (s *Server) handleSignOut(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.lastStatus = wire.SyncStatus{}
 	s.mu.Unlock()
+	if err := s.lock.clear(); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": ok})
 }
 

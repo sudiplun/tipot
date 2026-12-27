@@ -9,6 +9,39 @@ use super::widgets::{
 use super::*;
 use crate::icons::{self, Icon, icon};
 
+const SHORTCUTS: [(&str, &str); 13] = [
+    ("Ctrl K", "Search"),
+    ("Ctrl N", "New group"),
+    ("Ctrl Shift N", "New category"),
+    ("Ctrl L", "Write a note"),
+    ("Ctrl T", "Switch between notes and tasks"),
+    ("Ctrl O", "Attach files"),
+    ("Ctrl R", "Sync now"),
+    ("Ctrl ,", "Settings"),
+    ("Ctrl Shift L", "Lock Tipot"),
+    ("Alt ↑ / ↓", "Previous or next group"),
+    ("Esc", "Close, cancel or go back"),
+    ("?", "Shortcuts, outside a text field"),
+    ("Ctrl /", "Shortcuts, anywhere"),
+];
+
+const NOTE_SHORTCUTS: [(&str, &str); 14] = [
+    ("Enter", "Add the note"),
+    ("Shift Enter", "New line"),
+    ("↑ in an empty note", "Select the last note"),
+    ("↑ / ↓", "Move the selection"),
+    ("Ctrl click", "Select several notes"),
+    ("E", "Edit"),
+    ("R", "Reply"),
+    ("Space", "Complete a task"),
+    ("S / P", "Star or pin"),
+    ("M", "Move to another group"),
+    ("Ctrl C", "Copy"),
+    ("Ctrl A", "Select all"),
+    ("R in archive or trash", "Restore"),
+    ("Delete", "Move to trash"),
+];
+
 enum MoveRow {
     Section(String),
     Target(Group),
@@ -217,6 +250,12 @@ impl TipotApp {
     pub(super) fn close_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.dialog = None;
         self.dialog_error = None;
+        self.clear_pins(cx);
+        if self.lock == Lock::Locked {
+            self.lock_focus = true;
+            cx.notify();
+            return;
+        }
         match self.view {
             View::Notes if self.selected_notes.is_empty() => self.focus_draft(window, cx),
             View::Settings | View::Account => window.focus(&self.root_focus, cx),
@@ -287,7 +326,7 @@ impl TipotApp {
                     let _ = this.update_in(cx, |app, window, cx| match result {
                         Ok(category) => {
                             app.close_dialog(window, cx);
-                            app.library.categories.push(category.clone());
+                            app.library.categories.insert(0, category.clone());
                             app.select_category(Some(category.id), window, cx);
                         }
                         Err(error) => {
@@ -344,12 +383,23 @@ impl TipotApp {
                 self.close_dialog(window, cx);
                 self.run_confirmed(action, cx);
             }
+            Some(Dialog::ProfileName) => {
+                self.profile_name = title.clone();
+                self.save_preference("profile_name", title, cx);
+                self.close_dialog(window, cx);
+            }
+            Some(Dialog::AppLock { .. }) => self.submit_pin(window, cx),
+            Some(Dialog::Shortcuts) => self.close_dialog(window, cx),
             Some(Dialog::MoveNotes(_)) | Some(Dialog::GoToDate { .. }) | None => {}
         }
     }
 
     pub(super) fn dialog_view(&mut self, dialog: Dialog, cx: &mut Context<Self>) -> AnyElement {
-        let narrow_card = matches!(dialog, Dialog::GoToDate { .. });
+        let width = match dialog {
+            Dialog::GoToDate { .. } => 340.,
+            Dialog::Shortcuts => 760.,
+            _ => 440.,
+        };
         let content = match dialog {
             Dialog::Category(id) => self.category_form(id.is_some(), cx),
             Dialog::Group(id) => self.group_form(id.is_some(), cx),
@@ -358,6 +408,9 @@ impl TipotApp {
             Dialog::Confirm {
                 title, body, label, ..
             } => self.confirm_form(title, body, label, cx),
+            Dialog::ProfileName => self.profile_form(cx),
+            Dialog::AppLock { on } => self.lock_form(on, cx),
+            Dialog::Shortcuts => self.shortcuts_form(cx),
         };
         div()
             .id("dialog-backdrop")
@@ -377,7 +430,7 @@ impl TipotApp {
                     .role(Role::Dialog)
                     .occlude()
                     .w_full()
-                    .max_w(px(if narrow_card { 340. } else { 440. }))
+                    .max_w(px(width))
                     .max_h_full()
                     .overflow_y_scroll()
                     .flex()
@@ -394,7 +447,7 @@ impl TipotApp {
             .into_any_element()
     }
 
-    fn dialog_buttons(&self, label: &'static str, cx: &mut Context<Self>) -> Div {
+    pub(super) fn dialog_buttons(&self, label: &'static str, cx: &mut Context<Self>) -> Div {
         div()
             .flex()
             .justify_end()
@@ -409,7 +462,7 @@ impl TipotApp {
             )
     }
 
-    fn dialog_problem(&self) -> Option<Div> {
+    pub(super) fn dialog_problem(&self) -> Option<Div> {
         self.dialog_error.clone().map(|error| {
             div()
                 .text_size(theme::text_px(13.))
@@ -450,6 +503,92 @@ impl TipotApp {
                         cx.notify();
                     }))
             }))
+    }
+
+    pub(super) fn open_profile_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_name_dialog(Dialog::ProfileName, self.profile_name.clone(), window, cx);
+    }
+
+    fn profile_form(&self, cx: &mut Context<Self>) -> Div {
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(16.))
+            .child(heading("Your name"))
+            .child(hint(
+                "Shown in the sidebar instead of your email. It stays on this device. Leave it empty to show your email.",
+            ))
+            .child(self.inputs.name.clone())
+            .child(self.dialog_buttons("Save", cx))
+    }
+
+    pub(super) fn toggle_shortcuts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.dialog {
+            Some(Dialog::Shortcuts) => self.close_dialog(window, cx),
+            Some(_) => {}
+            None => {
+                self.menu = None;
+                self.dialog = Some(Dialog::Shortcuts);
+                window.focus(&self.dialog_focus, cx);
+                cx.notify();
+            }
+        }
+    }
+
+    fn shortcuts_form(&self, cx: &mut Context<Self>) -> Div {
+        let list = |title: &'static str, rows: &[(&'static str, &'static str)]| {
+            div()
+                .flex_1()
+                .min_w(px(280.))
+                .child(
+                    div()
+                        .mb(px(6.))
+                        .text_size(theme::text_px(13.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(theme::primary())
+                        .child(title),
+                )
+                .children(rows.iter().map(|(keys, action)| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(12.))
+                        .py(px(4.))
+                        .text_size(theme::text_px(13.))
+                        .child(div().flex_1().child(*action))
+                        .child(
+                            div()
+                                .px(px(8.))
+                                .py(px(2.))
+                                .rounded(px(6.))
+                                .bg(theme::surface_high())
+                                .text_size(theme::text_px(12.))
+                                .text_color(theme::dim())
+                                .child(*keys),
+                        )
+                }))
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(16.))
+            .child(heading("Keyboard shortcuts"))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap_x(px(24.))
+                    .gap_y(px(16.))
+                    .child(list("Anywhere", &SHORTCUTS))
+                    .child(list("Notes", &NOTE_SHORTCUTS)),
+            )
+            .child(
+                div().flex().justify_end().child(
+                    button("dialog-close", "Close", ButtonKind::Text, true)
+                        .track_focus(&self.dialog_focus)
+                        .on_click(cx.listener(|app, _, window, cx| app.close_dialog(window, cx))),
+                ),
+            )
     }
 
     fn category_form(&self, existing: bool, cx: &mut Context<Self>) -> Div {
