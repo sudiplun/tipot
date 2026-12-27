@@ -295,7 +295,7 @@ func (s *Service) enqueueWithMedia(table string, row map[string]any, deleteTask 
 			return err
 		}
 		if !ok || value != "yes" {
-			return nil
+			return s.markUnsynced(table, row)
 		}
 	}
 	if s.Session == nil || s.Changes == nil {
@@ -306,7 +306,7 @@ func (s *Service) enqueueWithMedia(table string, row map[string]any, deleteTask 
 		if s.Preferences != nil {
 			_ = s.Preferences.Delete(wire.PrefPushedLocalContentForSync)
 		}
-		return nil
+		return s.markUnsynced(table, row)
 	}
 	rowID, _ := wire.ContentString(row["id"])
 	if rowID == "" {
@@ -342,6 +342,18 @@ func (s *Service) enqueueWithMedia(table string, row map[string]any, deleteTask 
 		s.OnChanged()
 	}
 	return nil
+}
+
+func (s *Service) markUnsynced(table string, row map[string]any) error {
+	id := wire.GetString(row, "id", "")
+	if _, err := s.DB.DB().Exec("DELETE FROM change WHERE substr(id, instr(id, '|') + 1) = ?", id); err != nil {
+		return err
+	}
+	if table != TableItem {
+		return nil
+	}
+	_, err := s.DB.DB().Exec("UPDATE item SET state = ? WHERE id = ?", int(wire.SyncInitial), id)
+	return err
 }
 
 func (s *Service) CreateCategory(title string, color string) (map[string]any, error) {

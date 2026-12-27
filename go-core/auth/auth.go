@@ -1238,9 +1238,12 @@ func (a *AccountService) dropPreviousAccount(outcome AuthOutcome) AuthOutcome {
 	if outcome.Kind != AuthSuccess.Kind {
 		return outcome
 	}
-	previous, ok, _ := a.Preferences.Get(wire.PrefDeviceRegistered)
+	previous, _, _ := a.Preferences.Get(wire.PrefDeviceRegistered)
+	if previous == "" {
+		previous, _, _ = a.Preferences.Get(wire.PrefKeptAccount)
+	}
 	userID, _ := a.Auth.UserID()
-	if ok && previous != "" && userID != "" && previous != userID {
+	if previous != "" && userID != "" && previous != userID {
 		a.clearLocalAccount(previous)
 	}
 	return outcome
@@ -1436,6 +1439,54 @@ func (a *AccountService) SignOut() bool {
 	return true
 }
 
+func (a *AccountService) SignOutKeepingNotes() error {
+	userID, err := a.Auth.UserID()
+	if err != nil {
+		return err
+	}
+	if userID == "" {
+		return errors.New("not signed in")
+	}
+	email, _ := a.Auth.Email()
+	if err := a.Preferences.Put(wire.PrefKeptAccountEmail, email); err != nil {
+		return err
+	}
+	if err := a.Preferences.Put(wire.PrefKeptAccount, userID); err != nil {
+		return err
+	}
+	deviceID, _, _ := a.Preferences.Get(wire.PrefDeviceID)
+	if deviceID != "" {
+		_ = a.Devices.Remove(deviceID)
+	}
+	if err := a.Auth.SignOut(); err != nil {
+		return err
+	}
+	if err := a.Keys.Clear(userID); err != nil {
+		return err
+	}
+	for _, key := range []string{
+		wire.PrefHasValidPlan,
+		wire.PrefDeviceRegistered,
+		wire.PrefHasEncryptionKeys,
+		wire.PrefLastChangesFetchedAt,
+		wire.PrefPushedLocalContentForSync,
+	} {
+		if err := a.Preferences.Delete(key); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *AccountService) KeptAccountEmail() (string, error) {
+	signedIn, err := a.Auth.SignedIn()
+	if err != nil || signedIn {
+		return "", err
+	}
+	email, _, err := a.Preferences.Get(wire.PrefKeptAccountEmail)
+	return email, err
+}
+
 func (a *AccountService) clearLocalAccount(userID string) {
 	if userID != "" {
 		_ = a.Keys.Clear(userID)
@@ -1443,6 +1494,8 @@ func (a *AccountService) clearLocalAccount(userID string) {
 	for _, key := range []string{
 		wire.PrefHasValidPlan,
 		wire.PrefDeviceRegistered,
+		wire.PrefKeptAccount,
+		wire.PrefKeptAccountEmail,
 		wire.PrefDeviceID,
 		wire.PrefHasEncryptionKeys,
 		wire.PrefLastChangesFetchedAt,

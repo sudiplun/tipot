@@ -1,11 +1,13 @@
 # Tipot desktop
 
-A Rust and GPUI app for Linux. It talks to the Go core on `http://127.0.0.1:8787`, and starts `tipot-core socket` when the core is not running. [desktop/DESIGN.md](../desktop/DESIGN.md) has the design rules.
+A Rust and GPUI app for Linux, macOS, and Windows. It talks to the Go core on `http://127.0.0.1:8787`, and starts it when it is not running: `tipot-core socket` on Linux, `tipot-core serve` on macOS and Windows. [desktop/DESIGN.md](../desktop/DESIGN.md) has the design rules.
 
 ## Environment
 
-- `TIPOT_CORE_BIN`: path to the `tipot-core` binary. Default `tipot-core` on `PATH`.
+- `TIPOT_CORE_BIN`: path to the `tipot-core` binary. Default `tipot-core` beside the app, then on `PATH`.
 - `TIPOT_CORE_URL`: core base URL. Default `http://127.0.0.1:8787`.
+
+This page uses the Linux keys. On macOS, use Cmd for Ctrl and Option for Alt.
 
 ## Layout
 
@@ -17,7 +19,7 @@ A Rust and GPUI app for Linux. It talks to the Go core on `http://127.0.0.1:8787
 
 The sidebar opens Search, Recent, Starred, Archive, and Trash, then the categories. Groups without a category are under No category. The last row shows the account and the sync state, and opens the account. The gear opens the settings.
 
-Notes sync a few seconds after a change and every minute. Ctrl+R or the button in the settings syncs at once.
+Notes sync a few seconds after a change and every minute. Settings > Sync changes the minute to any time from 10 seconds to one day. The Omarchy plugin uses the same core, so it follows this setting. Ctrl+R or the button in the settings syncs at once.
 
 ### Notes
 
@@ -44,17 +46,17 @@ App lock is off until you turn it on in the settings and choose a 6-digit PIN. T
 
 The lock hides the notes in the desktop app only. It does not encrypt the database, and the Omarchy plugin still shows notes.
 
-If you forget the PIN, sign out from the lock screen and sign in again. Without an account, delete `app-lock.json` in the data folder.
+If you forget the PIN, sign out from the lock screen, which removes the notes from this device, and sign in again. While signed out, delete `app-lock.json` in the data folder.
 
 ### Account
 
 `Continue with Google` opens the browser and returns to the core on `127.0.0.1`. The server needs the setup in [supabase/README.md](../supabase/README.md#google-sign-in).
 
-The view follows the core step: signed out, register device, choose key type, unlock with access key or password, and ready. A new access key stays on screen until you confirm that you saved it. When ready, it shows the plan, storage, devices, and key. Sign out removes all notes from this device, so it asks first.
+The view follows the core step: signed out, register device, choose key type, unlock with access key or password, and ready. A new access key stays on screen until you confirm that you saved it. When ready, it shows the plan, storage, devices, and key. Sign out asks to keep or remove the notes on this device. Kept notes stay readable and editable, the app lock stays on, and they sync again when you sign in to the same account. Signing in to another account removes them.
 
 ## Single instance
 
-The first start binds `$XDG_RUNTIME_DIR/tipot/desktop.lock`. A second start connects to that socket to ask the first window to focus, prints that Tipot is already running, and exits.
+The first start binds `$XDG_RUNTIME_DIR/tipot/desktop.lock`. A second start connects to that socket to ask the first window to focus, prints that Tipot is already running, and exits. Windows uses a local port instead, and keeps its number in `desktop.port` in the data folder.
 
 ## Paths
 
@@ -65,3 +67,13 @@ The app creates the data, state, and runtime folders before it starts the core. 
 - Socket: `$XDG_RUNTIME_DIR/tipot/tipot.sock` (fallback to the state folder)
 - Database: `$XDG_DATA_HOME/tipot/tipot.db`
 - App lock PIN, hashed: `$XDG_DATA_HOME/tipot/app-lock.json`
+
+On macOS, all of these are in `~/Library/Application Support/tipot`. On Windows, they are in `%LocalAppData%\tipot`.
+
+## Packages
+
+- Linux: `desktop/packaging/build-packages.sh`
+- macOS: `desktop/packaging/build-macos.sh`, on a Mac. It makes one disk image for Apple and Intel processors.
+- Windows: `desktop/packaging/build-windows.sh`, in Git Bash on Windows with Inno Setup 6.
+
+CI builds the macOS and Windows packages for each desktop pull request and keeps them as the artifacts `Tipot-macos` and `Tipot-windows`.

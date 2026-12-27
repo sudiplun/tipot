@@ -6,6 +6,7 @@ use gpui::{
 };
 
 use crate::icons::{self, Icon, icon};
+use crate::keys;
 use crate::theme;
 
 pub struct Tooltip(SharedString);
@@ -72,12 +73,13 @@ pub fn pressable(id: impl Into<ElementId>) -> Stateful<Div> {
 }
 
 pub fn icon_button(id: impl Into<ElementId>, source: Icon, tip: &'static str) -> Stateful<Div> {
+    let tip = keys::label(tip);
     pressable(id)
         .size(px(34.))
         .rounded(px(10.))
         .hover(|style| style.bg(theme::surface_high()))
         .active(|style| style.bg(theme::surface_highest()))
-        .tooltip(tooltip(tip))
+        .tooltip(tooltip(tip.clone()))
         .role(Role::Button)
         .aria_label(tip)
         .child(icon(source, 20., theme::dim()))
@@ -157,6 +159,41 @@ pub fn choice(
         .child(label)
 }
 
+pub fn option_card(
+    id: impl Into<ElementId>,
+    title: &'static str,
+    body: &'static str,
+    active: bool,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::RadioButton)
+        .aria_label(title)
+        .aria_toggled(if active {
+            Toggled::True
+        } else {
+            Toggled::False
+        })
+        .tab_index(0)
+        .cursor_pointer()
+        .p(px(14.))
+        .rounded(px(12.))
+        .border_1()
+        .border_color(if active {
+            theme::primary()
+        } else {
+            theme::divider()
+        })
+        .bg(if active {
+            theme::primary_container().opacity(0.35)
+        } else {
+            theme::surface()
+        })
+        .focus_visible(|style| style.border_color(theme::text()))
+        .child(div().font_weight(FontWeight::MEDIUM).child(title))
+        .child(hint(body))
+}
+
 pub fn segmented() -> Div {
     div()
         .flex()
@@ -228,7 +265,7 @@ pub fn menu_item(
             div()
                 .text_size(theme::text_px(11.))
                 .text_color(theme::dim())
-                .child(shortcut),
+                .child(keys::label(shortcut)),
         )
 }
 

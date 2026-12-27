@@ -580,7 +580,7 @@ impl TipotApp {
                         let modifiers = event.modifiers();
                         app.click_note(
                             click_id.clone(),
-                            modifiers.control || modifiers.shift,
+                            modifiers.secondary(cx) || modifiers.shift,
                             window,
                             cx,
                         );

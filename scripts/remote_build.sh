@@ -6,6 +6,7 @@ export PATH="$JAVA_HOME/bin:$HOME/.cargo/bin:$PATH"
 
 target="${1:?target is required}"
 run_id="${2:?run id is required}"
+export VERSION_NAME="${3:?version is required}"
 artifact_root="build/remote-artifacts/$run_id"
 mkdir -p "$artifact_root"
 
@@ -18,7 +19,7 @@ build_tipot_core() {
         if [[ "$os" == windows ]]; then
             extension=".exe"
         fi
-        output="$artifact_root/tipot-core-$os-$arch$extension"
+        output="$artifact_root/tipot-core-$os-$arch-v$VERSION_NAME$extension"
         (cd go-core && CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags='-s -w' -o "../$output" ./cmd/tipot-core)
     done
 }
@@ -26,7 +27,7 @@ build_tipot_core() {
 build_desktop() {
     (cd desktop && cargo fmt --check && cargo clippy -- -D warnings && cargo test && cargo build --release)
     mkdir -p "$artifact_root/desktop"
-    cp desktop/target/release/tipot-desktop "$artifact_root/desktop/"
+    cp desktop/target/release/tipot-desktop "$artifact_root/desktop/Tipot-desktop-x86_64-v$VERSION_NAME"
 }
 
 build_desktop_package() {
@@ -35,21 +36,32 @@ build_desktop_package() {
         exit 1
     fi
     build_desktop
-    bash desktop/packaging/build-packages.sh "$PWD/$artifact_root/packages"
+    rm -rf build/packages
+    bash desktop/packaging/build-packages.sh
+    mkdir -p "$artifact_root/packages"
+    for extension in deb rpm pkg.tar.zst; do
+        cp build/packages/*."$extension" "$artifact_root/packages/Tipot-desktop-x86_64-v$VERSION_NAME.$extension"
+    done
+}
+
+copy_apks() {
+    local variant="$1" abi
+    mkdir -p "$artifact_root/android-$variant"
+    for abi in arm64-v8a armeabi-v7a x86_64; do
+        cp "androidApp/build/outputs/apk/$variant/androidApp-$abi-$variant.apk" "$artifact_root/android-$variant/Tipot-mobile-$abi-$variant-v$VERSION_NAME.apk"
+    done
 }
 
 build_android_debug() {
     scripts/build_go_core_android.sh
     ./gradlew :androidApp:assembleDebug
-    mkdir -p "$artifact_root/android-debug"
-    cp androidApp/build/outputs/apk/debug/*.apk "$artifact_root/android-debug/"
+    copy_apks debug
 }
 
 build_android_release() {
     scripts/build_go_core_android.sh
     ./gradlew :androidApp:assembleRelease
-    mkdir -p "$artifact_root/android-release"
-    cp androidApp/build/outputs/apk/release/*.apk "$artifact_root/android-release/"
+    copy_apks release
 }
 
 case "$target" in

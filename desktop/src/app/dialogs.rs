@@ -4,10 +4,11 @@ use gpui::{
 
 use super::widgets::{
     ButtonKind, button, choice, dot, heading, hint, icon_button, menu_item, menu_separator,
-    pressable, switch,
+    option_card, pressable, switch,
 };
 use super::*;
 use crate::icons::{self, Icon, icon};
+use crate::keys;
 
 const SHORTCUTS: [(&str, &str); 13] = [
     ("Ctrl K", "Search"),
@@ -383,12 +384,29 @@ impl TipotApp {
                 self.close_dialog(window, cx);
                 self.run_confirmed(action, cx);
             }
+            Some(Dialog::SyncInterval) => {
+                match settings::sync_seconds(self.inputs.seconds.read(cx).value()) {
+                    Some(seconds) => {
+                        self.set_sync_seconds(seconds, cx);
+                        self.close_dialog(window, cx);
+                    }
+                    None => {
+                        self.dialog_error =
+                            Some("Enter a whole number from 10 to 86400.".to_string());
+                        cx.notify();
+                    }
+                }
+            }
             Some(Dialog::ProfileName) => {
                 self.profile_name = title.clone();
                 self.save_preference("profile_name", title, cx);
                 self.close_dialog(window, cx);
             }
             Some(Dialog::AppLock { .. }) => self.submit_pin(window, cx),
+            Some(Dialog::SignOut { can_keep }) => {
+                self.close_dialog(window, cx);
+                self.sign_out(can_keep && self.keep_notes, cx);
+            }
             Some(Dialog::Shortcuts) => self.close_dialog(window, cx),
             Some(Dialog::MoveNotes(_)) | Some(Dialog::GoToDate { .. }) | None => {}
         }
@@ -409,7 +427,9 @@ impl TipotApp {
                 title, body, label, ..
             } => self.confirm_form(title, body, label, cx),
             Dialog::ProfileName => self.profile_form(cx),
+            Dialog::SyncInterval => self.sync_interval_form(cx),
             Dialog::AppLock { on } => self.lock_form(on, cx),
+            Dialog::SignOut { can_keep } => self.sign_out_form(can_keep, cx),
             Dialog::Shortcuts => self.shortcuts_form(cx),
         };
         div()
@@ -509,6 +529,33 @@ impl TipotApp {
         self.open_name_dialog(Dialog::ProfileName, self.profile_name.clone(), window, cx);
     }
 
+    pub(super) fn open_sync_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.menu = None;
+        self.dialog = Some(Dialog::SyncInterval);
+        self.dialog_error = None;
+        let seconds = self.sync_seconds.to_string();
+        self.inputs
+            .seconds
+            .update(cx, |input, cx| input.set_text(seconds, cx));
+        let handle = self.inputs.seconds.read(cx).focus_handle(cx);
+        window.focus(&handle, cx);
+        cx.notify();
+    }
+
+    fn sync_interval_form(&self, cx: &mut Context<Self>) -> Div {
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(16.))
+            .child(heading("Sync every"))
+            .child(hint(
+                "How many seconds to wait between syncs, from 10 to 86400 (one day).",
+            ))
+            .child(self.inputs.seconds.clone())
+            .children(self.dialog_problem())
+            .child(self.dialog_buttons("Save", cx))
+    }
+
     fn profile_form(&self, cx: &mut Context<Self>) -> Div {
         div()
             .flex()
@@ -548,7 +595,7 @@ impl TipotApp {
                         .text_color(theme::primary())
                         .child(title),
                 )
-                .children(rows.iter().map(|(keys, action)| {
+                .children(rows.iter().map(|(shortcut, action)| {
                     div()
                         .flex()
                         .items_center()
@@ -564,7 +611,7 @@ impl TipotApp {
                                 .bg(theme::surface_high())
                                 .text_size(theme::text_px(12.))
                                 .text_color(theme::dim())
-                                .child(*keys),
+                                .child(keys::label(shortcut)),
                         )
                 }))
         };
@@ -854,25 +901,79 @@ impl TipotApp {
             .gap(px(12.))
             .child(heading(title))
             .child(hint(body))
+            .child(self.confirm_buttons(label, cx))
+    }
+
+    fn confirm_buttons(&self, label: &'static str, cx: &mut Context<Self>) -> Div {
+        div()
+            .mt(px(4.))
+            .flex()
+            .justify_end()
+            .gap(px(8.))
             .child(
-                div()
-                    .mt(px(4.))
-                    .flex()
-                    .justify_end()
-                    .gap(px(8.))
-                    .child(
-                        button("dialog-cancel", "Cancel", ButtonKind::Text, true).on_click(
-                            cx.listener(|app, _, window, cx| app.close_dialog(window, cx)),
-                        ),
-                    )
-                    .child(
-                        button("dialog-confirm", label, ButtonKind::Danger, true)
-                            .track_focus(&self.dialog_focus)
-                            .on_click(
-                                cx.listener(|app, _, window, cx| app.submit_dialog(window, cx)),
-                            ),
-                    ),
+                button("dialog-cancel", "Cancel", ButtonKind::Text, true)
+                    .on_click(cx.listener(|app, _, window, cx| app.close_dialog(window, cx))),
             )
+            .child(
+                button("dialog-confirm", label, ButtonKind::Danger, true)
+                    .track_focus(&self.dialog_focus)
+                    .on_click(cx.listener(|app, _, window, cx| app.submit_dialog(window, cx))),
+            )
+    }
+
+    fn sign_out_form(&self, can_keep: bool, cx: &mut Context<Self>) -> Div {
+        let synced = self.snapshot.account_state == "ready"
+            && self.snapshot.pending_changes == 0
+            && self.snapshot.last_synced_at.is_some();
+        let removed = if synced {
+            "They stay in your account, and you need your access key or encryption password to unlock them again."
+        } else {
+            "Some have not synced to your account yet. Those are lost for good. Sync first or save a backup in Settings."
+        };
+        let form = div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .child(heading("Sign out?"));
+        if !can_keep {
+            return form
+                .child(hint(format!(
+                    "All notes are removed from this device. {removed}"
+                )))
+                .child(self.confirm_buttons("Sign out and remove notes", cx));
+        }
+        form.child(
+            option_card(
+                "keep-notes",
+                "Keep notes on this device",
+                "You can still read and edit them. They sync again when you sign in to this account. Signing in to another account removes them.",
+                self.keep_notes,
+            )
+            .on_click(cx.listener(|app, _, _, cx| {
+                app.keep_notes = true;
+                cx.notify();
+            })),
+        )
+        .child(
+            option_card(
+                "remove-notes",
+                "Remove notes from this device",
+                removed,
+                !self.keep_notes,
+            )
+            .on_click(cx.listener(|app, _, _, cx| {
+                app.keep_notes = false;
+                cx.notify();
+            })),
+        )
+        .child(self.confirm_buttons(
+            if self.keep_notes {
+                "Sign out"
+            } else {
+                "Sign out and remove notes"
+            },
+            cx,
+        ))
     }
 
     fn menu_entries(&self, kind: MenuKind) -> Vec<MenuEntry> {

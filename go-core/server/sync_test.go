@@ -216,3 +216,71 @@ func TestFailedSyncKeepsLastSyncedTime(t *testing.T) {
 		t.Fatalf("status = %v", status)
 	}
 }
+
+func TestSignOutCanKeepNotes(t *testing.T) {
+	core, backend, api := startSyncServer(t, nil)
+	words, _, err := core.Account.CurrentAccessKeyWords()
+	if err != nil || words == "" {
+		t.Fatalf("access key: %v", err)
+	}
+	category, _ := core.Notes.CreateCategory("Work", "")
+	group, _ := core.Notes.CreateGroup(category["id"].(string), "Monday", "")
+	synced, _ := core.Notes.CreateItem(group["id"].(string), "synced", 0)
+	call(t, "POST", api+"/v1/sync/trigger", nil)
+	pending, _ := core.Notes.CreateItem(group["id"].(string), "pending", 0)
+	core.Notes.CreateItem(group["id"].(string), "waiting", 0)
+	call(t, "PUT", api+"/v1/lock", map[string]string{"pin": "123456"})
+	before := backend.count("item")
+
+	if status, body := call(t, "POST", api+"/v1/auth/signout", map[string]bool{"keepNotes": true}); status != 200 {
+		t.Fatalf("signout = %d %v", status, body)
+	}
+	if _, step := call(t, "GET", api+"/v1/account/step", nil); step["kind"] != "signed_out" {
+		t.Fatalf("step = %v", step)
+	}
+	if _, email := call(t, "GET", api+"/v1/account/email", nil); email["email"] != "" || email["keptEmail"] != "user@example.com" {
+		t.Fatalf("email = %v", email)
+	}
+	if _, lock := call(t, "GET", api+"/v1/lock", nil); lock["enabled"] != true {
+		t.Fatal("keeping notes turned the app lock off")
+	}
+	if _, ok := core.Notes.Session(); ok {
+		t.Fatal("the encryption key was kept")
+	}
+	if row, err := core.Notes.UpdateItem(synced["id"].(string), "edited"); err != nil || row == nil {
+		t.Fatalf("edit = %v %v", row, err)
+	}
+	if row, err := core.Notes.UpdateItem(pending["id"].(string), "pending edited"); err != nil || row == nil {
+		t.Fatalf("edit = %v %v", row, err)
+	}
+
+	call(t, "POST", api+"/v1/auth/signin", map[string]string{"email": "user@example.com", "password": "secret"})
+	call(t, "POST", api+"/v1/account/register", map[string]string{"deviceTitle": "Phone"})
+	_, locked := call(t, "GET", api+"/v1/account/step", nil)
+	call(t, "POST", api+"/v1/account/unlock/access-key", map[string]any{"words": words, "keys": locked["keys"]})
+	if _, step := call(t, "GET", api+"/v1/account/step", nil); step["kind"] != "ready" {
+		t.Fatalf("step = %v", step)
+	}
+	call(t, "POST", api+"/v1/sync/trigger", nil)
+	if count := backend.count("item") - before; count != 3 {
+		t.Fatalf("pushed %d items after signing in again", count)
+	}
+	var items int
+	core.DB.DB().QueryRow("SELECT COUNT(*) FROM item WHERE text IN ('edited', 'pending edited', 'waiting')").Scan(&items)
+	if items != 3 {
+		t.Fatalf("%d items kept", items)
+	}
+}
+
+func TestKeptNotesAreNotGivenToAnotherAccount(t *testing.T) {
+	core, _, api := startSyncServer(t, nil)
+	category, _ := core.Notes.CreateCategory("Work", "")
+	call(t, "POST", api+"/v1/auth/signout", map[string]bool{"keepNotes": true})
+	core.Preferences.Put(wire.PrefKeptAccount, "someone-else")
+	call(t, "POST", api+"/v1/auth/signin", map[string]string{"email": "user@example.com", "password": "secret"})
+	var count int
+	core.DB.DB().QueryRow("SELECT COUNT(*) FROM category WHERE id = ?", category["id"]).Scan(&count)
+	if count != 0 {
+		t.Fatal("notes of one account moved to another")
+	}
+}

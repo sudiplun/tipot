@@ -22,6 +22,7 @@ The app follows the look of `androidApp` (cyan Material 3 palette, Inter) and ad
 | Settings cards, sections, and rows | `src/app/settings_view.rs` |
 | App lock screen and dialogs | `src/app/lock_view.rs` |
 | Shortcuts, window layouts, state | `src/app.rs` |
+| Ctrl or Cmd in shortcuts and labels | `src/keys.rs` |
 
 ---
 
@@ -209,11 +210,12 @@ The window opens at 1180 × 760 px. The minimum is 380 × 420 px. The system dra
 
 ### Dialogs
 
-- Use a dialog to name or edit a category or group, to choose a target or a date, to set your name or PIN, to list the shortcuts, and to confirm. Settings and account are views, not dialogs.
+- Use a dialog to name or edit a category or group, to choose a target or a date, to set your name, PIN, or a custom setting, to list the shortcuts, and to confirm. Settings and account are views, not dialogs.
 - Buttons are at the bottom right: Cancel, then the action. A dialog that only shows something has one `Close` button.
 - Escape or a click outside cancels. Enter in a name or PIN field saves.
 - An open dialog has the focus, and Tab stays inside it. Focus goes to the name or PIN field, the confirm or Close button, the group list, or the previous month button.
 - A list of targets is one Tab stop. Up and Down move its `selected` row and Enter chooses it.
+- When the choice needs explaining, show one `option_card` per option: a title and what it does. The safe option comes first and is chosen at the start.
 - A confirmation has a question as its title, says what is lost, and names the action on the button: `Delete`, not `OK`.
 
 ### Toasts
@@ -225,6 +227,7 @@ The window opens at 1180 × 760 px. The minimum is 380 × 420 px. The system dra
 
 - `section` title, then a `card` of `setting` rows: name and short detail on the left, control on the right.
 - Use `segmented` with `choice` for 2 to 4 options, and `switch` for on and off. A change applies at once. There is no Save button.
+- When any value is allowed, the last option is `Custom`. It opens a dialog for the exact value, and the row says the current value in words.
 
 ### App lock
 
@@ -272,7 +275,9 @@ Each press does one step: close the menu, close the dialog, cancel an edit or re
 - Archive and Move to trash act at once and offer Undo. They do not ask.
 - Delete forever is only in the trash. Empty trash, Delete forever, Restore backup, Disable device, and Sign out always ask.
 - The device list marks this device and offers no Disable for it. Sign out does that.
-- Say when an action removes notes from this device. Sign out does.
+- Sign out asks to keep or remove the notes on this device. Keep is chosen at the start. The button says `Sign out and remove notes` when it removes them.
+- From the lock screen, Sign out always removes the notes and the PIN, so it offers no choice.
+- After keeping notes, the sign-in form names the account they belong to and says that another account removes them.
 
 ### Google sign-in
 
@@ -310,6 +315,8 @@ Each press does one step: close the menu, close the dialog, cancel an edit or re
 | R in archive or trash | Restore |
 | Up, Down, Enter in the move dialog | Choose the group, move |
 
+- On macOS, Cmd replaces Ctrl and Option replaces Alt. In text, Option moves by word and Cmd moves to the start or end. Cmd+Q and Cmd+W close Tipot, and Backspace also moves notes to trash.
+- Bind shortcuts with `primary!` and `word!`, and show them with `keys::label`. Never write Cmd in a label by hand.
 - Single letters work only when the note list has focus, never in a text field.
 - A new shortcut goes in `app.rs`, in the shortcuts dialog in `dialogs.rs`, in its tooltip or menu item, and in this table.
 

@@ -337,11 +337,30 @@ func (s *Server) handleUpdatePassword(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSignOut(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		KeepNotes bool `json:"keepNotes"`
+	}
+	if err := decodeBody(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
 	defer s.pauseSync()()
-	ok := s.Account.SignOut()
+	ok := true
+	if body.KeepNotes {
+		if err := s.Account.SignOutKeepingNotes(); err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+	} else {
+		ok = s.Account.SignOut()
+	}
 	s.mu.Lock()
 	s.lastStatus = wire.SyncStatus{}
 	s.mu.Unlock()
+	if body.KeepNotes {
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": ok})
+		return
+	}
 	if err := s.lock.clear(); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
@@ -444,7 +463,12 @@ func (s *Server) handleAccountEmail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"email": email})
+	kept, err := s.Account.KeptAccountEmail()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"email": email, "keptEmail": kept})
 }
 
 func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {

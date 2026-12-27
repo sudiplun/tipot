@@ -103,6 +103,8 @@ pub struct AccessKey {
 pub struct Email {
     #[serde(default)]
     pub email: String,
+    #[serde(default, rename = "keptEmail")]
+    pub kept_email: Option<String>,
 }
 
 pub fn step(base_url: &str) -> Result<Step, String> {
@@ -188,8 +190,18 @@ pub fn google_cancel(base_url: &str) -> Result<serde_json::Value, String> {
     http::post_empty(base_url, "/v1/auth/google/cancel")
 }
 
-pub fn sign_out(base_url: &str) -> Result<serde_json::Value, String> {
-    http::post_empty(base_url, "/v1/auth/signout")
+pub fn sign_out(base_url: &str, keep_notes: bool) -> Result<serde_json::Value, String> {
+    if keep_notes && email(base_url)?.kept_email.is_none() {
+        return Err(
+            "The running Tipot core is too old to keep your notes. Update it and restart Tipot."
+                .to_string(),
+        );
+    }
+    http::post(
+        base_url,
+        "/v1/auth/signout",
+        &serde_json::json!({ "keepNotes": keep_notes }).to_string(),
+    )
 }
 
 pub fn register_device(base_url: &str, title: &str) -> Result<Outcome, String> {
@@ -282,6 +294,60 @@ pub fn password_problem(password: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::password_problem;
+
+    fn fake_core(answers: Vec<&'static str>) -> (String, std::thread::JoinHandle<Vec<String>>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let requests = std::thread::spawn(move || {
+            answers
+                .into_iter()
+                .map(|answer| {
+                    let (mut stream, _) = listener.accept().unwrap();
+                    let mut request = String::new();
+                    let mut buffer = [0; 4096];
+                    while !request.contains("\r\n\r\n")
+                        || (request.starts_with("POST") && !request.ends_with('}'))
+                    {
+                        let count = stream.read(&mut buffer).unwrap();
+                        assert!(count > 0);
+                        request.push_str(&String::from_utf8_lossy(&buffer[..count]));
+                    }
+                    write!(
+                        stream,
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{answer}",
+                        answer.len()
+                    )
+                    .unwrap();
+                    request
+                })
+                .collect()
+        });
+        (address, requests)
+    }
+
+    #[test]
+    fn an_old_core_is_not_asked_to_keep_notes() {
+        let (address, requests) = fake_core(vec![r#"{"email":"a@b.c"}"#]);
+        assert!(super::sign_out(&address, true).is_err());
+        assert!(requests.join().unwrap()[0].starts_with("GET /v1/account/email"));
+    }
+
+    #[test]
+    fn sign_out_says_whether_to_keep_notes() {
+        let (address, requests) = fake_core(vec![
+            r#"{"email":"a@b.c","keptEmail":""}"#,
+            r#"{"ok":true}"#,
+        ]);
+        super::sign_out(&address, true).unwrap();
+        let requests = requests.join().unwrap();
+        assert!(requests[1].starts_with("POST /v1/auth/signout"));
+        assert!(requests[1].ends_with(r#"{"keepNotes":true}"#));
+
+        let (address, requests) = fake_core(vec![r#"{"ok":true}"#]);
+        super::sign_out(&address, false).unwrap();
+        assert!(requests.join().unwrap()[0].ends_with(r#"{"keepNotes":false}"#));
+    }
 
     #[test]
     fn checks_password_strength() {
