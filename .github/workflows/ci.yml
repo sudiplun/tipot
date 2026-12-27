@@ -109,14 +109,10 @@ jobs:
       - run: cargo clippy -- -D warnings
       - run: cargo test
 
-  desktop-check:
+  desktop-windows-check:
     needs: changes
     if: needs.changes.outputs.desktop == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     timeout-minutes: 60
     defaults:
       run:
@@ -146,9 +142,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
+          components: clippy
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop
+      - run: cargo clippy --locked -- -D warnings
+        working-directory: desktop
+      - run: cargo test --locked
+        working-directory: desktop
       - name: Build the disk image
         run: VERSION_NAME="0.0.$GITHUB_RUN_NUMBER" bash desktop/packaging/build-macos.sh
       - uses: actions/upload-artifact@v7
