@@ -52,6 +52,8 @@ Run these from the repository root:
 
 Every command flushes source changes to the remote machine before building and copies generated artifacts back to `build/remote-artifacts/<run-id>/`. If a later build in `./dev all` fails, artifacts from earlier successful builds are still downloaded.
 
+File names end with the version, for example `Tipot-mobile-arm64-v8a-release-v1.3.0.apk`. The version is the newest git tag. Set `VERSION_NAME` to use another one: `VERSION_NAME=1.3.0 ./dev android release`.
+
 ## Remote machine setup
 
 The remote machine needs JDK 21, Go, the Android SDK with `platforms;android-37.1`, and the Android NDK for gomobile. Desktop builds also need the Rust toolchain (`cargo`) and the Wayland, X11, and font development libraries. `./dev desktop package` also needs `nfpm`.

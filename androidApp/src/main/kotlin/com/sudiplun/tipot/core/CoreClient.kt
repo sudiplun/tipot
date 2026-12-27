@@ -91,6 +91,8 @@ data class Device(val id: String, val title: String, val lastAt: Long, val statu
 
 data class AccessKeyInfo(val words: String, val available: Boolean)
 
+data class LockAnswer(val ok: Boolean, val waitSeconds: Int)
+
 data class BackupResult(val path: String?)
 
 class CoreClient(private val baseUrl: String = "http://127.0.0.1:8787") {
@@ -299,7 +301,31 @@ class CoreClient(private val baseUrl: String = "http://127.0.0.1:8787") {
         parseOutcome(request("POST", "/v1/auth/reset", JSONObject().put("email", email)))
     }
 
-    suspend fun signOut() = io { request("POST", "/v1/auth/signout", JSONObject()) }
+    suspend fun signOut(keepNotes: Boolean) = io {
+        request("POST", "/v1/auth/signout", JSONObject().put("keepNotes", keepNotes))
+    }
+
+    suspend fun lockEnabled(): Boolean = io {
+        JSONObject(request("GET", "/v1/lock")).optBoolean("enabled")
+    }
+
+    suspend fun setLockPin(pin: String) = io {
+        request("PUT", "/v1/lock", JSONObject().put("pin", pin))
+        Unit
+    }
+
+    suspend fun checkLockPin(pin: String): LockAnswer = lockAnswer("/v1/lock/check", pin)
+
+    suspend fun removeLockPin(pin: String): LockAnswer = lockAnswer("/v1/lock/remove", pin)
+
+    private suspend fun lockAnswer(path: String, pin: String): LockAnswer = io {
+        val json = JSONObject(request("POST", path, JSONObject().put("pin", pin)))
+        LockAnswer(json.optBoolean("ok"), json.optInt("waitSeconds"))
+    }
+
+    suspend fun keptEmail(): String = io {
+        JSONObject(request("GET", "/v1/account/email")).optString("keptEmail")
+    }
 
     suspend fun registerDevice(title: String): Outcome = io {
         parseOutcome(

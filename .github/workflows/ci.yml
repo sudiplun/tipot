@@ -108,3 +108,115 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy -- -D warnings
       - run: cargo test
+
+  desktop-windows-check:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+      - run: cargo clippy --locked -- -D warnings
+      - run: cargo test --locked
+
+  desktop-macos:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go-core/go.mod
+          cache-dependency-path: go-core/go.sum
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+      - run: cargo clippy --locked -- -D warnings
+        working-directory: desktop
+      - run: cargo test --locked
+        working-directory: desktop
+      - name: Build the disk image
+        run: VERSION_NAME="0.0.$GITHUB_RUN_NUMBER" bash desktop/packaging/build-macos.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Tipot-macos
+          path: build/packages/*.dmg
+      - name: Start the app from the disk image
+        run: |
+          hdiutil attach build/packages/*.dmg -mountpoint /tmp/tipot-image
+          cp -R /tmp/tipot-image/Tipot.app /Applications/
+          open /Applications/Tipot.app
+          curl --silent --show-error --fail --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8787/health
+          sleep 5
+          pgrep -x tipot-desktop
+          screencapture -x screen.png
+          osascript -e 'quit app "Tipot"'
+          sleep 3
+          if pgrep -x tipot-core; then exit 1; fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screen-macos
+          path: screen.png
+
+  desktop-windows:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go-core/go.mod
+          cache-dependency-path: go-core/go.sum
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Build the installer
+        shell: bash
+        run: VERSION_NAME="0.0.$GITHUB_RUN_NUMBER" bash desktop/packaging/build-windows.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Tipot-windows
+          path: build/packages/*.exe
+      - name: Install and start the app
+        shell: pwsh
+        run: |
+          $setup = Get-Item build/packages/*.exe
+          Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
+          Start-Process "$env:LOCALAPPDATA\Programs\Tipot\tipot-desktop.exe"
+          Invoke-WebRequest http://127.0.0.1:8787/health -MaximumRetryCount 30 -RetryIntervalSec 1
+          Start-Sleep 5
+          $app = Get-Process tipot-desktop
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height)
+          [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
+          $image.Save("$PWD\screen.png")
+          if (-not $app.CloseMainWindow()) { throw 'Tipot has no window' }
+          Start-Sleep 3
+          if (Get-Process tipot-core -ErrorAction SilentlyContinue) { throw 'tipot-core is still running' }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screen-windows
+          path: screen.png

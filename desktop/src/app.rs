@@ -63,6 +63,7 @@ actions!(
         NoteComplete,
         NoteTrash,
         NoteSelectAll,
+        Quit,
     ]
 );
 
@@ -71,18 +72,18 @@ pub fn init(cx: &mut App) {
     let list = Some("NoteList");
     let targets = Some("TargetList");
     cx.bind_keys([
-        KeyBinding::new("ctrl-k", OpenSearch, root),
-        KeyBinding::new("ctrl-f", OpenSearch, root),
-        KeyBinding::new("ctrl-,", OpenSettings, root),
-        KeyBinding::new("ctrl-n", NewGroup, root),
-        KeyBinding::new("ctrl-shift-n", NewCategory, root),
-        KeyBinding::new("ctrl-l", FocusComposer, root),
-        KeyBinding::new("ctrl-t", ToggleTaskMode, root),
-        KeyBinding::new("ctrl-o", AttachFiles, root),
-        KeyBinding::new("ctrl-r", SyncNow, root),
+        KeyBinding::new(primary!("k"), OpenSearch, root),
+        KeyBinding::new(primary!("f"), OpenSearch, root),
+        KeyBinding::new(primary!(","), OpenSettings, root),
+        KeyBinding::new(primary!("n"), NewGroup, root),
+        KeyBinding::new(primary!("shift-n"), NewCategory, root),
+        KeyBinding::new(primary!("l"), FocusComposer, root),
+        KeyBinding::new(primary!("t"), ToggleTaskMode, root),
+        KeyBinding::new(primary!("o"), AttachFiles, root),
+        KeyBinding::new(primary!("r"), SyncNow, root),
         KeyBinding::new("?", ShowShortcuts, Some("Tipot && !TextInput")),
-        KeyBinding::new("ctrl-/", ShowShortcuts, root),
-        KeyBinding::new("ctrl-shift-l", LockNow, root),
+        KeyBinding::new(primary!("/"), ShowShortcuts, root),
+        KeyBinding::new(primary!("shift-l"), LockNow, root),
         KeyBinding::new("escape", Dismiss, root),
         KeyBinding::new("alt-up", PreviousGroup, root),
         KeyBinding::new("alt-down", NextGroup, root),
@@ -96,14 +97,26 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("enter", NoteEdit, list),
         KeyBinding::new("e", NoteEdit, list),
         KeyBinding::new("r", NoteReply, list),
-        KeyBinding::new("ctrl-c", NoteCopy, list),
+        KeyBinding::new(primary!("c"), NoteCopy, list),
         KeyBinding::new("s", NoteStar, list),
         KeyBinding::new("p", NotePin, list),
         KeyBinding::new("m", NoteMove, list),
         KeyBinding::new("space", NoteComplete, list),
         KeyBinding::new("delete", NoteTrash, list),
-        KeyBinding::new("ctrl-a", NoteSelectAll, list),
+        KeyBinding::new(primary!("a"), NoteSelectAll, list),
     ]);
+    cx.on_action(|_: &Quit, cx| cx.quit());
+    #[cfg(target_os = "macos")]
+    {
+        cx.bind_keys([
+            KeyBinding::new("backspace", NoteTrash, list),
+            KeyBinding::new("cmd-q", Quit, None),
+            KeyBinding::new("cmd-w", Quit, None),
+        ]);
+        cx.set_menus(
+            [gpui::Menu::new("Tipot").items([gpui::MenuItem::action("Quit Tipot", Quit)])],
+        );
+    }
 }
 
 const POLL: Duration = Duration::from_secs(2);
@@ -268,7 +281,6 @@ struct Menu {
 enum ConfirmAction {
     DeleteForever { kind: Kind, ids: Vec<String> },
     EmptyTrash,
-    SignOut,
     DisableDevice(String),
     RestoreBackup(PathBuf),
 }
@@ -292,6 +304,9 @@ enum Dialog {
     SyncInterval,
     AppLock {
         on: bool,
+    },
+    SignOut {
+        can_keep: bool,
     },
     Shortcuts,
 }
@@ -364,6 +379,7 @@ pub struct TipotApp {
     dialog_category: Option<String>,
     dialog_show_time: bool,
     dialog_border: bool,
+    keep_notes: bool,
     toast: Option<Toast>,
     toast_count: u64,
     downloading: HashSet<String>,
@@ -375,6 +391,7 @@ pub struct TipotApp {
     show_access_key: bool,
     focused_step: String,
     email_address: String,
+    kept_email: String,
     auth_mode: AuthMode,
     password_key: bool,
     change_password: bool,
@@ -466,9 +483,9 @@ impl TipotApp {
             pin: pin_input("6-digit PIN", cx),
             pin_again: pin_input("Repeat the PIN", cx),
         };
-        inputs
-            .device
-            .update(cx, |input, cx| input.set_text("Linux desktop", cx));
+        inputs.device.update(cx, |input, cx| {
+            input.set_text(core_process::DEVICE_NAME, cx)
+        });
         let activation = cx.observe_window_activation(window, |app, window, cx| {
             if window.is_window_active() {
                 app.window_returned(cx);
@@ -476,6 +493,10 @@ impl TipotApp {
             } else {
                 app.window_left(cx);
             }
+        });
+        let quitting = cx.on_app_quit(|app, _| {
+            app.core.stop();
+            std::future::ready(())
         });
         theme::set_system_appearance(window.appearance());
         let appearance = cx.observe_window_appearance(window, |_, window, cx| {
@@ -525,6 +546,7 @@ impl TipotApp {
             dialog_category: None,
             dialog_show_time: true,
             dialog_border: true,
+            keep_notes: true,
             toast: None,
             toast_count: 0,
             downloading: HashSet::new(),
@@ -536,6 +558,7 @@ impl TipotApp {
             show_access_key: false,
             focused_step: String::new(),
             email_address: String::new(),
+            kept_email: String::new(),
             auth_mode: AuthMode::SignIn,
             password_key: false,
             change_password: false,
@@ -555,7 +578,7 @@ impl TipotApp {
             left_at: None,
             backup_path: String::new(),
             focus_requested,
-            _subscriptions: vec![activation, appearance],
+            _subscriptions: vec![activation, appearance, quitting],
         };
         app.watch_core(cx);
         app
@@ -964,7 +987,11 @@ impl TipotApp {
             |base| {
                 let step = account::step(base)?;
                 if step.kind != "ready" {
-                    return Ok((step, None, String::new(), Vec::new(), None, String::new()));
+                    let kept = account::email(base)
+                        .ok()
+                        .and_then(|email| email.kept_email)
+                        .unwrap_or_default();
+                    return Ok((step, None, kept, Vec::new(), None, String::new()));
                 }
                 let plan = account::plan(base).ok();
                 let email = account::email(base)
@@ -983,6 +1010,7 @@ impl TipotApp {
                     app.device_id = device_id;
                     app.snapshot.account_state = step.kind.clone();
                     if step.kind == "ready" {
+                        app.kept_email.clear();
                         app.plan = plan.or(app.plan.take());
                         app.devices = devices;
                         app.access_key = key;
@@ -994,6 +1022,7 @@ impl TipotApp {
                         app.devices.clear();
                         app.access_key = None;
                         app.email_address.clear();
+                        app.set_kept_email(email, cx);
                     }
                     app.step = Some(step);
                 }

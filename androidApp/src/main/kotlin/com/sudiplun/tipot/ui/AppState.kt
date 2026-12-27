@@ -51,10 +51,14 @@ data class AppSettings(
     val amoled: Boolean = false,
     val fontScale: Double = 1.2,
     val localAuth: Boolean = false,
+    val pinLock: Boolean = false,
     val timeFormat: String = "H12",
     val autoOpenGroupId: String = "",
     val locale: String? = null,
-)
+) {
+    val appLock: Boolean
+        get() = localAuth || pinLock
+}
 
 suspend fun loadSettings(client: CoreClient): AppSettings {
     val keys =
@@ -84,6 +88,7 @@ suspend fun loadSettings(client: CoreClient): AppSettings {
         amoled = amoled == "yes" || amoled == "true",
         fontScale = fontScale.coerceIn(0.7, 1.8),
         localAuth = localAuth == "yes" || localAuth == "true",
+        pinLock = client.lockEnabled(),
         timeFormat = timeFormat,
         autoOpenGroupId = autoOpen,
         locale = locale,

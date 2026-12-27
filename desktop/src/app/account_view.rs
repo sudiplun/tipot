@@ -1,7 +1,7 @@
-use gpui::{AnyElement, Context, Div, FontWeight, SharedString};
+use gpui::{AnyElement, Context, Div, SharedString};
 
 use super::settings_view::{card, column, page, section, setting};
-use super::widgets::{ButtonKind, button, heading, hint, icon_button, spinner};
+use super::widgets::{ButtonKind, button, heading, hint, icon_button, option_card, spinner};
 use super::*;
 use crate::icons::{self, icon};
 
@@ -316,39 +316,41 @@ impl TipotApp {
     }
 
     pub(super) fn ask_sign_out(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let synced = self.snapshot.account_state == "ready"
-            && self.snapshot.pending_changes == 0
-            && self.snapshot.last_synced_at.is_some();
-        self.confirm(
-            "Sign out?",
-            if synced {
-                "All notes are removed from this device. They stay in your account, and you need your access key or encryption password to unlock them again."
-            } else {
-                "All notes are removed from this device, and some have not synced to your account yet. Those are lost. Sync first or save a backup in Settings."
-            },
-            "Sign out and remove notes",
-            ConfirmAction::SignOut,
-            window,
-            cx,
-        );
+        self.menu = None;
+        self.keep_notes = true;
+        self.dialog = Some(Dialog::SignOut {
+            can_keep: self.lock == Lock::Open,
+        });
+        window.focus(&self.dialog_focus, cx);
+        cx.notify();
     }
 
-    pub(super) fn sign_out(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn sign_out(&mut self, keep_notes: bool, cx: &mut Context<Self>) {
         self.account_busy = true;
         self.background(
             cx,
-            |base| account::sign_out(base).map(|_| ()),
-            |app, result, cx| {
+            move |base| account::sign_out(base, keep_notes).map(|_| ()),
+            move |app, result, cx| {
                 app.account_busy = false;
                 match result {
                     Ok(()) => {
-                        app.lock = Lock::Open;
-                        app.lock_on = false;
+                        if !keep_notes {
+                            app.lock = Lock::Open;
+                            app.lock_on = false;
+                        }
                         app.auth_mode = AuthMode::SignIn;
                         app.show_access_key = false;
                         app.change_password = false;
                         app.clear_secrets(cx);
-                        app.say("Signed out", None, cx);
+                        app.say(
+                            if keep_notes {
+                                "Signed out. Your notes are still on this device."
+                            } else {
+                                "Signed out"
+                            },
+                            None,
+                            cx,
+                        );
                     }
                     Err(error) => app.fail(error, cx),
                 }
@@ -356,6 +358,27 @@ impl TipotApp {
                 app.refresh(cx);
             },
         );
+    }
+
+    pub(super) fn set_kept_email(&mut self, email: String, cx: &mut Context<Self>) {
+        if self.kept_email == email {
+            return;
+        }
+        if !email.is_empty() {
+            self.inputs
+                .email
+                .update(cx, |input, cx| input.set_text(email.clone(), cx));
+        }
+        self.kept_email = email;
+    }
+
+    fn kept_notice(&self) -> Option<Div> {
+        (!self.kept_email.is_empty()).then(|| {
+            hint(format!(
+                "The notes on this device belong to {}. Sign in to that account to sync them again. Another account removes them.",
+                self.kept_email
+            ))
+        })
     }
 
     pub(super) fn account_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -540,6 +563,7 @@ impl TipotApp {
                 AuthMode::SignUp => form
                     .child(heading("Create an account"))
                     .child(hint("Sync your notes between devices, encrypted end to end."))
+                    .children(self.kept_notice())
                     .child(inputs.email.clone())
                     .child(inputs.password.clone())
                     .child(inputs.confirm.clone())
@@ -574,6 +598,7 @@ impl TipotApp {
                     .child(hint(
                         "Sync your notes between devices, encrypted end to end. Tipot also works without an account.",
                     ))
+                    .children(self.kept_notice())
                     .child(inputs.email.clone())
                     .child(inputs.password.clone())
                     .child(self.messages())
@@ -614,32 +639,12 @@ impl TipotApp {
         body: &'static str,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let active = self.password_key == password;
-        div()
-            .id(title)
-            .tab_index(0)
-            .cursor_pointer()
-            .p(px(14.))
-            .rounded(px(12.))
-            .border_1()
-            .border_color(if active {
-                theme::primary()
-            } else {
-                theme::divider()
-            })
-            .bg(if active {
-                theme::primary_container().opacity(0.35)
-            } else {
-                theme::surface()
-            })
-            .focus_visible(|style| style.border_color(theme::text()))
+        option_card(title, title, body, self.password_key == password)
             .on_click(cx.listener(move |app, _, _, cx| {
                 app.password_key = password;
                 app.account_error = None;
                 cx.notify();
             }))
-            .child(div().font_weight(FontWeight::MEDIUM).child(title))
-            .child(hint(body))
             .into_any_element()
     }
 
