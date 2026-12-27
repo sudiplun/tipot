@@ -1077,7 +1077,6 @@ impl TipotApp {
                 },
                 |app, cx| app.say("Trash emptied", None, cx),
             ),
-            ConfirmAction::SignOut => self.sign_out(cx),
             ConfirmAction::DisableDevice(id) => {
                 self.background(
                     cx,

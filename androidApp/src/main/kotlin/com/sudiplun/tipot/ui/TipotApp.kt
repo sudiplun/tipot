@@ -392,6 +392,14 @@ private fun SignedOutScreen(client: CoreClient, onClose: () -> Unit, onDone: () 
                 "Your session has expired. Sign in again to keep syncing. " +
                     "Changes waiting to sync are kept. " +
                     "Signing in with a different account replaces the notes on this device."
+            return@LaunchedEffect
+        }
+        val kept = runCatching { client.keptEmail() }.getOrDefault("")
+        if (kept.isNotBlank() && email.isBlank() && mode == "signin") {
+            email = kept
+            info =
+                "The notes on this phone belong to $kept. Sign in to that account to sync them " +
+                    "again. Signing in with a different account removes them."
         }
     }
 
