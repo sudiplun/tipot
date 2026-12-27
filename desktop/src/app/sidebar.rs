@@ -257,7 +257,9 @@ impl TipotApp {
     fn sidebar_footer(&self, rail: bool, cx: &mut Context<Self>) -> AnyElement {
         let (label, warning) = self.sync_label();
         let ready = self.snapshot.account_state == "ready";
-        let title = if !self.email_address.is_empty() {
+        let title = if ready && !self.profile_name.is_empty() {
+            self.profile_name.clone()
+        } else if !self.email_address.is_empty() {
             self.email_address.clone()
         } else if !matches!(self.snapshot.account_state.as_str(), "" | "signed_out") {
             "Account".to_string()

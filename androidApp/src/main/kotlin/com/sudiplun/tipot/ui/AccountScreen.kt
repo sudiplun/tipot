@@ -335,7 +335,7 @@ private fun DevicesScreen(client: CoreClient, timeFormat: String, onBack: () -> 
                                                 }
                                             ) {
                                                 Text(
-                                                    "Delete",
+                                                    "Disable",
                                                     color = MaterialTheme.colorScheme.error,
                                                 )
                                             }
@@ -352,8 +352,8 @@ private fun DevicesScreen(client: CoreClient, timeFormat: String, onBack: () -> 
     pending?.let { target ->
         AlertDialog(
             onDismissRequest = { pending = null },
-            title = { Text("Confirm Remove") },
-            text = { Text("Are you sure? This will delete all the data on the device.") },
+            title = { Text("Disable ${target.title.ifBlank { "this device" }}?") },
+            text = { Text("It stops syncing with your account.") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -372,7 +372,7 @@ private fun DevicesScreen(client: CoreClient, timeFormat: String, onBack: () -> 
                         }
                     }
                 ) {
-                    Text("OK", color = MaterialTheme.colorScheme.error)
+                    Text("Disable", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = { TextButton(onClick = { pending = null }) { Text("Cancel") } },

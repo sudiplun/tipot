@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/sudiplun/tipot-core/crypto"
@@ -285,5 +286,39 @@ func TestQueueLocalContentKeepsPendingChanges(t *testing.T) {
 	after, _ := db.GetChange(changeID)
 	if after == nil || after.Data != before.Data {
 		t.Fatal("pending change was replaced")
+	}
+}
+
+func TestNewGroupsGoOnTop(t *testing.T) {
+	service, _, _ := newTestService(t)
+	category, err := service.CreateCategory("Work", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := category["id"].(string)
+	var ids []string
+	for _, title := range []string{"first", "second"} {
+		group, err := service.CreateGroup(id, title, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, group["id"].(string))
+	}
+	if err := service.Reorder("group", ids); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.CreateGroup(id, "third", ""); err != nil {
+		t.Fatal(err)
+	}
+	groups, err := service.Groups(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var titles []string
+	for _, group := range groups {
+		titles = append(titles, group["title"].(string))
+	}
+	if strings.Join(titles, " ") != "third first second" {
+		t.Fatalf("order is %v", titles)
 	}
 }

@@ -3,6 +3,7 @@ mod actions;
 mod composer;
 mod dialogs;
 mod groups;
+mod lock_view;
 mod notes_view;
 mod settings_view;
 mod sidebar;
@@ -12,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use gpui::{
     App, Context, Entity, FocusHandle, Focusable, KeyBinding, ListAlignment, ListOffset, ListState,
@@ -20,6 +21,7 @@ use gpui::{
     px,
 };
 
+use self::lock_view::Lock;
 use crate::account::{self, AccessKey, Device, Plan, Step};
 use crate::core_client::{self, CoreSnapshot};
 use crate::core_process::{self, CoreProcess, Paths};
@@ -40,6 +42,8 @@ actions!(
         ToggleTaskMode,
         AttachFiles,
         SyncNow,
+        ShowShortcuts,
+        LockNow,
         Dismiss,
         PreviousGroup,
         NextGroup,
@@ -76,6 +80,9 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("ctrl-t", ToggleTaskMode, root),
         KeyBinding::new("ctrl-o", AttachFiles, root),
         KeyBinding::new("ctrl-r", SyncNow, root),
+        KeyBinding::new("?", ShowShortcuts, Some("Tipot && !TextInput")),
+        KeyBinding::new("ctrl-/", ShowShortcuts, root),
+        KeyBinding::new("ctrl-shift-l", LockNow, root),
         KeyBinding::new("escape", Dismiss, root),
         KeyBinding::new("alt-up", PreviousGroup, root),
         KeyBinding::new("alt-down", NextGroup, root),
@@ -281,6 +288,11 @@ enum Dialog {
         label: &'static str,
         action: ConfirmAction,
     },
+    ProfileName,
+    AppLock {
+        on: bool,
+    },
+    Shortcuts,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -303,6 +315,8 @@ struct Inputs {
     code: Entity<TextInput>,
     words: Entity<TextInput>,
     device: Entity<TextInput>,
+    pin: Entity<TextInput>,
+    pin_again: Entity<TextInput>,
 }
 
 pub struct TipotApp {
@@ -367,6 +381,14 @@ pub struct TipotApp {
     account_info: Option<String>,
     new_access_key: Option<String>,
     hour24: bool,
+    profile_name: String,
+    device_id: String,
+    lock: Lock,
+    lock_on: bool,
+    lock_busy: bool,
+    lock_focus: bool,
+    lock_error: Option<String>,
+    left_at: Option<SystemTime>,
     backup_path: String,
     focus_requested: Arc<AtomicBool>,
     _subscriptions: Vec<Subscription>,
@@ -397,6 +419,15 @@ impl TipotApp {
                 if masked { input.masked() } else { input }
             })
         };
+        let pin_input = |placeholder: &'static str, cx: &mut Context<Self>| {
+            let app = cx.weak_entity();
+            cx.new(|cx| {
+                TextInput::new(placeholder, cx)
+                    .masked()
+                    .on_submit(submit_handler(app.clone(), TipotApp::submit_pin))
+                    .on_change(submit_handler(app, TipotApp::pin_changed))
+            })
+        };
         let inputs = Inputs {
             draft: cx.new(|cx| {
                 TextInput::new("Add note", cx)
@@ -425,13 +456,18 @@ impl TipotApp {
             code: account_input("Code from the email", false, cx),
             words: account_input("24 access key words", false, cx),
             device: account_input("Device name", false, cx),
+            pin: pin_input("6-digit PIN", cx),
+            pin_again: pin_input("Repeat the PIN", cx),
         };
         inputs
             .device
             .update(cx, |input, cx| input.set_text("Linux desktop", cx));
         let activation = cx.observe_window_activation(window, |app, window, cx| {
             if window.is_window_active() {
+                app.window_returned(cx);
                 app.refresh(cx);
+            } else {
+                app.window_left(cx);
             }
         });
         theme::set_system_appearance(window.appearance());
@@ -501,6 +537,14 @@ impl TipotApp {
             account_info: None,
             new_access_key: None,
             hour24: false,
+            profile_name: String::new(),
+            device_id: String::new(),
+            lock: Lock::Unknown,
+            lock_on: false,
+            lock_busy: false,
+            lock_focus: false,
+            lock_error: None,
+            left_at: None,
             backup_path: String::new(),
             focus_requested,
             _subscriptions: vec![activation, appearance],
@@ -584,6 +628,9 @@ impl TipotApp {
         let changed = self.snapshot != snapshot || self.phase != Phase::Online;
         self.phase = Phase::Online;
         self.snapshot = snapshot;
+        if self.lock == Lock::Unknown {
+            self.load_lock(cx);
+        }
         if !self.preferences_ready {
             self.preferences_ready = true;
             self.load_preferences(cx);
@@ -636,6 +683,7 @@ impl TipotApp {
             app.hour24 = preferences
                 .get("time_format")
                 .is_some_and(|format| format == "H24");
+            app.profile_name = preferences.get("profile_name").cloned().unwrap_or_default();
             if app.selected_group.is_none() {
                 app.selected_group = preferences.get("desktop_last_group").cloned();
             }
@@ -904,7 +952,7 @@ impl TipotApp {
             |base| {
                 let step = account::step(base)?;
                 if step.kind != "ready" {
-                    return Ok((step, None, String::new(), Vec::new(), None));
+                    return Ok((step, None, String::new(), Vec::new(), None, String::new()));
                 }
                 let plan = account::plan(base).ok();
                 let email = account::email(base)
@@ -912,10 +960,15 @@ impl TipotApp {
                     .unwrap_or_default();
                 let devices = account::devices(base).unwrap_or_default();
                 let key = account::access_key(base).ok();
-                Ok((step, plan, email, devices, key))
+                let device_id = settings::preferences(base)
+                    .unwrap_or_default()
+                    .remove("device_id")
+                    .unwrap_or_default();
+                Ok((step, plan, email, devices, key, device_id))
             },
             |app, result: Result<_, String>, cx| match result {
-                Ok((step, plan, email, devices, key)) => {
+                Ok((step, plan, email, devices, key, device_id)) => {
+                    app.device_id = device_id;
                     app.snapshot.account_state = step.kind.clone();
                     if step.kind == "ready" {
                         app.plan = plan.or(app.plan.take());
@@ -987,7 +1040,12 @@ impl Focusable for TipotApp {
 
 impl Render for TipotApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.focus_new_step(window, cx);
+        self.focus_lock(window, cx);
+        let locked = self.lock == Lock::Locked;
+        let hidden = locked || (self.lock == Lock::Unknown && self.phase == Phase::Online);
+        if !hidden {
+            self.focus_new_step(window, cx);
+        }
         let width = window.viewport_size().width;
         self.window_layout = if width >= px(1000.) {
             WindowLayout::Wide
@@ -997,9 +1055,10 @@ impl Render for TipotApp {
             WindowLayout::Narrow
         };
         let narrow = self.window_layout == WindowLayout::Narrow;
-        let show_nav = !narrow || self.pane == Pane::Nav;
-        let show_groups = self.view == View::Notes && (!narrow || self.pane == Pane::Groups);
-        let show_content = !narrow || self.pane == Pane::Content;
+        let show_nav = !hidden && (!narrow || self.pane == Pane::Nav);
+        let show_groups =
+            !hidden && self.view == View::Notes && (!narrow || self.pane == Pane::Groups);
+        let show_content = !hidden && (!narrow || self.pane == Pane::Content);
         div()
             .id("root")
             .key_context("Tipot")
@@ -1011,7 +1070,14 @@ impl Render for TipotApp {
             .font_family("Inter")
             .text_size(theme::text_px(14.))
             .text_color(theme::text())
-            .map(|el| self.bind_actions(el, cx))
+            .map(|el| {
+                if hidden {
+                    self.bind_lock_actions(el, cx)
+                } else {
+                    self.bind_actions(el, cx)
+                }
+            })
+            .when(locked, |el| el.child(self.lock_view(cx)))
             .when(show_nav, |el| el.child(self.sidebar(cx)))
             .when(show_groups, |el| el.child(self.group_column(cx)))
             .when(show_content, |el| {

@@ -1,0 +1,125 @@
+package com.sudiplun.tipot.ui
+
+import android.app.KeyguardManager
+import android.content.Context
+import android.hardware.biometrics.BiometricManager.Authenticators
+import android.hardware.biometrics.BiometricPrompt
+import android.os.CancellationSignal
+import android.os.SystemClock
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.withResumed
+
+private const val LOCK_AFTER_MILLIS = 30_000L
+
+object AppLock {
+    var unlocked by mutableStateOf(false)
+        private set
+
+    private var leftAt = 0L
+
+    fun unlock() {
+        unlocked = true
+    }
+
+    fun left() {
+        leftAt = SystemClock.elapsedRealtime()
+    }
+
+    fun returned() {
+        if (leftAt > 0L && SystemClock.elapsedRealtime() - leftAt >= LOCK_AFTER_MILLIS) {
+            unlocked = false
+        }
+    }
+}
+
+fun hasScreenLock(context: Context): Boolean =
+    context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
+
+fun authenticate(context: Context, title: String, onSuccess: () -> Unit = {}) {
+    if (!hasScreenLock(context)) {
+        AppLock.unlock()
+        onSuccess()
+        return
+    }
+    BiometricPrompt.Builder(context)
+        .setTitle(title)
+        .setAllowedAuthenticators(Authenticators.BIOMETRIC_WEAK or Authenticators.DEVICE_CREDENTIAL)
+        .build()
+        .authenticate(
+            CancellationSignal(),
+            context.mainExecutor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(
+                    result: BiometricPrompt.AuthenticationResult?
+                ) {
+                    AppLock.unlock()
+                    onSuccess()
+                }
+            },
+        )
+}
+
+@Composable
+fun LockScreen() {
+    val context = LocalContext.current
+    val activity = context as? ComponentActivity
+
+    fun ask() {
+        authenticate(context, title = "Unlock Tipot")
+    }
+
+    LaunchedEffect(Unit) { activity?.lifecycle?.withResumed { ask() } }
+
+    Dialog(
+        onDismissRequest = {},
+        properties =
+            DialogProperties(
+                dismissOnBackPress = false,
+                dismissOnClickOutside = false,
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
+    ) {
+        BackHandler { activity?.moveTaskToBack(true) }
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(
+                    Icons.Filled.Lock,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(48.dp),
+                )
+                Text("Tipot is locked", style = MaterialTheme.typography.titleLarge)
+                Button(onClick = ::ask) { Text("Unlock") }
+            }
+        }
+    }
+}

@@ -20,6 +20,7 @@ The app follows the look of `androidApp` (cyan Material 3 palette, Inter) and ad
 | Buttons, rows, switches, menus, tooltips, empty states | `src/app/widgets.rs` |
 | Text field and composer input | `src/text_input.rs` |
 | Settings cards, sections, and rows | `src/app/settings_view.rs` |
+| App lock screen and dialogs | `src/app/lock_view.rs` |
 | Shortcuts, window layouts, state | `src/app.rs` |
 
 ---
@@ -100,7 +101,7 @@ The window opens at 1180 × 760 px. The minimum is 380 × 420 px. The system dra
 | Narrow | below 640 px | One pane at a time with a back button |
 
 - The group list shows only with the notes view. Search, collections, settings, and account use the full content area.
-- Notes and the composer share a centred column of at most 760 px. Settings and account pages use 640 px, account forms 420 px, dialogs 440 px, and the calendar 340 px.
+- Notes and the composer share a centred column of at most 760 px. Settings and account pages use 640 px, account forms 420 px, dialogs 440 px, the shortcuts dialog 760 px, and the calendar and lock screen 340 px.
 - Check every new view in all three layouts.
 
 ### Spacing
@@ -141,7 +142,7 @@ The window opens at 1180 × 760 px. The minimum is 380 × 420 px. The system dra
 ## 5. Icons
 
 - Filled Material icons on a 24 px grid, stored as SVG text in `src/icons.rs`. Do not use emoji or text symbols as icons.
-- 20 px in buttons and rows, 18 px in menus and the send button, 13 px beside the time in a note, 22 px in file, contact, and location notes, 16 px to close a toast, 40 px in empty states.
+- 20 px in buttons and rows, 18 px in menus and the send button, 13 px beside the time in a note, 22 px in file, contact, and location notes, 16 px to close a toast, 40 px in empty states and on the lock screen.
 - Idle icons are `dim`. An active control uses `primary`, and the current row uses `on_selected`.
 - Every button with only an icon has a tooltip. The tooltip names the action and its shortcut, such as `Attach files (Ctrl+O)`.
 - One icon has one meaning. The folder is a group, the box is the archive, and the bin is the trash.
@@ -208,10 +209,10 @@ The window opens at 1180 × 760 px. The minimum is 380 × 420 px. The system dra
 
 ### Dialogs
 
-- Use a dialog to name or edit a category or group, to choose a target or a date, and to confirm. Settings and account are views, not dialogs.
-- Buttons are at the bottom right: Cancel, then the action.
-- Escape or a click outside cancels. Enter in the name field saves.
-- An open dialog has the focus, and Tab stays inside it. Focus goes to the name field, the confirm button, the group list, or the previous month button.
+- Use a dialog to name or edit a category or group, to choose a target or a date, to set your name or PIN, to list the shortcuts, and to confirm. Settings and account are views, not dialogs.
+- Buttons are at the bottom right: Cancel, then the action. A dialog that only shows something has one `Close` button.
+- Escape or a click outside cancels. Enter in a name or PIN field saves.
+- An open dialog has the focus, and Tab stays inside it. Focus goes to the name or PIN field, the confirm or Close button, the group list, or the previous month button.
 - A list of targets is one Tab stop. Up and Down move its `selected` row and Enter chooses it.
 - A confirmation has a question as its title, says what is lost, and names the action on the button: `Delete`, not `OK`.
 
@@ -224,6 +225,13 @@ The window opens at 1180 × 760 px. The minimum is 380 × 420 px. The system dra
 
 - `section` title, then a `card` of `setting` rows: name and short detail on the left, control on the right.
 - Use `segmented` with `choice` for 2 to 4 options, and `switch` for on and off. A change applies at once. There is no Save button.
+
+### App lock
+
+- While locked, or until the core says whether a lock is set, the window shows no notes, names, or menus, and only the lock screen shortcuts work.
+- PIN fields take six digits and hide them. The lock screen checks the PIN after the sixth digit.
+- Turning the lock on asks for the PIN twice. Turning it off asks for the current PIN.
+- Forgot PIN shows only when signed in, and leads to Sign out.
 
 ---
 
@@ -251,6 +259,7 @@ Refresh must keep the scroll position, selection, and draft.
 - Sidebar: Search, Recent, Starred, Archive, Trash, categories, No category, then account and settings at the bottom.
 - Group list: the groups of the current category.
 - Content: notes with the composer, a collection, search, settings, or account.
+- Lock screen: replaces the whole window while Tipot is locked.
 
 The app opens on the group that was open last.
 
@@ -262,6 +271,7 @@ Each press does one step: close the menu, close the dialog, cancel an edit or re
 
 - Archive and Move to trash act at once and offer Undo. They do not ask.
 - Delete forever is only in the trash. Empty trash, Delete forever, Restore backup, Disable device, and Sign out always ask.
+- The device list marks this device and offers no Disable for it. Sign out does that.
 - Say when an action removes notes from this device. Sign out does.
 
 ### Pointer
@@ -283,6 +293,8 @@ Each press does one step: close the menu, close the dialog, cancel an edit or re
 | Ctrl+O | Attach files |
 | Ctrl+R | Sync now |
 | Ctrl+, | Settings |
+| Ctrl+Shift+L | Lock Tipot, when app lock is on |
+| ? outside a text field, Ctrl+/ anywhere | Keyboard shortcuts |
 | Alt+Up, Alt+Down | Previous or next group |
 | Enter, Shift+Enter | Add the note, new line |
 | Up in an empty composer | Select the last note |
@@ -294,7 +306,7 @@ Each press does one step: close the menu, close the dialog, cancel an edit or re
 | Up, Down, Enter in the move dialog | Choose the group, move |
 
 - Single letters work only when the note list has focus, never in a text field.
-- A new shortcut goes in `app.rs`, in the list in Settings, in its tooltip or menu item, and in this table.
+- A new shortcut goes in `app.rs`, in the shortcuts dialog in `dialogs.rs`, in its tooltip or menu item, and in this table.
 
 ---
 

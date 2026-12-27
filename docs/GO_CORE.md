@@ -44,6 +44,7 @@ All endpoints return JSON.
 | `POST /v1/account/devices/{id}/disable` | Disable a device |
 | `POST /v1/sync/trigger`, `GET /v1/sync/status` | Run one push/fetch/media cycle and read its status |
 | `GET /v1/preferences`, `GET`, `PUT`, `DELETE /v1/preferences/{key}` | Local preferences |
+| `GET`, `PUT /v1/lock`, `POST /v1/lock/check`, `remove` | Desktop app lock: state, set a PIN, check it, and turn it off |
 | `GET /v1/changes/count` | Pending change count |
 | `POST /v1/media/download` | On-demand media download |
 | `GET`, `POST /v1/notes/categories`, `PUT`, `DELETE /v1/notes/categories/{id}`, `POST .../archive`, `.../restore`, `.../trash`, `.../untrash` | Local categories with change queue |
@@ -107,4 +108,4 @@ The embedded Android core does not, because the Android app starts its own syncs
 - Search uses `LIKE`, not a full-text index.
 - Secrets are `0600` files, not Android Keystore or a desktop keyring.
 - Backups are written next to the media folder. There is no setting for another folder.
-- There is no log screen. Android saves the language and app lock settings, but the text is English only and the app does not lock at launch.
+- There is no log screen. Android saves the language setting, but the text is English only.
