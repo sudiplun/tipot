@@ -11,19 +11,25 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.withResumed
+import com.sudiplun.tipot.core.CoreClient
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 private const val LOCK_AFTER_MILLIS = 30_000L
 
@@ -84,15 +93,44 @@ fun authenticate(context: Context, title: String, onSuccess: () -> Unit = {}) {
 }
 
 @Composable
-fun LockScreen() {
+fun LockScreen(client: CoreClient, pinLock: Boolean, signedIn: Boolean, onSignedOut: () -> Unit) {
     val context = LocalContext.current
     val activity = context as? ComponentActivity
+
+    val scope = rememberCoroutineScope()
+    var forgot by remember { mutableStateOf(false) }
+    var pending by remember { mutableIntStateOf(0) }
+    var signingOut by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(forgot) {
+        if (forgot) {
+            error = null
+            pending = runCatching { client.syncStatus().pendingChanges }.getOrDefault(0)
+        }
+    }
+
+    fun signOut() {
+        signingOut = true
+        scope.launch {
+            runCatching { client.signOut(keepNotes = false) }
+                .onSuccess {
+                    AppLock.unlock()
+                    onSignedOut()
+                }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    error = it.message ?: "Could not sign out. Try again."
+                }
+            signingOut = false
+        }
+    }
 
     fun ask() {
         authenticate(context, title = "Unlock Tipot")
     }
 
-    LaunchedEffect(Unit) { activity?.lifecycle?.withResumed { ask() } }
+    LaunchedEffect(Unit) { if (!pinLock) activity?.lifecycle?.withResumed { ask() } }
 
     Dialog(
         onDismissRequest = {},
@@ -107,7 +145,7 @@ fun LockScreen() {
         BackHandler { activity?.moveTaskToBack(true) }
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(
-                modifier = Modifier.fillMaxSize().padding(24.dp),
+                modifier = Modifier.fillMaxSize().imePadding().padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -118,8 +156,35 @@ fun LockScreen() {
                     modifier = Modifier.size(48.dp),
                 )
                 Text("Tipot is locked", style = MaterialTheme.typography.titleLarge)
-                Button(onClick = ::ask) { Text("Unlock") }
+                if (pinLock) {
+                    PinEntry(check = { client.checkLockPin(it) }, onSuccess = { AppLock.unlock() })
+                    if (signedIn) {
+                        TextButton(onClick = { forgot = true }) { Text("Forgot PIN?") }
+                    }
+                } else {
+                    Button(onClick = ::ask) { Text("Unlock") }
+                }
             }
+        }
+        if (forgot) {
+            AlertDialog(
+                onDismissRequest = { forgot = false },
+                title = { Text("Forgot your PIN?") },
+                text = {
+                    Text(
+                        error
+                            ?: ("Sign out and sign in again. This removes the notes from this " +
+                                "phone. Synced notes stay in your account." +
+                                if (pending > 0) " $pending unsynced changes will be lost." else "")
+                    )
+                },
+                confirmButton = {
+                    TextButton(enabled = !signingOut, onClick = ::signOut) {
+                        Text("Sign out and remove", color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = { TextButton(onClick = { forgot = false }) { Text("Cancel") } },
+            )
         }
     }
 }
