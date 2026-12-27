@@ -36,6 +36,7 @@ All endpoints return JSON.
 | --- | --- |
 | `GET /health` | Liveness check, and `configured` when server settings exist |
 | `POST /v1/auth/signin`, `signup`, `verify`, `resend`, `reset`, `password`, `google`, `signout` | Supabase Auth flows |
+| `POST /v1/auth/google/start`, `GET .../status`, `POST .../cancel`, `GET .../callback/{id}` | Google sign-in through the browser for desktop: get the address to open, read the result, stop waiting, and the page Google returns to |
 | `POST /v1/auth/signout` with `{"keepNotes": true}` | Sign out but keep notes, unsynced changes and the app lock. `GET /v1/account/email` then returns `keptEmail`. Signing in to another account removes the kept notes. Notes deleted forever while signed out come back with the next sync |
 | `GET /v1/account/step` | Onboarding step (`signed_out`, `register_device`, `choose_key_type`, `unlock_password`, `unlock_access_key`, `ready`) |
 | `POST /v1/account/register` | Register this device |

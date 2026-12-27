@@ -50,6 +50,8 @@ If you forget the PIN, sign out from the lock screen, which removes the notes fr
 
 ### Account
 
+`Continue with Google` opens the browser and returns to the core on `127.0.0.1`. The server needs the setup in [supabase/README.md](../supabase/README.md#google-sign-in).
+
 The view follows the core step: signed out, register device, choose key type, unlock with access key or password, and ready. A new access key stays on screen until you confirm that you saved it. When ready, it shows the plan, storage, devices, and key. Sign out asks to keep or remove the notes on this device. Kept notes stay readable and editable, the app lock stays on, and they sync again when you sign in to the same account. Signing in to another account removes them.
 
 ## Single instance

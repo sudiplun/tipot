@@ -18,4 +18,10 @@ Then give the apps the project URL and publishable key:
 - Desktop: `~/.config/tipot/.env`, see [desktop/README.md](../desktop/README.md#turn-on-sync).
 - Android: `.env` in the repository root, then rebuild the APK, see [BUILD.md](../BUILD.md).
 
+## Google sign-in
+
+1. In Google Cloud, create a **Web application** client. Add `https://<project-ref>.supabase.co/auth/v1/callback` to its authorized redirect URIs. Android also needs an Android client, see [BUILD.md](../BUILD.md#server-settings).
+2. In Supabase, open Authentication, Providers, Google. Turn it on and enter the Web client's ID and secret. Desktop needs the secret.
+3. In Supabase, open Authentication, URL Configuration. Add `http://127.0.0.1:*/**` to the redirect URLs, so the browser can return to Tipot on the desktop.
+
 Reference: [docs/SUPABASE.md](../docs/SUPABASE.md)

@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -508,10 +510,39 @@ func emailAlreadyRegistered(body []byte) bool {
 }
 
 func (g *Gateway) SignInWithIdToken(provider, idToken string) AuthOutcome {
-	status, body, err := g.request(http.MethodPost, "/auth/v1/token?grant_type=id_token", map[string]string{
+	return g.signInWithToken("id_token", map[string]string{
 		"provider": provider,
 		"id_token": idToken,
-	}, "")
+	})
+}
+
+func (g *Gateway) SignInWithCode(code, verifier string) AuthOutcome {
+	return g.signInWithToken("pkce", map[string]string{
+		"auth_code":     code,
+		"code_verifier": verifier,
+	})
+}
+
+func (g *Gateway) GoogleSignInURL(redirectTo, verifier string) (string, error) {
+	challenge := sha256.Sum256([]byte(verifier))
+	query := url.Values{
+		"provider":              {"google"},
+		"redirect_to":           {redirectTo},
+		"code_challenge":        {base64.RawURLEncoding.EncodeToString(challenge[:])},
+		"code_challenge_method": {"s256"},
+	}
+	address, status, body, err := g.Client.Redirect("/auth/v1/authorize?" + query.Encode())
+	if err != nil {
+		return "", err
+	}
+	if status < 300 || status > 399 || address == "" {
+		return "", errors.New("Google sign-in is not set up on the server: " + remoteMessage(body, status))
+	}
+	return address, nil
+}
+
+func (g *Gateway) signInWithToken(grant string, fields map[string]string) AuthOutcome {
+	status, body, err := g.request(http.MethodPost, "/auth/v1/token?grant_type="+grant, fields, "")
 	if err != nil {
 		return mapAuthError(err, false)
 	}
@@ -1228,6 +1259,14 @@ func (a *AccountService) SignUp(email, password string) AuthOutcome {
 
 func (a *AccountService) SignInWithGoogle(idToken string) AuthOutcome {
 	outcome := a.dropPreviousAccount(a.Auth.SignInWithIdToken("google", idToken))
+	if outcome.Kind == AuthSuccess.Kind {
+		_, _ = a.Devices.DeviceID()
+	}
+	return outcome
+}
+
+func (a *AccountService) SignInWithCode(code, verifier string) AuthOutcome {
+	outcome := a.dropPreviousAccount(a.Auth.SignInWithCode(code, verifier))
 	if outcome.Kind == AuthSuccess.Kind {
 		_, _ = a.Devices.DeviceID()
 	}

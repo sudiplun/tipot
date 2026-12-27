@@ -279,6 +279,11 @@ Each press does one step: close the menu, close the dialog, cancel an edit or re
 - From the lock screen, Sign out always removes the notes and the PIN, so it offers no choice.
 - After keeping notes, the sign-in form names the account they belong to and says that another account removes them.
 
+### Google sign-in
+
+- `Continue with Google` is a full-width tonal button under the primary button, on Sign in and Create an account.
+- It opens the browser. Until the answer comes, the form is replaced by one instruction, `Open the browser again`, and `Cancel`.
+
 ### Pointer
 
 - Click selects, Ctrl+click adds to the selection, double click edits, and right click opens the menu.
