@@ -1,10 +1,18 @@
 package server
 
 import (
+	"strconv"
+	"strings"
 	"time"
+
+	"github.com/sudiplun/tipot-core/wire"
 )
 
-const autoSyncStopTimeout = 5 * time.Second
+const (
+	autoSyncStopTimeout = 5 * time.Second
+	minSyncInterval     = 10 * time.Second
+	maxSyncInterval     = 24 * time.Hour
+)
 
 type autoSyncTiming struct {
 	tick     time.Duration
@@ -41,6 +49,19 @@ func (s *Server) startAutoSync(timing autoSyncTiming) func() {
 	}
 }
 
+func (s *Server) syncInterval(fallback time.Duration) time.Duration {
+	value, ok, err := s.Preferences.Get(wire.PrefSyncInterval)
+	if err != nil || !ok {
+		return fallback
+	}
+	seconds, err := strconv.Atoi(strings.TrimSpace(value))
+	if err != nil {
+		return fallback
+	}
+	seconds = min(max(seconds, int(minSyncInterval/time.Second)), int(maxSyncInterval/time.Second))
+	return time.Duration(seconds) * time.Second
+}
+
 func (s *Server) autoSyncLoop(timing autoSyncTiming, quit <-chan struct{}) {
 	ticker := time.NewTicker(timing.tick)
 	defer ticker.Stop()
@@ -48,6 +69,7 @@ func (s *Server) autoSyncLoop(timing autoSyncTiming, quit <-chan struct{}) {
 	syncedEdits := int64(0)
 	seenEdits := int64(0)
 	var editedAt, startedAt time.Time
+	failed := false
 	for {
 		select {
 		case <-quit:
@@ -64,7 +86,11 @@ func (s *Server) autoSyncLoop(timing autoSyncTiming, quit <-chan struct{}) {
 				editedAt = now
 			}
 			since := now.Sub(startedAt)
-			due := session.UserID != user || since >= timing.interval ||
+			interval := s.syncInterval(timing.interval)
+			if failed {
+				interval = min(interval, timing.interval)
+			}
+			due := session.UserID != user || since >= interval ||
 				(edits != syncedEdits && since >= timing.gap && now.Sub(editedAt) >= timing.quiet)
 			if !due {
 				continue
@@ -72,7 +98,8 @@ func (s *Server) autoSyncLoop(timing autoSyncTiming, quit <-chan struct{}) {
 			user = session.UserID
 			syncedEdits = edits
 			startedAt = now
-			_, _ = s.runSyncOnce()
+			_, err := s.runSyncOnce()
+			failed = err != nil
 		}
 	}
 }

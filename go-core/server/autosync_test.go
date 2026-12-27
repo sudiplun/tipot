@@ -3,6 +3,8 @@ package server
 import (
 	"testing"
 	"time"
+
+	"github.com/sudiplun/tipot-core/wire"
 )
 
 var fastAutoSync = autoSyncTiming{
@@ -123,4 +125,44 @@ func TestStoppingAutoSyncDoesNotHang(t *testing.T) {
 	if elapsed := time.Since(begin); elapsed > 3*time.Second {
 		t.Fatalf("stop took %s", elapsed)
 	}
+}
+
+func TestSyncIntervalReadsThePreference(t *testing.T) {
+	core, _, api := startSyncServer(t, nil)
+	if got := core.syncInterval(time.Minute); got != time.Minute {
+		t.Fatalf("default = %s", got)
+	}
+	for value, want := range map[string]time.Duration{
+		"45":     45 * time.Second,
+		"1":      minSyncInterval,
+		"999999": maxSyncInterval,
+		"often":  time.Minute,
+	} {
+		call(t, "PUT", api+"/v1/preferences/"+wire.PrefSyncInterval, map[string]string{"value": value})
+		if got := core.syncInterval(time.Minute); got != want {
+			t.Fatalf("%q = %s, want %s", value, got, want)
+		}
+	}
+}
+
+func TestLongSyncIntervalStillRetriesAfterFailure(t *testing.T) {
+	core, backend, _ := startSyncServer(t, nil)
+	core.Preferences.Put(wire.PrefSyncInterval, "3600")
+	timing := fastAutoSync
+	timing.interval = 50 * time.Millisecond
+	defer core.startAutoSync(timing)()
+	waitFor(t, "first sync", func() bool { return synced(core) })
+	time.Sleep(60 * time.Millisecond)
+	before := backend.fetches.Load()
+	time.Sleep(300 * time.Millisecond)
+	if after := backend.fetches.Load(); after != before {
+		t.Fatalf("synced %d times before the chosen interval", after-before)
+	}
+	backend.down.Store(true)
+	if _, err := core.Notes.CreateCategory("Work", ""); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "failed syncs", func() bool { return backend.failures.Load() >= 2 })
+	backend.down.Store(false)
+	waitFor(t, "sync after recovery", func() bool { return backend.count("category") == 1 })
 }

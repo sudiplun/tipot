@@ -95,6 +95,7 @@ const (
 	PrefDeviceRegistered          = "device_registered"
 	PrefHasEncryptionKeys         = "has_encryption_keys"
 	PrefPushedLocalContentForSync = "pushed_local_content_for_sync"
+	PrefSyncInterval              = "sync_interval_seconds"
 )
 
 type Change struct {

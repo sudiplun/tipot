@@ -94,9 +94,10 @@ All commands print JSON. `socket` starts the HTTP API and a Unix control socket 
 
 - at start and after sign-in,
 - 2 seconds after the last change, at most once every 8 seconds,
-- every minute, which also retries after a failure.
+- every minute, or every `sync_interval_seconds` (a preference from 10 to 86400),
+- at most a minute after a failure.
 
-The embedded Android core does not, because the Android app starts its own syncs.
+The embedded Android core does not, because the Android app starts its own syncs. It follows the same preference while it is open. The preference is per device and does not sync.
 
 ## Android
 
@@ -104,7 +105,7 @@ The embedded Android core does not, because the Android app starts its own syncs
 
 ## Known gaps
 
-- The realtime listener in `sync` is not connected to the server yet, so changes from other devices can take a minute to arrive.
+- The realtime listener in `sync` is not connected to the server yet, so changes from other devices arrive with the next interval, by default within a minute.
 - Search uses `LIKE`, not a full-text index.
 - Secrets are `0600` files, not Android Keystore or a desktop keyring.
 - Backups are written next to the media folder. There is no setting for another folder.

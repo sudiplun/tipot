@@ -4,6 +4,28 @@ use serde::Deserialize;
 
 use crate::http;
 
+pub const DEFAULT_SYNC_SECONDS: u32 = 60;
+
+pub fn sync_seconds(text: &str) -> Option<u32> {
+    text.trim()
+        .parse()
+        .ok()
+        .filter(|seconds| (10..=86_400).contains(seconds))
+}
+
+pub fn duration_label(seconds: u32) -> String {
+    let (count, unit) = if seconds.is_multiple_of(60) {
+        (seconds / 60, "minute")
+    } else {
+        (seconds, "second")
+    };
+    if count == 1 {
+        format!("1 {unit}")
+    } else {
+        format!("{count} {unit}s")
+    }
+}
+
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct LockAnswer {
@@ -75,4 +97,27 @@ fn lock_result(answer: LockAnswer) -> Result<(), String> {
         1 => "Too many wrong PINs. Try again in 1 second.".to_string(),
         seconds => format!("Too many wrong PINs. Try again in {seconds} seconds."),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{duration_label, sync_seconds};
+
+    #[test]
+    fn accepts_sync_intervals_in_range() {
+        assert_eq!(sync_seconds(" 45 "), Some(45));
+        assert_eq!(sync_seconds("10"), Some(10));
+        assert_eq!(sync_seconds("86400"), Some(86_400));
+        for wrong in ["", "9", "86401", "-30", "1.5", "often"] {
+            assert_eq!(sync_seconds(wrong), None, "{wrong}");
+        }
+    }
+
+    #[test]
+    fn names_sync_intervals() {
+        assert_eq!(duration_label(45), "45 seconds");
+        assert_eq!(duration_label(60), "1 minute");
+        assert_eq!(duration_label(300), "5 minutes");
+        assert_eq!(duration_label(90), "90 seconds");
+    }
 }

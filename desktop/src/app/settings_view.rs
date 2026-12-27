@@ -3,6 +3,8 @@ use gpui::{AnyElement, Context, Div, FontWeight, SharedString};
 use super::widgets::{ButtonKind, button, choice, hint, segmented, spinner};
 use super::*;
 
+const SYNC_CHOICES: [(u32, &str); 3] = [(30, "30 sec"), (60, "1 min"), (300, "5 min")];
+
 const FONT_SIZES: [(u32, &str); 4] = [
     (90, "Small"),
     (100, "Normal"),
@@ -171,21 +173,30 @@ impl TipotApp {
                                 ))),
                         )
                         .child(section("Sync"))
-                        .child(card().child(setting(sync_title, sync_detail).child(
-                            if self.snapshot.running {
-                                spinner(22.).into_any_element()
-                            } else if ready {
-                                button("sync-now", "Sync now", ButtonKind::Tonal, true)
-                                    .on_click(cx.listener(|app, _, _, cx| app.sync_now(cx)))
-                                    .into_any_element()
-                            } else {
-                                button("open-account", "Open account", ButtonKind::Primary, true)
-                                    .on_click(cx.listener(|app, _, window, cx| {
-                                        app.open_view(View::Account, window, cx)
-                                    }))
-                                    .into_any_element()
-                            },
-                        )))
+                        .child(
+                            card()
+                                .child(setting(sync_title, sync_detail).child(
+                                    if self.snapshot.running {
+                                        spinner(22.).into_any_element()
+                                    } else if ready {
+                                        button("sync-now", "Sync now", ButtonKind::Tonal, true)
+                                            .on_click(cx.listener(|app, _, _, cx| app.sync_now(cx)))
+                                            .into_any_element()
+                                    } else {
+                                        button(
+                                            "open-account",
+                                            "Open account",
+                                            ButtonKind::Primary,
+                                            true,
+                                        )
+                                        .on_click(cx.listener(|app, _, window, cx| {
+                                            app.open_view(View::Account, window, cx)
+                                        }))
+                                        .into_any_element()
+                                    },
+                                ))
+                                .child(self.sync_interval_setting(cx)),
+                        )
                         .child(section("Privacy"))
                         .child(card().child(self.lock_setting(cx)))
                         .child(section("Backup"))
@@ -216,6 +227,37 @@ impl TipotApp {
                 ),
             )
             .into_any_element()
+    }
+
+    pub(super) fn set_sync_seconds(&mut self, seconds: u32, cx: &mut Context<Self>) {
+        self.sync_seconds = seconds;
+        self.save_preference("sync_interval_seconds", seconds.to_string(), cx);
+        cx.notify();
+    }
+
+    fn sync_interval_setting(&self, cx: &mut Context<Self>) -> Div {
+        let current = self.sync_seconds;
+        let custom = SYNC_CHOICES.iter().all(|(seconds, _)| *seconds != current);
+        setting(
+            "Sync every",
+            format!(
+                "{}. Your own changes sync within seconds.",
+                settings::duration_label(current)
+            ),
+        )
+        .child(
+            segmented()
+                .children(SYNC_CHOICES.map(|(seconds, label)| {
+                    choice(label, label, current == seconds).on_click(
+                        cx.listener(move |app, _, _, cx| app.set_sync_seconds(seconds, cx)),
+                    )
+                }))
+                .child(
+                    choice("custom-sync", "Custom", custom).on_click(
+                        cx.listener(|app, _, window, cx| app.open_sync_dialog(window, cx)),
+                    ),
+                ),
+        )
     }
 
     fn backup_card(&self, cx: &mut Context<Self>) -> Div {

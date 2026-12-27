@@ -289,6 +289,7 @@ enum Dialog {
         action: ConfirmAction,
     },
     ProfileName,
+    SyncInterval,
     AppLock {
         on: bool,
     },
@@ -308,6 +309,7 @@ enum AuthMode {
 struct Inputs {
     draft: Entity<TextInput>,
     name: Entity<TextInput>,
+    seconds: Entity<TextInput>,
     search: Entity<TextInput>,
     email: Entity<TextInput>,
     password: Entity<TextInput>,
@@ -382,6 +384,7 @@ pub struct TipotApp {
     new_access_key: Option<String>,
     hour24: bool,
     profile_name: String,
+    sync_seconds: u32,
     device_id: String,
     lock: Lock,
     lock_on: bool,
@@ -443,6 +446,10 @@ impl TipotApp {
             }),
             name: cx.new(|cx| {
                 TextInput::new("Name", cx)
+                    .on_submit(submit_handler(app.clone(), TipotApp::submit_dialog))
+            }),
+            seconds: cx.new(|cx| {
+                TextInput::new("Seconds", cx)
                     .on_submit(submit_handler(app.clone(), TipotApp::submit_dialog))
             }),
             search: cx.new(|cx| {
@@ -538,6 +545,7 @@ impl TipotApp {
             new_access_key: None,
             hour24: false,
             profile_name: String::new(),
+            sync_seconds: settings::DEFAULT_SYNC_SECONDS,
             device_id: String::new(),
             lock: Lock::Unknown,
             lock_on: false,
@@ -684,6 +692,10 @@ impl TipotApp {
                 .get("time_format")
                 .is_some_and(|format| format == "H24");
             app.profile_name = preferences.get("profile_name").cloned().unwrap_or_default();
+            app.sync_seconds = preferences
+                .get("sync_interval_seconds")
+                .and_then(|value| settings::sync_seconds(value))
+                .unwrap_or(settings::DEFAULT_SYNC_SECONDS);
             if app.selected_group.is_none() {
                 app.selected_group = preferences.get("desktop_last_group").cloned();
             }

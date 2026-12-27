@@ -168,7 +168,7 @@ import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 
 private const val AUTO_SYNC_GAP_MILLIS = 8_000L
-private const val AUTO_SYNC_INTERVAL_MILLIS = 60_000L
+private const val AUTO_SYNC_RETRY_MILLIS = 60_000L
 
 private data class HomeEntryUi(
     val kind: String,
@@ -289,6 +289,7 @@ fun HomeScreen(
     var goToDateOpen by remember { mutableStateOf(false) }
     var autoOpened by remember { mutableStateOf(false) }
     var autoSyncAt by remember { mutableStateOf(0L) }
+    var syncFailed by remember { mutableStateOf(false) }
     var autoSyncPending by remember { mutableStateOf(false) }
     var autoSyncJob by remember { mutableStateOf<Job?>(null) }
     var wasReady by remember { mutableStateOf(accountReady) }
@@ -390,9 +391,13 @@ fun HomeScreen(
                     if (!canSync) break
                     autoSyncAt = System.currentTimeMillis()
                     runCatching { client.triggerSync() }
-                        .onSuccess { runCatching { reload() } }
+                        .onSuccess {
+                            syncFailed = false
+                            runCatching { reload() }
+                        }
                         .onFailure {
                             if (it is CancellationException) throw it
+                            syncFailed = true
                             onAccountChanged()
                         }
                 }
@@ -426,9 +431,13 @@ fun HomeScreen(
         scope.launch {
             try {
                 runCatching { client.triggerSync() }
-                    .onSuccess { message = null }
+                    .onSuccess {
+                        syncFailed = false
+                        message = null
+                    }
                     .onFailure {
                         if (it is CancellationException) throw it
+                        syncFailed = true
                         message = friendlyError(it.message ?: "sync failed")
                         onAccountChanged()
                     }
@@ -456,11 +465,15 @@ fun HomeScreen(
         wasReady = accountReady
     }
 
-    LaunchedEffect(context) {
+    LaunchedEffect(context, settings.syncSeconds) {
+        val interval = settings.syncSeconds * 1_000L
         (context as? LifecycleOwner)?.lifecycle?.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (!reorderMode) autoSync(skipRecent = true)
             while (true) {
-                if (!reorderMode) autoSync(skipRecent = true)
-                delay(AUTO_SYNC_INTERVAL_MILLIS)
+                delay(1_000)
+                val wait = if (syncFailed) minOf(interval, AUTO_SYNC_RETRY_MILLIS) else interval
+                val idle = autoSyncJob?.isActive != true && !manualSyncing && !reorderMode
+                if (idle && System.currentTimeMillis() - autoSyncAt >= wait) autoSync()
             }
         }
     }

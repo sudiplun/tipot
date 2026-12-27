@@ -383,6 +383,19 @@ impl TipotApp {
                 self.close_dialog(window, cx);
                 self.run_confirmed(action, cx);
             }
+            Some(Dialog::SyncInterval) => {
+                match settings::sync_seconds(self.inputs.seconds.read(cx).value()) {
+                    Some(seconds) => {
+                        self.set_sync_seconds(seconds, cx);
+                        self.close_dialog(window, cx);
+                    }
+                    None => {
+                        self.dialog_error =
+                            Some("Enter a whole number from 10 to 86400.".to_string());
+                        cx.notify();
+                    }
+                }
+            }
             Some(Dialog::ProfileName) => {
                 self.profile_name = title.clone();
                 self.save_preference("profile_name", title, cx);
@@ -409,6 +422,7 @@ impl TipotApp {
                 title, body, label, ..
             } => self.confirm_form(title, body, label, cx),
             Dialog::ProfileName => self.profile_form(cx),
+            Dialog::SyncInterval => self.sync_interval_form(cx),
             Dialog::AppLock { on } => self.lock_form(on, cx),
             Dialog::Shortcuts => self.shortcuts_form(cx),
         };
@@ -507,6 +521,33 @@ impl TipotApp {
 
     pub(super) fn open_profile_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.open_name_dialog(Dialog::ProfileName, self.profile_name.clone(), window, cx);
+    }
+
+    pub(super) fn open_sync_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.menu = None;
+        self.dialog = Some(Dialog::SyncInterval);
+        self.dialog_error = None;
+        let seconds = self.sync_seconds.to_string();
+        self.inputs
+            .seconds
+            .update(cx, |input, cx| input.set_text(seconds, cx));
+        let handle = self.inputs.seconds.read(cx).focus_handle(cx);
+        window.focus(&handle, cx);
+        cx.notify();
+    }
+
+    fn sync_interval_form(&self, cx: &mut Context<Self>) -> Div {
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(16.))
+            .child(heading("Sync every"))
+            .child(hint(
+                "How many seconds to wait between syncs, from 10 to 86400 (one day).",
+            ))
+            .child(self.inputs.seconds.clone())
+            .children(self.dialog_problem())
+            .child(self.dialog_buttons("Save", cx))
     }
 
     fn profile_form(&self, cx: &mut Context<Self>) -> Div {

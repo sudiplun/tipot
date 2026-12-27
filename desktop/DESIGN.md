@@ -209,7 +209,7 @@ The window opens at 1180 × 760 px. The minimum is 380 × 420 px. The system dra
 
 ### Dialogs
 
-- Use a dialog to name or edit a category or group, to choose a target or a date, to set your name or PIN, to list the shortcuts, and to confirm. Settings and account are views, not dialogs.
+- Use a dialog to name or edit a category or group, to choose a target or a date, to set your name, PIN, or a custom setting, to list the shortcuts, and to confirm. Settings and account are views, not dialogs.
 - Buttons are at the bottom right: Cancel, then the action. A dialog that only shows something has one `Close` button.
 - Escape or a click outside cancels. Enter in a name or PIN field saves.
 - An open dialog has the focus, and Tab stays inside it. Focus goes to the name or PIN field, the confirm or Close button, the group list, or the previous month button.
@@ -225,6 +225,7 @@ The window opens at 1180 × 760 px. The minimum is 380 × 420 px. The system dra
 
 - `section` title, then a `card` of `setting` rows: name and short detail on the left, control on the right.
 - Use `segmented` with `choice` for 2 to 4 options, and `switch` for on and off. A change applies at once. There is no Save button.
+- When any value is allowed, the last option is `Custom`. It opens a dialog for the exact value, and the row says the current value in words.
 
 ### App lock
 
