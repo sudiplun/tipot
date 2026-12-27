@@ -41,6 +41,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -51,6 +52,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -68,7 +70,9 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.sudiplun.tipot.BuildConfig
 import com.sudiplun.tipot.core.CoreClient
@@ -76,6 +80,7 @@ import com.sudiplun.tipot.core.Device
 import com.sudiplun.tipot.core.OnboardingStep
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val NAVIGATION_SCRIM_LIGHT = Color.argb(0xE6, 0xFF, 0xFF, 0xFF)
@@ -93,11 +98,19 @@ fun TipotApp(coreError: String?) {
     var accountFlowOpen by rememberSaveable { mutableStateOf(false) }
     var stepError by remember { mutableStateOf<String?>(null) }
     var stepLoading by remember { mutableStateOf(false) }
+    var opened by remember { mutableStateOf(false) }
+    var settingsLoaded by remember { mutableStateOf(false) }
 
     LaunchedEffect(reload) {
         stepLoading = true
         coroutineScope {
-            launch { runCatching { settings = loadSettings(client) } }
+            launch {
+                do {
+                    runCatching { settings = loadSettings(client) }
+                        .onSuccess { settingsLoaded = true }
+                        .onFailure { delay(500) }
+                } while (!settingsLoaded)
+            }
             launch {
                 runCatching { client.step() }
                     .onSuccess {
@@ -121,6 +134,21 @@ fun TipotApp(coreError: String?) {
             else -> isSystemInDarkTheme()
         }
     val activity = LocalContext.current as? ComponentActivity
+    val locked = settings.localAuth && !AppLock.unlocked
+    DisposableEffect(activity) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) AppLock.left()
+            if (event == Lifecycle.Event.ON_START) AppLock.returned()
+        }
+        activity?.lifecycle?.addObserver(observer)
+        onDispose { activity?.lifecycle?.removeObserver(observer) }
+    }
+    LaunchedEffect(settings.localAuth) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            activity?.setRecentsScreenshotEnabled(!settings.localAuth)
+        }
+    }
+    LaunchedEffect(locked, settingsLoaded) { if (settingsLoaded && !locked) opened = true }
     LaunchedEffect(darkMode) {
         activity?.enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { darkMode },
@@ -135,12 +163,12 @@ fun TipotApp(coreError: String?) {
     ) {
         TipotTheme(darkMode = darkMode, amoled = settings.amoled) {
             Surface(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().alpha(if (locked && opened) 0f else 1f),
                 color = MaterialTheme.colorScheme.background,
             ) {
                 when {
                     coreError != null -> MessageScreen("Core error", coreError)
-                    loading ->
+                    loading || !opened ->
                         Column(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.Center,
@@ -209,6 +237,9 @@ fun TipotApp(coreError: String?) {
                         )
                     }
                 }
+            }
+            if (settingsLoaded && locked && coreError == null) {
+                LockScreen()
             }
         }
     }
@@ -334,12 +365,7 @@ private fun Progress(busy: Boolean, text: String) {
 }
 
 private suspend fun googleIdToken(appContext: Context, serverClientId: String): String {
-    val option =
-        GetGoogleIdOption.Builder()
-            .setServerClientId(serverClientId)
-            .setFilterByAuthorizedAccounts(false)
-            .setAutoSelectEnabled(false)
-            .build()
+    val option = GetSignInWithGoogleOption.Builder(serverClientId).build()
     val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
     val result = CredentialManager.create(appContext).getCredential(appContext, request)
     return GoogleIdTokenCredential.createFrom(result.credential.data).idToken
@@ -464,7 +490,8 @@ private fun SignedOutScreen(client: CoreClient, onClose: () -> Unit, onDone: () 
                                                             "device. Add one in system settings " +
                                                             "or sign in with your email."
                                                     is GetCredentialException ->
-                                                        "Google sign-in failed: ${error.type}"
+                                                        "Google sign-in failed: " +
+                                                            (error.errorMessage ?: error.type)
                                                     else -> error.message ?: "Google sign-in failed"
                                                 }
                                         }

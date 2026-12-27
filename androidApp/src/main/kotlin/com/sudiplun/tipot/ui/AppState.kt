@@ -12,9 +12,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -55,7 +52,7 @@ data class AppSettings(
     val locale: String? = null,
 )
 
-suspend fun loadSettings(client: CoreClient): AppSettings = coroutineScope {
+suspend fun loadSettings(client: CoreClient): AppSettings {
     val keys =
         listOf(
             "theme",
@@ -66,10 +63,8 @@ suspend fun loadSettings(client: CoreClient): AppSettings = coroutineScope {
             "autoopengroup",
             "app_locale",
         )
-    val all = runCatching { client.preferences() }.getOrNull()
-    val values =
-        if (all != null) keys.map { key -> all[key] }
-        else keys.map { key -> async { client.getPreference(key) } }.awaitAll()
+    val all = client.preferences()
+    val values = keys.map { key -> all[key] }
     val theme = values[0]
     val amoled = values[1]
     val fontScale = values[2]?.toDoubleOrNull() ?: 1.2
@@ -77,7 +72,7 @@ suspend fun loadSettings(client: CoreClient): AppSettings = coroutineScope {
     val timeFormat = values[4] ?: "H12"
     val autoOpen = values[5] ?: ""
     val locale = values[6]?.takeIf { it.isNotEmpty() }
-    AppSettings(
+    return AppSettings(
         theme = theme,
         amoled = amoled == "yes" || amoled == "true",
         fontScale = fontScale.coerceIn(0.7, 1.8),

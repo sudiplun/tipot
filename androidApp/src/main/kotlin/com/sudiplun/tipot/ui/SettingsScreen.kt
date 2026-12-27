@@ -1,11 +1,5 @@
 package com.sudiplun.tipot.ui
 
-import android.content.Context
-import android.hardware.biometrics.BiometricManager
-import android.hardware.biometrics.BiometricPrompt
-import android.os.CancellationSignal
-import android.os.Handler
-import android.os.Looper
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -98,40 +92,6 @@ private val languages =
         "zh" to "Chinese (Simplified)",
     )
 
-private fun authenticate(context: Context, onSuccess: () -> Unit, onFailure: () -> Unit) {
-    val manager = context.getSystemService(Context.BIOMETRIC_SERVICE) as? BiometricManager
-    val available =
-        runCatching { manager?.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) }
-            .getOrNull() == BiometricManager.BIOMETRIC_SUCCESS
-    if (!available) {
-        onFailure()
-        return
-    }
-    val executor = { runnable: Runnable ->
-        Handler(Looper.getMainLooper()).post(runnable)
-        Unit
-    }
-    val prompt =
-        BiometricPrompt.Builder(context)
-            .setTitle("Authenticate")
-            .setDescription("Confirm your identity to lock this app")
-            .setNegativeButton("Cancel", executor) { _, _ -> onFailure() }
-            .build()
-    prompt.authenticate(
-        CancellationSignal(),
-        executor,
-        object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
-                onSuccess()
-            }
-
-            override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
-                onFailure()
-            }
-        },
-    )
-}
-
 private fun themeLabel(theme: String?): String =
     when (theme) {
         "light" -> "Light"
@@ -179,6 +139,23 @@ fun SettingsScreen(
                     alert = "Error" to (it.message ?: "request failed")
                 }
         }
+    }
+
+    fun toggleLock() {
+        val turnOn = !settings.localAuth
+        if (turnOn && !hasScreenLock(context)) {
+            alert =
+                "No screen lock" to
+                    "Set a PIN, pattern or password in the settings of your phone first."
+            return
+        }
+        authenticate(
+            context,
+            title = if (turnOn) "Turn on app lock" else "Turn off app lock",
+            onSuccess = {
+                persist { saveSetting(client, "local_auth", if (turnOn) "yes" else "no") }
+            },
+        )
     }
 
     fun createBackup() {
@@ -244,30 +221,33 @@ fun SettingsScreen(
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                Box {
-                    SettingsRow(
-                        icon = Icons.Filled.Brightness6,
-                        label = "Theme",
-                        onClick = { themeMenu = true },
-                        trailing = {
+                SettingsRow(
+                    icon = Icons.Filled.Brightness6,
+                    label = "Theme",
+                    onClick = { themeMenu = true },
+                    trailing = {
+                        Box {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(themeLabel(settings.theme))
                                 Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
                             }
-                        },
-                    )
-                    DropdownMenu(expanded = themeMenu, onDismissRequest = { themeMenu = false }) {
-                        listOf(null, "light", "dark").forEach { theme ->
-                            DropdownMenuItem(
-                                text = { Text(themeLabel(theme)) },
-                                onClick = {
-                                    themeMenu = false
-                                    persist { saveSetting(client, "theme", theme) }
-                                },
-                            )
+                            DropdownMenu(
+                                expanded = themeMenu,
+                                onDismissRequest = { themeMenu = false },
+                            ) {
+                                listOf(null, "light", "dark").forEach { theme ->
+                                    DropdownMenuItem(
+                                        text = { Text(themeLabel(theme)) },
+                                        onClick = {
+                                            themeMenu = false
+                                            persist { saveSetting(client, "theme", theme) }
+                                        },
+                                    )
+                                }
+                            }
                         }
-                    }
-                }
+                    },
+                )
                 if (darkMode) {
                     SettingsRow(
                         icon = Icons.Filled.DarkMode,
@@ -300,58 +280,44 @@ fun SettingsScreen(
                 SettingsRow(
                     icon = Icons.Filled.Lock,
                     label = "App lock",
+                    subtitle = "Ask for your fingerprint, face or screen lock",
+                    onClick = { toggleLock() },
                     trailing = {
-                        Switch(
-                            checked = settings.localAuth,
-                            onCheckedChange = { want ->
-                                if (!want) {
-                                    persist { saveSetting(client, "local_auth", "no") }
-                                } else {
-                                    authenticate(
-                                        context,
-                                        onSuccess = {
-                                            persist { saveSetting(client, "local_auth", "yes") }
-                                        },
-                                        onFailure = {
-                                            alert =
-                                                "Error" to
-                                                    "Authentication is not available or failed."
-                                        },
-                                    )
-                                }
-                            },
-                        )
+                        Switch(checked = settings.localAuth, onCheckedChange = { toggleLock() })
                     },
                 )
-                Box {
-                    SettingsRow(
-                        icon = Icons.Filled.Timer,
-                        label = "Time format",
-                        onClick = { timeMenu = true },
-                        trailing = {
+                SettingsRow(
+                    icon = Icons.Filled.Timer,
+                    label = "Time format",
+                    onClick = { timeMenu = true },
+                    trailing = {
+                        Box {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(if (settings.timeFormat == "H24") "24 h" else "12 h")
                                 Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
                             }
-                        },
-                    )
-                    DropdownMenu(expanded = timeMenu, onDismissRequest = { timeMenu = false }) {
-                        DropdownMenuItem(
-                            text = { Text("12 h") },
-                            onClick = {
-                                timeMenu = false
-                                persist { saveSetting(client, "time_format", "H12") }
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("24 h") },
-                            onClick = {
-                                timeMenu = false
-                                persist { saveSetting(client, "time_format", "H24") }
-                            },
-                        )
-                    }
-                }
+                            DropdownMenu(
+                                expanded = timeMenu,
+                                onDismissRequest = { timeMenu = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("12 h") },
+                                    onClick = {
+                                        timeMenu = false
+                                        persist { saveSetting(client, "time_format", "H12") }
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("24 h") },
+                                    onClick = {
+                                        timeMenu = false
+                                        persist { saveSetting(client, "time_format", "H24") }
+                                    },
+                                )
+                            }
+                        }
+                    },
+                )
                 SettingsRow(
                     icon = Icons.Filled.TextFields,
                     label = "Font size",
