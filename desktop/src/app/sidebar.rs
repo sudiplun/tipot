@@ -5,6 +5,7 @@ use gpui::{
 use super::widgets::{DragLabel, dot, icon_button, nav_row, spinner, tooltip};
 use super::*;
 use crate::icons::{self, Icon, icon};
+use crate::keys;
 
 #[derive(Clone)]
 pub(super) struct DraggedCategory(pub String, pub String);
@@ -96,7 +97,7 @@ impl TipotApp {
                             div()
                                 .text_size(theme::text_px(11.))
                                 .text_color(theme::dim_on(active))
-                                .child("Ctrl K"),
+                                .child(keys::label("Ctrl K")),
                         )
                     })
             })

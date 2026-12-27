@@ -8,6 +8,7 @@ use super::widgets::{
 };
 use super::*;
 use crate::icons::{self, Icon, icon};
+use crate::keys;
 
 const SHORTCUTS: [(&str, &str); 13] = [
     ("Ctrl K", "Search"),
@@ -548,7 +549,7 @@ impl TipotApp {
                         .text_color(theme::primary())
                         .child(title),
                 )
-                .children(rows.iter().map(|(keys, action)| {
+                .children(rows.iter().map(|(shortcut, action)| {
                     div()
                         .flex()
                         .items_center()
@@ -564,7 +565,7 @@ impl TipotApp {
                                 .bg(theme::surface_high())
                                 .text_size(theme::text_px(12.))
                                 .text_color(theme::dim())
-                                .child(*keys),
+                                .child(keys::label(shortcut)),
                         )
                 }))
         };

@@ -134,10 +134,57 @@ jobs:
           name: desktop
           path: dist/*
 
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go-core/go.mod
+          cache-dependency-path: go-core/go.sum
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+      - name: Build the disk image
+        run: VERSION_NAME="${GITHUB_REF_NAME#v}" bash desktop/packaging/build-macos.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: build/packages/*.dmg
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go-core/go.mod
+          cache-dependency-path: go-core/go.sum
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Build the installer
+        shell: bash
+        run: VERSION_NAME="${GITHUB_REF_NAME#v}" bash desktop/packaging/build-windows.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: build/packages/*.exe
+
   release:
     needs:
       - apk
       - desktop
+      - macos
+      - windows
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

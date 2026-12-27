@@ -195,7 +195,9 @@ impl TipotApp {
                             card().child(
                                 setting(
                                     "Keyboard shortcuts",
-                                    "Press ? outside a text field, or Ctrl+/ anywhere.",
+                                    crate::keys::label(
+                                        "Press ? outside a text field, or Ctrl+/ anywhere.",
+                                    ),
                                 )
                                 .child(
                                     button("show-shortcuts", "Show", ButtonKind::Tonal, true)
