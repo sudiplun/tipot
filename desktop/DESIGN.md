@@ -215,6 +215,7 @@ The window opens at 1180 × 760 px. The minimum is 380 × 420 px. The system dra
 - Escape or a click outside cancels. Enter in a name or PIN field saves.
 - An open dialog has the focus, and Tab stays inside it. Focus goes to the name or PIN field, the confirm or Close button, the group list, or the previous month button.
 - A list of targets is one Tab stop. Up and Down move its `selected` row and Enter chooses it.
+- When the choice needs explaining, show one `option_card` per option: a title and what it does. The safe option comes first and is chosen at the start.
 - A confirmation has a question as its title, says what is lost, and names the action on the button: `Delete`, not `OK`.
 
 ### Toasts
@@ -273,7 +274,9 @@ Each press does one step: close the menu, close the dialog, cancel an edit or re
 - Archive and Move to trash act at once and offer Undo. They do not ask.
 - Delete forever is only in the trash. Empty trash, Delete forever, Restore backup, Disable device, and Sign out always ask.
 - The device list marks this device and offers no Disable for it. Sign out does that.
-- Say when an action removes notes from this device. Sign out does.
+- Sign out asks to keep or remove the notes on this device. Keep is chosen at the start. The button says `Sign out and remove notes` when it removes them.
+- From the lock screen, Sign out always removes the notes and the PIN, so it offers no choice.
+- After keeping notes, the sign-in form names the account they belong to and says that another account removes them.
 
 ### Pointer
 

@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -25,6 +28,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -41,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -92,6 +97,7 @@ private fun OverviewScreen(
     var failure by remember { mutableStateOf<String?>(null) }
     var signingOut by remember { mutableStateOf(false) }
     var confirmSignOut by remember { mutableStateOf(false) }
+    var keepNotes by remember { mutableStateOf(true) }
     var pendingChanges by remember { mutableStateOf(0) }
     var status by remember { mutableStateOf<PlanStatus?>(null) }
     var email by remember { mutableStateOf("") }
@@ -116,6 +122,7 @@ private fun OverviewScreen(
     fun askSignOut() {
         scope.launch {
             pendingChanges = runCatching { client.syncStatus().pendingChanges }.getOrDefault(0)
+            keepNotes = true
             confirmSignOut = true
         }
     }
@@ -124,8 +131,13 @@ private fun OverviewScreen(
         if (signingOut) return
         signingOut = true
         scope.launch {
-            runCatching { client.signOut() }.onFailure { if (it is CancellationException) throw it }
-            onSignOut()
+            runCatching { client.signOut(keepNotes) }
+                .onSuccess { onSignOut() }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    failure = friendlyError(it.message ?: "Could not sign out. Try again.")
+                    signingOut = false
+                }
         }
     }
 
@@ -236,15 +248,27 @@ private fun OverviewScreen(
     if (confirmSignOut) {
         AlertDialog(
             onDismissRequest = { confirmSignOut = false },
-            title = { Text("Sign out") },
+            title = { Text("Sign out?") },
             text = {
-                Text(
-                    if (pendingChanges > 0)
-                        "$pendingChanges changes have not synced yet and will be lost. " +
-                            "Your notes will be removed from this device."
-                    else
-                        "Your notes will be removed from this device. Synced notes stay in your account."
-                )
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    SignOutChoice(
+                        title = "Keep notes on this phone",
+                        detail =
+                            "You can still read and edit them. They sync again when you sign in " +
+                                "to this account. Signing in to another account removes them.",
+                        selected = keepNotes,
+                        onClick = { keepNotes = true },
+                    )
+                    SignOutChoice(
+                        title = "Remove notes from this phone",
+                        detail =
+                            if (pendingChanges > 0)
+                                "Changes that have not synced yet ($pendingChanges) will be lost."
+                            else "Synced notes stay in your account.",
+                        selected = !keepNotes,
+                        onClick = { keepNotes = false },
+                    )
+                }
             },
             confirmButton = {
                 TextButton(
@@ -253,11 +277,34 @@ private fun OverviewScreen(
                         signOut()
                     }
                 ) {
-                    Text("Sign Out", color = MaterialTheme.colorScheme.error)
+                    Text(
+                        if (keepNotes) "Sign out" else "Sign out and remove",
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
             },
             dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancel") } },
         )
+    }
+}
+
+@Composable
+private fun SignOutChoice(title: String, detail: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier =
+            Modifier.fillMaxWidth()
+                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+                .padding(vertical = 8.dp)
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Column(modifier = Modifier.padding(start = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

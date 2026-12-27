@@ -4,7 +4,7 @@ use gpui::{
 
 use super::widgets::{
     ButtonKind, button, choice, dot, heading, hint, icon_button, menu_item, menu_separator,
-    pressable, switch,
+    option_card, pressable, switch,
 };
 use super::*;
 use crate::icons::{self, Icon, icon};
@@ -390,6 +390,10 @@ impl TipotApp {
                 self.close_dialog(window, cx);
             }
             Some(Dialog::AppLock { .. }) => self.submit_pin(window, cx),
+            Some(Dialog::SignOut { can_keep }) => {
+                self.close_dialog(window, cx);
+                self.sign_out(can_keep && self.keep_notes, cx);
+            }
             Some(Dialog::Shortcuts) => self.close_dialog(window, cx),
             Some(Dialog::MoveNotes(_)) | Some(Dialog::GoToDate { .. }) | None => {}
         }
@@ -411,6 +415,7 @@ impl TipotApp {
             } => self.confirm_form(title, body, label, cx),
             Dialog::ProfileName => self.profile_form(cx),
             Dialog::AppLock { on } => self.lock_form(on, cx),
+            Dialog::SignOut { can_keep } => self.sign_out_form(can_keep, cx),
             Dialog::Shortcuts => self.shortcuts_form(cx),
         };
         div()
@@ -855,25 +860,79 @@ impl TipotApp {
             .gap(px(12.))
             .child(heading(title))
             .child(hint(body))
+            .child(self.confirm_buttons(label, cx))
+    }
+
+    fn confirm_buttons(&self, label: &'static str, cx: &mut Context<Self>) -> Div {
+        div()
+            .mt(px(4.))
+            .flex()
+            .justify_end()
+            .gap(px(8.))
             .child(
-                div()
-                    .mt(px(4.))
-                    .flex()
-                    .justify_end()
-                    .gap(px(8.))
-                    .child(
-                        button("dialog-cancel", "Cancel", ButtonKind::Text, true).on_click(
-                            cx.listener(|app, _, window, cx| app.close_dialog(window, cx)),
-                        ),
-                    )
-                    .child(
-                        button("dialog-confirm", label, ButtonKind::Danger, true)
-                            .track_focus(&self.dialog_focus)
-                            .on_click(
-                                cx.listener(|app, _, window, cx| app.submit_dialog(window, cx)),
-                            ),
-                    ),
+                button("dialog-cancel", "Cancel", ButtonKind::Text, true)
+                    .on_click(cx.listener(|app, _, window, cx| app.close_dialog(window, cx))),
             )
+            .child(
+                button("dialog-confirm", label, ButtonKind::Danger, true)
+                    .track_focus(&self.dialog_focus)
+                    .on_click(cx.listener(|app, _, window, cx| app.submit_dialog(window, cx))),
+            )
+    }
+
+    fn sign_out_form(&self, can_keep: bool, cx: &mut Context<Self>) -> Div {
+        let synced = self.snapshot.account_state == "ready"
+            && self.snapshot.pending_changes == 0
+            && self.snapshot.last_synced_at.is_some();
+        let removed = if synced {
+            "They stay in your account, and you need your access key or encryption password to unlock them again."
+        } else {
+            "Some have not synced to your account yet. Those are lost for good. Sync first or save a backup in Settings."
+        };
+        let form = div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .child(heading("Sign out?"));
+        if !can_keep {
+            return form
+                .child(hint(format!(
+                    "All notes are removed from this device. {removed}"
+                )))
+                .child(self.confirm_buttons("Sign out and remove notes", cx));
+        }
+        form.child(
+            option_card(
+                "keep-notes",
+                "Keep notes on this device",
+                "You can still read and edit them. They sync again when you sign in to this account. Signing in to another account removes them.",
+                self.keep_notes,
+            )
+            .on_click(cx.listener(|app, _, _, cx| {
+                app.keep_notes = true;
+                cx.notify();
+            })),
+        )
+        .child(
+            option_card(
+                "remove-notes",
+                "Remove notes from this device",
+                removed,
+                !self.keep_notes,
+            )
+            .on_click(cx.listener(|app, _, _, cx| {
+                app.keep_notes = false;
+                cx.notify();
+            })),
+        )
+        .child(self.confirm_buttons(
+            if self.keep_notes {
+                "Sign out"
+            } else {
+                "Sign out and remove notes"
+            },
+            cx,
+        ))
     }
 
     fn menu_entries(&self, kind: MenuKind) -> Vec<MenuEntry> {

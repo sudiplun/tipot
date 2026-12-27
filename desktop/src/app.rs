@@ -281,7 +281,6 @@ struct Menu {
 enum ConfirmAction {
     DeleteForever { kind: Kind, ids: Vec<String> },
     EmptyTrash,
-    SignOut,
     DisableDevice(String),
     RestoreBackup(PathBuf),
 }
@@ -304,6 +303,9 @@ enum Dialog {
     ProfileName,
     AppLock {
         on: bool,
+    },
+    SignOut {
+        can_keep: bool,
     },
     Shortcuts,
 }
@@ -375,6 +377,7 @@ pub struct TipotApp {
     dialog_category: Option<String>,
     dialog_show_time: bool,
     dialog_border: bool,
+    keep_notes: bool,
     toast: Option<Toast>,
     toast_count: u64,
     downloading: HashSet<String>,
@@ -386,6 +389,7 @@ pub struct TipotApp {
     show_access_key: bool,
     focused_step: String,
     email_address: String,
+    kept_email: String,
     auth_mode: AuthMode,
     password_key: bool,
     change_password: bool,
@@ -535,6 +539,7 @@ impl TipotApp {
             dialog_category: None,
             dialog_show_time: true,
             dialog_border: true,
+            keep_notes: true,
             toast: None,
             toast_count: 0,
             downloading: HashSet::new(),
@@ -546,6 +551,7 @@ impl TipotApp {
             show_access_key: false,
             focused_step: String::new(),
             email_address: String::new(),
+            kept_email: String::new(),
             auth_mode: AuthMode::SignIn,
             password_key: false,
             change_password: false,
@@ -969,7 +975,11 @@ impl TipotApp {
             |base| {
                 let step = account::step(base)?;
                 if step.kind != "ready" {
-                    return Ok((step, None, String::new(), Vec::new(), None, String::new()));
+                    let kept = account::email(base)
+                        .ok()
+                        .and_then(|email| email.kept_email)
+                        .unwrap_or_default();
+                    return Ok((step, None, kept, Vec::new(), None, String::new()));
                 }
                 let plan = account::plan(base).ok();
                 let email = account::email(base)
@@ -988,6 +998,7 @@ impl TipotApp {
                     app.device_id = device_id;
                     app.snapshot.account_state = step.kind.clone();
                     if step.kind == "ready" {
+                        app.kept_email.clear();
                         app.plan = plan.or(app.plan.take());
                         app.devices = devices;
                         app.access_key = key;
@@ -999,6 +1010,7 @@ impl TipotApp {
                         app.devices.clear();
                         app.access_key = None;
                         app.email_address.clear();
+                        app.set_kept_email(email, cx);
                     }
                     app.step = Some(step);
                 }

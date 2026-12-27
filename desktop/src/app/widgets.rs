@@ -159,6 +159,41 @@ pub fn choice(
         .child(label)
 }
 
+pub fn option_card(
+    id: impl Into<ElementId>,
+    title: &'static str,
+    body: &'static str,
+    active: bool,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::RadioButton)
+        .aria_label(title)
+        .aria_toggled(if active {
+            Toggled::True
+        } else {
+            Toggled::False
+        })
+        .tab_index(0)
+        .cursor_pointer()
+        .p(px(14.))
+        .rounded(px(12.))
+        .border_1()
+        .border_color(if active {
+            theme::primary()
+        } else {
+            theme::divider()
+        })
+        .bg(if active {
+            theme::primary_container().opacity(0.35)
+        } else {
+            theme::surface()
+        })
+        .focus_visible(|style| style.border_color(theme::text()))
+        .child(div().font_weight(FontWeight::MEDIUM).child(title))
+        .child(hint(body))
+}
+
 pub fn segmented() -> Div {
     div()
         .flex()

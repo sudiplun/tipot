@@ -46,11 +46,11 @@ App lock is off until you turn it on in the settings and choose a 6-digit PIN. T
 
 The lock hides the notes in the desktop app only. It does not encrypt the database, and the Omarchy plugin still shows notes.
 
-If you forget the PIN, sign out from the lock screen and sign in again. Without an account, delete `app-lock.json` in the data folder.
+If you forget the PIN, sign out from the lock screen, which removes the notes from this device, and sign in again. While signed out, delete `app-lock.json` in the data folder.
 
 ### Account
 
-The view follows the core step: signed out, register device, choose key type, unlock with access key or password, and ready. A new access key stays on screen until you confirm that you saved it. When ready, it shows the plan, storage, devices, and key. Sign out removes all notes from this device, so it asks first.
+The view follows the core step: signed out, register device, choose key type, unlock with access key or password, and ready. A new access key stays on screen until you confirm that you saved it. When ready, it shows the plan, storage, devices, and key. Sign out asks to keep or remove the notes on this device. Kept notes stay readable and editable, the app lock stays on, and they sync again when you sign in to the same account. Signing in to another account removes them.
 
 ## Single instance
 
