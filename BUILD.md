@@ -40,7 +40,7 @@ To run the desktop app without installing it:
 
 `SUPABASE_URL` and `SUPABASE_KEY` come from the environment or a `.env` file. Without them the apps work offline only.
 
-- **Android** reads them at build time from `.env` in the repository root and puts them in the APK. `GOOGLE_WEB_CLIENT_ID` turns on Google sign-in.
+- **Android** reads them at build time from `.env` in the repository root and puts them in the APK. `GOOGLE_WEB_CLIENT_ID` turns on Google sign-in. It must be the ID of a **Web application** client, also listed in the Supabase Google provider. The same Google project needs an Android client with the package name and signing SHA-1.
 - **Core and desktop** read them at every start, from the nearest `.env` or `~/.config/tipot/.env`.
 
 ## Android release signing
