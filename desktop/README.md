@@ -2,18 +2,12 @@
 
 ## Install
 
-Download the package for your system. The links always give the latest release:
-
-- Arch, Omarchy: [Tipot-desktop-x86_64.pkg.tar.zst](https://github.com/sudiplun/tipot/releases/latest/download/Tipot-desktop-x86_64.pkg.tar.zst)
-- Debian, Ubuntu: [Tipot-desktop-x86_64.deb](https://github.com/sudiplun/tipot/releases/latest/download/Tipot-desktop-x86_64.deb)
-- Fedora: [Tipot-desktop-x86_64.rpm](https://github.com/sudiplun/tipot/releases/latest/download/Tipot-desktop-x86_64.rpm)
-
-Then install it from the download folder:
+Download the package for your system from the [latest release](https://github.com/sudiplun/tipot/releases/latest). The file name ends with the version. Then install it from the download folder:
 
 ```bash
-sudo pacman -U ./Tipot-desktop-x86_64.pkg.tar.zst   # Arch, Omarchy
-sudo apt install ./Tipot-desktop-x86_64.deb         # Debian, Ubuntu
-sudo dnf install ./Tipot-desktop-x86_64.rpm         # Fedora
+sudo pacman -U ./Tipot-desktop-x86_64*.pkg.tar.zst   # Arch, Omarchy
+sudo apt install ./Tipot-desktop-x86_64*.deb         # Debian, Ubuntu
+sudo dnf install ./Tipot-desktop-x86_64*.rpm         # Fedora
 ```
 
 The package includes the app and the core.

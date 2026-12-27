@@ -85,7 +85,7 @@ jobs:
         run: |
           mkdir -p dist
           for abi in arm64-v8a armeabi-v7a x86_64; do
-            cp "androidApp/build/outputs/apk/release/androidApp-$abi-release.apk" "dist/Tipot-mobile-$abi.apk"
+            cp "androidApp/build/outputs/apk/release/androidApp-$abi-release.apk" "dist/Tipot-mobile-$abi-$GITHUB_REF_NAME.apk"
           done
       - uses: actions/upload-artifact@v7
         with:
@@ -127,7 +127,7 @@ jobs:
         run: |
           mkdir -p dist
           for ext in deb rpm pkg.tar.zst; do
-            cp build/packages/*."$ext" "dist/Tipot-desktop-x86_64.$ext"
+            cp build/packages/*."$ext" "dist/Tipot-desktop-x86_64-$GITHUB_REF_NAME.$ext"
           done
       - uses: actions/upload-artifact@v7
         with:
