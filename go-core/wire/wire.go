@@ -93,6 +93,8 @@ const (
 	PrefSyncRunningAt             = "sync_running_at"
 	PrefDeviceID                  = "device_id"
 	PrefDeviceRegistered          = "device_registered"
+	PrefKeptAccount               = "kept_account"
+	PrefKeptAccountEmail          = "kept_account_email"
 	PrefHasEncryptionKeys         = "has_encryption_keys"
 	PrefPushedLocalContentForSync = "pushed_local_content_for_sync"
 )

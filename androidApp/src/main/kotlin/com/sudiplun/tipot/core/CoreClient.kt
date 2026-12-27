@@ -299,7 +299,13 @@ class CoreClient(private val baseUrl: String = "http://127.0.0.1:8787") {
         parseOutcome(request("POST", "/v1/auth/reset", JSONObject().put("email", email)))
     }
 
-    suspend fun signOut() = io { request("POST", "/v1/auth/signout", JSONObject()) }
+    suspend fun signOut(keepNotes: Boolean) = io {
+        request("POST", "/v1/auth/signout", JSONObject().put("keepNotes", keepNotes))
+    }
+
+    suspend fun keptEmail(): String = io {
+        JSONObject(request("GET", "/v1/account/email")).optString("keptEmail")
+    }
 
     suspend fun registerDevice(title: String): Outcome = io {
         parseOutcome(
