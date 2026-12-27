@@ -45,7 +45,7 @@ All endpoints return JSON.
 | `POST /v1/account/devices/{id}/disable` | Disable a device |
 | `POST /v1/sync/trigger`, `GET /v1/sync/status` | Run one push/fetch/media cycle and read its status |
 | `GET /v1/preferences`, `GET`, `PUT`, `DELETE /v1/preferences/{key}` | Local preferences |
-| `GET`, `PUT /v1/lock`, `POST /v1/lock/check`, `remove` | Desktop app lock: state, set a PIN, check it, and turn it off |
+| `GET`, `PUT /v1/lock`, `POST /v1/lock/check`, `remove` | PIN app lock on desktop and Android: state, set a PIN, check it, and turn it off |
 | `GET /v1/changes/count` | Pending change count |
 | `POST /v1/media/download` | On-demand media download |
 | `GET`, `POST /v1/notes/categories`, `PUT`, `DELETE /v1/notes/categories/{id}`, `POST .../archive`, `.../restore`, `.../trash`, `.../untrash` | Local categories with change queue |

@@ -104,6 +104,7 @@ private fun themeLabel(theme: String?): String =
 fun SettingsScreen(
     client: CoreClient,
     settings: AppSettings,
+    signedIn: Boolean,
     darkMode: Boolean,
     onChanged: (AppSettings) -> Unit,
     onDismiss: () -> Unit,
@@ -113,6 +114,9 @@ fun SettingsScreen(
     var alert by remember { mutableStateOf<Pair<String, String>?>(null) }
     var themeMenu by remember { mutableStateOf(false) }
     var timeMenu by remember { mutableStateOf(false) }
+    var lockPicker by remember { mutableStateOf(false) }
+    var settingPin by remember { mutableStateOf(false) }
+    var removingPin by remember { mutableStateOf(false) }
     var languagePicker by remember { mutableStateOf(false) }
     var groupPicker by remember { mutableStateOf(false) }
     var groups by remember { mutableStateOf<List<Group>>(emptyList()) }
@@ -141,7 +145,7 @@ fun SettingsScreen(
         }
     }
 
-    fun toggleLock() {
+    fun togglePhoneLock() {
         val turnOn = !settings.localAuth
         if (turnOn && !hasScreenLock(context)) {
             alert =
@@ -156,6 +160,14 @@ fun SettingsScreen(
                 persist { saveSetting(client, "local_auth", if (turnOn) "yes" else "no") }
             },
         )
+    }
+
+    fun toggleLock() {
+        when {
+            settings.pinLock -> removingPin = true
+            settings.localAuth -> togglePhoneLock()
+            else -> lockPicker = true
+        }
     }
 
     fun createBackup() {
@@ -280,10 +292,15 @@ fun SettingsScreen(
                 SettingsRow(
                     icon = Icons.Filled.Lock,
                     label = "App lock",
-                    subtitle = "Ask for your fingerprint, face or screen lock",
+                    subtitle =
+                        when {
+                            settings.pinLock -> "Asks for your 6-digit PIN"
+                            settings.localAuth -> "Asks for your fingerprint, face or screen lock"
+                            else -> "Ask for a PIN or your phone lock"
+                        },
                     onClick = { toggleLock() },
                     trailing = {
-                        Switch(checked = settings.localAuth, onCheckedChange = { toggleLock() })
+                        Switch(checked = settings.appLock, onCheckedChange = { toggleLock() })
                     },
                 )
                 SettingsRow(
@@ -428,6 +445,44 @@ fun SettingsScreen(
             onPick = { id ->
                 groupPicker = false
                 persist { saveSetting(client, "autoopengroup", id) }
+            },
+        )
+    }
+    if (lockPicker) {
+        PickerDialog(
+            title = "Lock Tipot with",
+            rows =
+                listOf(
+                    "pin" to "6-digit PIN, only for Tipot",
+                    "phone" to "Fingerprint, face or screen lock of this phone",
+                ),
+            selected = null,
+            onDismiss = { lockPicker = false },
+            onPick = {
+                lockPicker = false
+                if (it == "pin") settingPin = true else togglePhoneLock()
+            },
+        )
+    }
+    if (settingPin) {
+        SetPinDialog(
+            client = client,
+            signedIn = signedIn,
+            onDismiss = { settingPin = false },
+            onDone = {
+                settingPin = false
+                AppLock.unlock()
+                persist {}
+            },
+        )
+    }
+    if (removingPin) {
+        RemovePinDialog(
+            client = client,
+            onDismiss = { removingPin = false },
+            onDone = {
+                removingPin = false
+                persist {}
             },
         )
     }
