@@ -120,8 +120,8 @@ fun SettingsScreen(
     var alert by remember { mutableStateOf<Pair<String, String>?>(null) }
     var themeMenu by remember { mutableStateOf(false) }
     var timeMenu by remember { mutableStateOf(false) }
-    var lockPicker by remember { mutableStateOf(false) }
     var settingPin by remember { mutableStateOf(false) }
+    var askPhoneUnlock by remember { mutableStateOf(false) }
     var removingPin by remember { mutableStateOf(false) }
     var languagePicker by remember { mutableStateOf(false) }
     var groupPicker by remember { mutableStateOf(false) }
@@ -153,28 +153,19 @@ fun SettingsScreen(
         }
     }
 
-    fun togglePhoneLock() {
-        val turnOn = !settings.localAuth
-        if (turnOn && !hasScreenLock(context)) {
-            alert =
-                "No screen lock" to
-                    "Set a PIN, pattern or password in the settings of your phone first."
-            return
-        }
+    fun turnOffPhoneLock() {
         authenticate(
             context,
-            title = if (turnOn) "Turn on app lock" else "Turn off app lock",
-            onSuccess = {
-                persist { saveSetting(client, "local_auth", if (turnOn) "yes" else "no") }
-            },
+            title = "Turn off app lock",
+            onSuccess = { persist { saveSetting(client, "local_auth", null) } },
         )
     }
 
     fun toggleLock() {
         when {
             settings.pinLock -> removingPin = true
-            settings.localAuth -> togglePhoneLock()
-            else -> lockPicker = true
+            settings.localAuth -> turnOffPhoneLock()
+            else -> settingPin = true
         }
     }
 
@@ -302,9 +293,11 @@ fun SettingsScreen(
                     label = "App lock",
                     subtitle =
                         when {
+                            settings.pinLock && settings.localAuth ->
+                                "Asks for your 6-digit PIN, or fingerprint, face or screen lock"
                             settings.pinLock -> "Asks for your 6-digit PIN"
                             settings.localAuth -> "Asks for your fingerprint, face or screen lock"
-                            else -> "Ask for a PIN or your phone lock"
+                            else -> "Ask for a 6-digit PIN first, then optional phone unlock"
                         },
                     onClick = { toggleLock() },
                     trailing = {
@@ -501,22 +494,6 @@ fun SettingsScreen(
             },
         )
     }
-    if (lockPicker) {
-        PickerDialog(
-            title = "Lock Tipot with",
-            rows =
-                listOf(
-                    "pin" to "6-digit PIN, only for Tipot",
-                    "phone" to "Fingerprint, face or screen lock of this phone",
-                ),
-            selected = null,
-            onDismiss = { lockPicker = false },
-            onPick = {
-                lockPicker = false
-                if (it == "pin") settingPin = true else togglePhoneLock()
-            },
-        )
-    }
     if (settingPin) {
         SetPinDialog(
             client = client,
@@ -526,7 +503,40 @@ fun SettingsScreen(
                 settingPin = false
                 AppLock.unlock()
                 persist {}
+                if (canUsePhoneUnlock(context)) askPhoneUnlock = true
             },
+        )
+    }
+    if (askPhoneUnlock) {
+        AlertDialog(
+            onDismissRequest = { askPhoneUnlock = false },
+            title = {
+                Text(
+                    if (hasBiometrics(context)) "Use fingerprint or face?"
+                    else "Use your screen lock?"
+                )
+            },
+            text = {
+                Text(
+                    "You can unlock Tipot with this instead of your PIN. " +
+                        "Your PIN is still needed to turn app lock off."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        askPhoneUnlock = false
+                        authenticate(
+                            context,
+                            title = "Turn on phone unlock",
+                            onSuccess = { persist { saveSetting(client, "local_auth", "yes") } },
+                        )
+                    }
+                ) {
+                    Text("Set up")
+                }
+            },
+            dismissButton = { TextButton(onClick = { askPhoneUnlock = false }) { Text("Not now") } },
         )
     }
     if (removingPin) {
@@ -535,7 +545,7 @@ fun SettingsScreen(
             onDismiss = { removingPin = false },
             onDone = {
                 removingPin = false
-                persist {}
+                persist { saveSetting(client, "local_auth", null) }
             },
         )
     }

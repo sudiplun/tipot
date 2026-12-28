@@ -243,6 +243,7 @@ fun TipotApp(coreError: String?) {
                 LockScreen(
                     client = client,
                     pinLock = settings.pinLock,
+                    phoneUnlock = settings.localAuth,
                     signedIn = step != null && step?.kind != "signed_out",
                     onSignedOut = {
                         screen = "home"

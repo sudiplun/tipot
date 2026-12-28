@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.sudiplun.tipot.ui.AppLock
 import com.sudiplun.tipot.ui.TipotApp
 
 class MainActivity : ComponentActivity() {
@@ -12,5 +13,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val coreError = (application as TipotApplication).coreError
         setContent { TipotApp(coreError) }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        AppLock.lock()
     }
 }

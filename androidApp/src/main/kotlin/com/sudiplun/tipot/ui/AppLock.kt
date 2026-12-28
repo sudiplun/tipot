@@ -1,7 +1,7 @@
 package com.sudiplun.tipot.ui
 
-import android.app.KeyguardManager
 import android.content.Context
+import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricManager.Authenticators
 import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
@@ -54,6 +54,10 @@ object AppLock {
         unlocked = true
     }
 
+    fun lock() {
+        unlocked = false
+    }
+
     fun left() {
         leftAt = SystemClock.elapsedRealtime()
     }
@@ -65,11 +69,19 @@ object AppLock {
     }
 }
 
-fun hasScreenLock(context: Context): Boolean =
-    context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
+fun canUsePhoneUnlock(context: Context): Boolean =
+    context
+        .getSystemService(BiometricManager::class.java)
+        ?.canAuthenticate(Authenticators.BIOMETRIC_WEAK or Authenticators.DEVICE_CREDENTIAL) ==
+        BiometricManager.BIOMETRIC_SUCCESS
+
+fun hasBiometrics(context: Context): Boolean =
+    context
+        .getSystemService(BiometricManager::class.java)
+        ?.canAuthenticate(Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
 
 fun authenticate(context: Context, title: String, onSuccess: () -> Unit = {}) {
-    if (!hasScreenLock(context)) {
+    if (!canUsePhoneUnlock(context)) {
         AppLock.unlock()
         onSuccess()
         return
@@ -93,7 +105,13 @@ fun authenticate(context: Context, title: String, onSuccess: () -> Unit = {}) {
 }
 
 @Composable
-fun LockScreen(client: CoreClient, pinLock: Boolean, signedIn: Boolean, onSignedOut: () -> Unit) {
+fun LockScreen(
+    client: CoreClient,
+    pinLock: Boolean,
+    phoneUnlock: Boolean,
+    signedIn: Boolean,
+    onSignedOut: () -> Unit,
+) {
     val context = LocalContext.current
     val activity = context as? ComponentActivity
 
@@ -158,6 +176,11 @@ fun LockScreen(client: CoreClient, pinLock: Boolean, signedIn: Boolean, onSigned
                 Text("Tipot is locked", style = MaterialTheme.typography.titleLarge)
                 if (pinLock) {
                     PinEntry(check = { client.checkLockPin(it) }, onSuccess = { AppLock.unlock() })
+                    if (phoneUnlock) {
+                        TextButton(onClick = ::ask) {
+                            Text("Unlock with fingerprint, face or screen lock")
+                        }
+                    }
                     if (signedIn) {
                         TextButton(onClick = { forgot = true }) { Text("Forgot PIN?") }
                     }
