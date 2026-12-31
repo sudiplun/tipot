@@ -55,7 +55,11 @@ private fun PinField(
 }
 
 @Composable
-fun PinEntry(check: suspend (String) -> LockAnswer, onSuccess: () -> Unit) {
+fun PinEntry(
+    check: suspend (String) -> LockAnswer,
+    onSuccess: () -> Unit,
+    autoFocus: Boolean = true,
+) {
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
     var pin by remember { mutableStateOf("") }
@@ -63,12 +67,16 @@ fun PinEntry(check: suspend (String) -> LockAnswer, onSuccess: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var wait by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(wait > 0) {
-        while (wait > 0) {
-            delay(1000)
-            wait--
+    LaunchedEffect(wait) {
+        if (wait > 0) {
+            while (wait > 0) {
+                delay(1000)
+                wait--
+            }
+            runCatching { focus.requestFocus() }
+        } else if (autoFocus) {
+            runCatching { focus.requestFocus() }
         }
-        runCatching { focus.requestFocus() }
     }
 
     PinField(
