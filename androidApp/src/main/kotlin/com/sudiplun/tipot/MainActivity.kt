@@ -17,6 +17,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        AppLock.lock()
+        if (!isChangingConfigurations) AppLock.lock()
     }
 }

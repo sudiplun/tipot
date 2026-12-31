@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
@@ -161,6 +162,25 @@ fun SettingsScreen(
         )
     }
 
+    fun toggleBiometrics() {
+        if (settings.localAuth) {
+            persist { saveSetting(client, "local_auth", null) }
+            return
+        }
+        if (!hasBiometrics(context)) {
+            alert =
+                "Add fingerprint or face" to
+                    "Add a fingerprint or face in the settings of your phone first."
+            return
+        }
+        authenticateBiometric(
+            context,
+            title = "Turn on fingerprint or face",
+            negativeText = "Cancel",
+            onSuccess = { persist { saveSetting(client, "local_auth", "yes") } },
+        )
+    }
+
     fun toggleLock() {
         when {
             settings.pinLock -> removingPin = true
@@ -294,16 +314,29 @@ fun SettingsScreen(
                     subtitle =
                         when {
                             settings.pinLock && settings.localAuth ->
-                                "Asks for your 6-digit PIN, or fingerprint, face or screen lock"
+                                "Asks for your 6-digit PIN or your fingerprint or face"
                             settings.pinLock -> "Asks for your 6-digit PIN"
                             settings.localAuth -> "Asks for your fingerprint, face or screen lock"
-                            else -> "Ask for a 6-digit PIN first, then optional phone unlock"
+                            else -> "Ask for a 6-digit PIN first, then optional fingerprint or face"
                         },
                     onClick = { toggleLock() },
                     trailing = {
                         Switch(checked = settings.appLock, onCheckedChange = { toggleLock() })
                     },
                 )
+                if (settings.pinLock && hasBiometricHardware(context)) {
+                    SettingsRow(
+                        icon = Icons.Filled.Fingerprint,
+                        label = "Unlock with fingerprint or face",
+                        onClick = { toggleBiometrics() },
+                        trailing = {
+                            Switch(
+                                checked = settings.localAuth,
+                                onCheckedChange = { toggleBiometrics() },
+                            )
+                        },
+                    )
+                }
                 SettingsRow(
                     icon = Icons.Filled.Timer,
                     label = "Time format",
@@ -503,19 +536,14 @@ fun SettingsScreen(
                 settingPin = false
                 AppLock.unlock()
                 persist {}
-                if (canUsePhoneUnlock(context)) askPhoneUnlock = true
+                if (hasBiometrics(context)) askPhoneUnlock = true
             },
         )
     }
     if (askPhoneUnlock) {
         AlertDialog(
             onDismissRequest = { askPhoneUnlock = false },
-            title = {
-                Text(
-                    if (hasBiometrics(context)) "Use fingerprint or face?"
-                    else "Use your screen lock?"
-                )
-            },
+            title = { Text("Use fingerprint or face?") },
             text = {
                 Text(
                     "You can unlock Tipot with this instead of your PIN. " +
@@ -526,9 +554,10 @@ fun SettingsScreen(
                 TextButton(
                     onClick = {
                         askPhoneUnlock = false
-                        authenticate(
+                        authenticateBiometric(
                             context,
-                            title = "Turn on phone unlock",
+                            title = "Turn on fingerprint or face",
+                            negativeText = "Cancel",
                             onSuccess = { persist { saveSetting(client, "local_auth", "yes") } },
                         )
                     }

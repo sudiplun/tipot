@@ -100,6 +100,10 @@ fun TipotApp(coreError: String?) {
     var stepLoading by remember { mutableStateOf(false) }
     var opened by remember { mutableStateOf(false) }
     var settingsLoaded by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var legacyPinAsked by remember { mutableStateOf(false) }
+    var legacyPinDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(reload) {
         stepLoading = true
@@ -133,8 +137,17 @@ fun TipotApp(coreError: String?) {
             "light" -> false
             else -> isSystemInDarkTheme()
         }
-    val activity = LocalContext.current as? ComponentActivity
+    val activity = context as? ComponentActivity
     val locked = settings.appLock && !AppLock.unlocked
+    LaunchedEffect(AppLock.unlocked, settings.pinLock, settings.localAuth) {
+        if (!AppLock.unlocked) {
+            legacyPinAsked = false
+            legacyPinDialog = false
+        } else if (!legacyPinAsked && !settings.pinLock && settings.localAuth) {
+            legacyPinAsked = true
+            legacyPinDialog = true
+        }
+    }
     DisposableEffect(activity) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) AppLock.left()
@@ -243,12 +256,30 @@ fun TipotApp(coreError: String?) {
                 LockScreen(
                     client = client,
                     pinLock = settings.pinLock,
-                    phoneUnlock = settings.localAuth,
+                    localAuth = settings.localAuth,
                     signedIn = step != null && step?.kind != "signed_out",
                     onSignedOut = {
                         screen = "home"
                         accountFlowOpen = false
                         reload++
+                    },
+                )
+            }
+            if (settingsLoaded && legacyPinDialog && coreError == null) {
+                SetPinDialog(
+                    client = client,
+                    signedIn = step != null && step?.kind != "signed_out",
+                    onDismiss = { legacyPinDialog = false },
+                    onDone = {
+                        legacyPinDialog = false
+                        scope.launch {
+                            runCatching {
+                                if (settings.localAuth && !hasBiometrics(context)) {
+                                    saveSetting(client, "local_auth", null)
+                                }
+                                settings = loadSettings(client)
+                            }
+                        }
                     },
                 )
             }

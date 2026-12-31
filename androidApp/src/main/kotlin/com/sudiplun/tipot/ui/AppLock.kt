@@ -34,6 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -80,6 +82,15 @@ fun hasBiometrics(context: Context): Boolean =
         .getSystemService(BiometricManager::class.java)
         ?.canAuthenticate(Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
 
+fun hasBiometricHardware(context: Context): Boolean {
+    val result =
+        context
+            .getSystemService(BiometricManager::class.java)
+            ?.canAuthenticate(Authenticators.BIOMETRIC_WEAK)
+    return result == BiometricManager.BIOMETRIC_SUCCESS ||
+        result == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED
+}
+
 fun authenticate(context: Context, title: String, onSuccess: () -> Unit = {}) {
     if (!canUsePhoneUnlock(context)) {
         AppLock.unlock()
@@ -104,16 +115,44 @@ fun authenticate(context: Context, title: String, onSuccess: () -> Unit = {}) {
         )
 }
 
+fun authenticateBiometric(
+    context: Context,
+    title: String,
+    negativeText: String,
+    onSuccess: () -> Unit,
+) {
+    if (!hasBiometrics(context)) return
+    BiometricPrompt.Builder(context)
+        .setTitle(title)
+        .setNegativeButton(negativeText, context.mainExecutor) { _, _ -> }
+        .setAllowedAuthenticators(Authenticators.BIOMETRIC_WEAK)
+        .build()
+        .authenticate(
+            CancellationSignal(),
+            context.mainExecutor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(
+                    result: BiometricPrompt.AuthenticationResult?
+                ) {
+                    onSuccess()
+                }
+            },
+        )
+}
+
 @Composable
 fun LockScreen(
     client: CoreClient,
     pinLock: Boolean,
-    phoneUnlock: Boolean,
+    localAuth: Boolean,
     signedIn: Boolean,
     onSignedOut: () -> Unit,
 ) {
     val context = LocalContext.current
     val activity = context as? ComponentActivity
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    val biometrics = localAuth && hasBiometrics(context)
 
     val scope = rememberCoroutineScope()
     var forgot by remember { mutableStateOf(false) }
@@ -145,10 +184,21 @@ fun LockScreen(
     }
 
     fun ask() {
-        authenticate(context, title = "Unlock Tipot")
+        if (pinLock) {
+            keyboard?.hide()
+            focus.clearFocus()
+            authenticateBiometric(
+                context,
+                title = "Unlock Tipot",
+                negativeText = "Use PIN",
+                onSuccess = { AppLock.unlock() },
+            )
+        } else {
+            authenticate(context, title = "Unlock Tipot")
+        }
     }
 
-    LaunchedEffect(Unit) { if (!pinLock) activity?.lifecycle?.withResumed { ask() } }
+    LaunchedEffect(Unit) { if (!pinLock || biometrics) activity?.lifecycle?.withResumed { ask() } }
 
     Dialog(
         onDismissRequest = {},
@@ -175,11 +225,13 @@ fun LockScreen(
                 )
                 Text("Tipot is locked", style = MaterialTheme.typography.titleLarge)
                 if (pinLock) {
-                    PinEntry(check = { client.checkLockPin(it) }, onSuccess = { AppLock.unlock() })
-                    if (phoneUnlock) {
-                        TextButton(onClick = ::ask) {
-                            Text("Unlock with fingerprint, face or screen lock")
-                        }
+                    PinEntry(
+                        check = { client.checkLockPin(it) },
+                        onSuccess = { AppLock.unlock() },
+                        autoFocus = !biometrics,
+                    )
+                    if (biometrics) {
+                        TextButton(onClick = ::ask) { Text("Unlock with fingerprint or face") }
                     }
                     if (signedIn) {
                         TextButton(onClick = { forgot = true }) { Text("Forgot PIN?") }
