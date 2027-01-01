@@ -18,15 +18,18 @@ import android.widget.Toast
 import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,14 +51,20 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -73,6 +82,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -294,50 +304,214 @@ private fun VideoItem(path: String?) {
 }
 
 @Composable
+private fun AudioPulse(active: Boolean) {
+    val tint = MaterialTheme.colorScheme.onPrimaryContainer
+    if (!active) {
+        Icon(
+            imageVector = Icons.Filled.MusicNote,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(40.dp),
+        )
+        return
+    }
+    val transition = rememberInfiniteTransition(label = "audioPulse")
+    val bars =
+        List(5) { index ->
+            val height by
+                transition.animateFloat(
+                    initialValue = 0.25f,
+                    targetValue = 1f,
+                    animationSpec =
+                        infiniteRepeatable(
+                            animation =
+                                tween(durationMillis = 380 + index * 80, easing = LinearEasing),
+                            repeatMode = RepeatMode.Reverse,
+                        ),
+                    label = "audioBar$index",
+                )
+            height
+        }
+    Canvas(modifier = Modifier.size(width = 38.dp, height = 34.dp)) {
+        val slot = size.width / bars.size
+        val stroke = (slot * 0.45f).coerceAtLeast(2.dp.toPx())
+        bars.forEachIndexed { index, value ->
+            val x = slot * index + slot / 2f
+            val barHeight = (size.height * value).coerceAtLeast(3.dp.toPx())
+            val top = (size.height - barHeight) / 2f
+            drawLine(
+                color = tint,
+                start = Offset(x, top),
+                end = Offset(x, top + barHeight),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+        }
+    }
+}
+
+@Composable
 private fun AudioItem(path: String?) {
     if (path == null) {
         Text("File is not available yet")
         return
     }
     var playing by remember(path) { mutableStateOf(false) }
+    var prepared by remember(path) { mutableStateOf(false) }
+    var failed by remember(path) { mutableStateOf(false) }
     var position by remember(path) { mutableLongStateOf(0L) }
     var duration by remember(path) { mutableLongStateOf(0L) }
+    var seeking by remember(path) { mutableStateOf(false) }
+    var seekPosition by remember(path) { mutableLongStateOf(0L) }
     val player =
         remember(path) {
             runCatching {
                     MediaPlayer().apply {
                         setDataSource(path)
-                        prepare()
-                        duration.let { duration = it.toLong() }
+                        setOnPreparedListener { mp ->
+                            duration = mp.duration.toLong()
+                            prepared = true
+                        }
+                        setOnCompletionListener { mp ->
+                            playing = false
+                            position = mp.duration.toLong()
+                        }
+                        setOnErrorListener { _, _, _ ->
+                            failed = true
+                            playing = false
+                            prepared = false
+                            true
+                        }
+                        prepareAsync()
                     }
                 }
                 .getOrNull()
         }
+    val unavailable = failed || player == null
     DisposableEffect(path) { onDispose { runCatching { player?.release() } } }
     LaunchedEffect(playing, player) {
         while (playing && player != null) {
-            position = runCatching { player.currentPosition.toLong() }.getOrDefault(0L)
-            if (!player.isPlaying) playing = false
-            delay(300)
+            if (!seeking) {
+                position = runCatching { player.currentPosition.toLong() }.getOrDefault(position)
+            }
+            delay(100)
         }
     }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("${formatTime(position, "H24")} / ${formatTime(duration, "H24")}")
-        Spacer(modifier = Modifier.height(12.dp))
-        Button(
-            onClick = {
-                if (player == null) return@Button
-                if (playing) {
-                    player.pause()
-                    playing = false
-                } else {
-                    if (player.currentPosition >= player.duration - 200) player.seekTo(0)
-                    player.start()
-                    playing = true
+    val shown = if (seeking) seekPosition else position
+    val ended = prepared && !playing && duration > 0L && shown >= duration - 300L
+
+    fun toggle() {
+        val p = player ?: return
+        if (!prepared) return
+        if (playing) {
+            p.pause()
+            playing = false
+            position = runCatching { p.currentPosition.toLong() }.getOrDefault(position)
+        } else {
+            if (ended) {
+                p.seekTo(0)
+                position = 0L
+            }
+            p.start()
+            playing = true
+        }
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier =
+                    Modifier.size(96.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                AudioPulse(active = playing && !unavailable)
+            }
+            Spacer(modifier = Modifier.height(24.dp))
+            if (unavailable) {
+                Text(
+                    "Cannot play this audio",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            } else {
+                Slider(
+                    value =
+                        if (duration > 0L) {
+                            (shown.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        },
+                    onValueChange = {
+                        seeking = true
+                        seekPosition = (it * duration).toLong()
+                    },
+                    onValueChangeFinished = {
+                        val target = seekPosition.coerceIn(0L, duration)
+                        runCatching { player?.seekTo(target.toInt()) }
+                        position = target
+                        seeking = false
+                    },
+                    enabled = prepared,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        formatTime(shown, "H24"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        formatTime(duration, "H24"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+                FilledIconButton(
+                    onClick = ::toggle,
+                    enabled = prepared,
+                    modifier = Modifier.size(64.dp),
+                    shape = CircleShape,
+                ) {
+                    when {
+                        !prepared ->
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(24.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        ended ->
+                            Icon(
+                                imageVector = Icons.Filled.Replay,
+                                contentDescription = "Replay",
+                                modifier = Modifier.size(30.dp),
+                            )
+                        playing ->
+                            Icon(
+                                imageVector = Icons.Filled.Pause,
+                                contentDescription = "Pause",
+                                modifier = Modifier.size(30.dp),
+                            )
+                        else ->
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = "Play",
+                                modifier = Modifier.size(32.dp),
+                            )
+                    }
                 }
             }
-        ) {
-            Text(if (playing) "Pause" else "Play")
         }
     }
 }
