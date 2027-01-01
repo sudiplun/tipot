@@ -766,17 +766,22 @@ fun HomeScreen(
             message = null
             runCatching {
                     ids.forEach { id ->
-                        if (permanent) {
+                        if (inArchive) {
+                            when (tab) {
+                                "groups" ->
+                                    if (permanent) client.trashGroup(id)
+                                    else client.restoreGroup(id)
+                                "categories" ->
+                                    if (permanent) client.trashCategory(id)
+                                    else client.restoreCategory(id)
+                                else ->
+                                    if (permanent) client.trashItem(id) else client.restoreItem(id)
+                            }
+                        } else if (permanent) {
                             when (tab) {
                                 "groups" -> client.deleteGroup(id)
                                 "categories" -> client.deleteCategory(id)
                                 else -> client.deleteItem(id)
-                            }
-                        } else if (inArchive) {
-                            when (tab) {
-                                "groups" -> client.restoreGroup(id)
-                                "categories" -> client.restoreCategory(id)
-                                else -> client.restoreItem(id)
                             }
                         } else {
                             when (tab) {
@@ -970,7 +975,11 @@ fun HomeScreen(
                             Text("Restore")
                         }
                         TextButton(onClick = { deleteTrashSelection(true) }, enabled = !busy) {
-                            Text("Delete", color = MaterialTheme.colorScheme.error)
+                            if (collection == "archive") {
+                                Text("Move to trash")
+                            } else {
+                                Text("Delete", color = MaterialTheme.colorScheme.error)
+                            }
                         }
                     }
                     if (collection == null && level == "groups") {
