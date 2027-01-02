@@ -76,7 +76,11 @@ jobs:
       - uses: android-actions/setup-android@v4
       - run: yes | sdkmanager --licenses > /dev/null || true
       - run: sdkmanager "platform-tools" "platforms;android-37.1" "build-tools;37.0.0"
-      - run: ./gradlew :androidApp:assembleDebug
+      - run: ./gradlew :androidApp:assembleDebug --parallel --max-workers=4 --no-daemon
+      - uses: actions/upload-artifact@v7
+        with:
+          name: apk-debug
+          path: androidApp/build/outputs/apk/debug/*.apk
 
   desktop:
     needs: changes
