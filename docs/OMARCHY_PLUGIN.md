@@ -6,6 +6,15 @@ It reads `$XDG_STATE_HOME/tipot/sync-status.json` and sends JSON lines to `$XDG_
 
 ## Use
 
+Left click opens the panel at the bar icon, right click syncs, and middle click opens the app. To open and close the panel at the center of the screen with a key, add this to `~/.config/hypr/bindings.lua`:
+
+```lua
+hl.unbind("SUPER + SHIFT + N")
+o.bind("SUPER + SHIFT + N", "Tipot", "omarchy-shell shell toggle lun.tipot")
+```
+
+The widget must be on the bar for the key to work.
+
 The panel has three columns: categories, groups, and notes. The composer has the focus when the panel opens.
 
 | Key | Action |

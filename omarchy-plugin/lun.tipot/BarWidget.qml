@@ -36,6 +36,7 @@ BarWidget {
   property string selectedCategoryId: ""
   property string selectedGroupId: ""
   property bool opened: false
+  property bool centered: false
   property bool popoutSwitchClosing: false
   property bool newIsTask: false
   property string editingId: ""
@@ -199,8 +200,11 @@ BarWidget {
     root.itemsLoaded = false
   }
 
-  function open() {
+  function open() { root.show(true) }
+
+  function show(centered) {
     if (root.opened) return
+    root.centered = centered
     root.commandError = ""
     root.undoId = ""
     root.editingId = ""
@@ -216,7 +220,7 @@ BarWidget {
     Qt.callLater(function() { root.popoutSwitchClosing = false })
   }
 
-  function toggle() { root.opened ? root.close() : root.open() }
+  function toggle() { root.opened ? root.close() : root.show(false) }
 
   function reload() {
     if (root.statusKey === "notRunning") return
@@ -454,12 +458,24 @@ BarWidget {
     anchorItem: root
     bar: root.bar
     owner: root
-    open: root.opened
+    open: root.opened && !root.centered
     focusTarget: panel.loadedContent ? panel.loadedContent.focusTarget : null
     contentWidth: panel.fittedContentWidth(Style.space(1000))
     contentHeight: panel.fittedContentHeight(Style.space(560))
 
-    content: NotesPanel {
+    content: notesContent
+  }
+
+  CenterPanel {
+    widget: root
+    open: root.opened && root.centered
+    content: notesContent
+  }
+
+  Component {
+    id: notesContent
+
+    NotesPanel {
       widget: root
       strings: catalog
     }
