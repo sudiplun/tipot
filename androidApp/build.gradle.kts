@@ -54,7 +54,7 @@ val hasReleaseSigning =
         secret("keyAlias") != null &&
         secret("keyPassword") != null
 
-val versionNameValue = envValue("VERSION_NAME").ifBlank { "1.0.0" }
+val versionNameValue = envValue("VERSION_NAME").ifBlank { "1.3.0" }
 
 val versionCodeValue =
     envValue("VERSION_CODE").toIntOrNull()
