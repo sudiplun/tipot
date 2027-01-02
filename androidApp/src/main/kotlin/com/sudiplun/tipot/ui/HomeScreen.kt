@@ -14,7 +14,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -72,7 +71,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Reorder
 import androidx.compose.material.icons.filled.Search
@@ -122,11 +120,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -137,7 +133,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -153,7 +148,6 @@ import com.sudiplun.tipot.core.PlanStatus
 import com.sudiplun.tipot.core.SyncStatus
 import com.sudiplun.tipot.core.TrashData
 import java.io.File
-import kotlin.math.absoluteValue
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
@@ -280,6 +274,7 @@ fun HomeScreen(
     var editingGroup by remember { mutableStateOf<Group?>(null) }
     var editingItem by remember { mutableStateOf<NoteItem?>(null) }
     var viewingItem by remember { mutableStateOf<NoteItem?>(null) }
+    val audioPlayback = rememberAudioPlayback()
     var editingLocationItem by remember { mutableStateOf<NoteItem?>(null) }
     var editingContactItem by remember { mutableStateOf<NoteItem?>(null) }
     var archiveTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -589,6 +584,30 @@ fun HomeScreen(
         )
     }
 
+    fun playAudio(item: NoteItem) {
+        val info = mediaInfo(item.data)
+        val path = info?.path
+        if (path == null) {
+            message = "File is not available yet"
+            return
+        }
+        if (item.state != 50 && !mediaFileMissing(item)) {
+            audioPlayback.toggle(item.id, path)
+            return
+        }
+        if (info.name == null) {
+            message = "File is not available yet"
+            return
+        }
+        runAction(
+            action = {
+                val ok = client.mediaDownload(item.id, info.name, path)
+                if (!ok) throw IllegalStateException("File is not available yet")
+            },
+            done = { audioPlayback.toggle(item.id, path) },
+        )
+    }
+
     fun openOrEdit(item: NoteItem) {
         if (selectedIds.isNotEmpty()) {
             toggleSelection(item)
@@ -600,9 +619,9 @@ fun HomeScreen(
             ITEM_COMPLETED_TASK ->
                 runAction { client.completeItem(item.id, item.type != ITEM_COMPLETED_TASK) }
             ITEM_CONTACT -> editingContactItem = item
+            ITEM_AUDIO -> playAudio(item)
             ITEM_IMAGE,
             ITEM_VIDEO,
-            ITEM_AUDIO,
             ITEM_DOCUMENT -> openMedia(item)
             ITEM_LOCATION -> {
                 val position = locationInfo(item.data)
@@ -615,9 +634,9 @@ fun HomeScreen(
 
     fun editOrOpen(item: NoteItem) {
         when (item.type) {
+            ITEM_AUDIO -> playAudio(item)
             ITEM_IMAGE,
             ITEM_VIDEO,
-            ITEM_AUDIO,
             ITEM_DOCUMENT -> openMedia(item)
             ITEM_CONTACT -> editingContactItem = item
             ITEM_LOCATION -> {
@@ -1185,8 +1204,9 @@ fun HomeScreen(
                 )
             }
             when (collection) {
-                "recent" -> ItemCollection(recent, settings, { editOrOpen(it) }, {})
-                "starred" -> ItemCollection(starred, settings, { editOrOpen(it) }, {})
+                "recent" -> ItemCollection(recent, settings, audioPlayback, { editOrOpen(it) }, {})
+                "starred" ->
+                    ItemCollection(starred, settings, audioPlayback, { editOrOpen(it) }, {})
                 "search" ->
                     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                         LazyColumn(
@@ -1212,12 +1232,23 @@ fun HomeScreen(
                                             .clickable { editOrOpen(item) }
                                             .padding(AppDimens.NoteBubblePadding.dp)
                                 ) {
-                                    Text(
-                                        item.text.ifBlank { typeLabel(item.type) },
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        maxLines = 3,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                    if (item.type == ITEM_AUDIO) {
+                                        val info = mediaInfo(item.data)
+                                        AudioNoteRow(
+                                            itemId = item.id,
+                                            path = info?.path,
+                                            durationHint = info?.duration,
+                                            audio = audioPlayback,
+                                            onToggle = { editOrOpen(item) },
+                                        )
+                                    } else {
+                                        Text(
+                                            item.text.ifBlank { typeLabel(item.type) },
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            maxLines = 3,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1553,6 +1584,7 @@ fun HomeScreen(
                                                         timeFormat = settings.timeFormat,
                                                         selected = item.id in selectedIds,
                                                         noteBorder = noteBorder,
+                                                        audio = audioPlayback,
                                                         onClick = { openOrEdit(item) },
                                                         onLongClick = { toggleSelection(item) },
                                                         onToggleCompleted = { checked ->
@@ -2250,6 +2282,7 @@ private fun CategoryGroupRow(
 private fun ItemCollection(
     items: List<NoteItem>,
     settings: AppSettings,
+    audio: AudioPlayback,
     onClick: (NoteItem) -> Unit,
     onLongClick: (NoteItem) -> Unit,
 ) {
@@ -2294,10 +2327,22 @@ private fun ItemCollection(
                                     .clickable { onClick(item) }
                                     .padding(AppDimens.NoteBubblePadding.dp)
                         ) {
-                            Text(
-                                item.text.ifBlank { typeLabel(item.type) },
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
+                            if (item.type == ITEM_AUDIO) {
+                                val info = mediaInfo(item.data)
+                                AudioNoteRow(
+                                    itemId = item.id,
+                                    path = info?.path,
+                                    durationHint = info?.duration,
+                                    audio = audio,
+                                    onToggle = { onClick(item) },
+                                    modifier = Modifier.width(220.dp),
+                                )
+                            } else {
+                                Text(
+                                    item.text.ifBlank { typeLabel(item.type) },
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                            }
                         }
                     }
                 }
@@ -2679,6 +2724,7 @@ private fun NoteCard(
     timeFormat: String,
     selected: Boolean,
     noteBorder: Boolean,
+    audio: AudioPlayback,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onToggleCompleted: (Boolean) -> Unit,
@@ -2697,8 +2743,6 @@ private fun NoteCard(
         remember(item.thumbnail, media?.path) {
             decodeThumbnail(item.thumbnail) ?: decodeImageFile(media?.path)
         }
-    val audioSamples =
-        rememberAudioSamples(if (item.type == ITEM_AUDIO && item.state != 50) media?.path else null)
     val density = LocalDensity.current
     val maxSwipePx = with(density) { 64.dp.toPx() }
     val triggerSwipePx = with(density) { 44.dp.toPx() }
@@ -2845,38 +2889,13 @@ private fun NoteCard(
                             }
                         }
                         ITEM_AUDIO -> {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Box(
-                                    modifier =
-                                        Modifier.size(32.dp)
-                                            .background(
-                                                MaterialTheme.colorScheme.primary,
-                                                CircleShape,
-                                            ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        Icons.Filled.PlayArrow,
-                                        contentDescription = "Audio",
-                                        tint = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                                WaveBars(
-                                    samples = audioSamples ?: FloatArray(0),
-                                    height = 28.dp,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Text(
-                                    media?.duration ?: readableFileSize(media?.size),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                            AudioNoteRow(
+                                itemId = item.id,
+                                path = media?.path,
+                                durationHint = media?.duration,
+                                audio = audio,
+                                onToggle = onClick,
+                            )
                         }
                         ITEM_DOCUMENT -> {
                             Text(
@@ -3139,128 +3158,4 @@ private fun decodeImageFile(path: String?): ImageBitmap? {
             BitmapFactory.decodeFile(path, options)?.asImageBitmap()
         }
         .getOrNull()
-}
-
-@Composable
-private fun rememberAudioSamples(path: String?): FloatArray? {
-    var samples by remember(path) { mutableStateOf<FloatArray?>(null) }
-    LaunchedEffect(path) {
-        samples =
-            if (path == null) null
-            else
-                withContext(Dispatchers.IO) {
-                    runCatching { WaveformSamples.fromWav(File(path).readBytes()) }.getOrNull()
-                }
-    }
-    return samples
-}
-
-@Composable
-private fun WaveBars(
-    samples: FloatArray,
-    modifier: Modifier = Modifier,
-    height: Dp = 32.dp,
-    barCount: Int = 32,
-) {
-    val idleColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-    Canvas(modifier = modifier.height(height)) {
-        val count = barCount.coerceAtLeast(1)
-        val slot = size.width / count
-        val stroke = (slot * 0.6f).coerceAtLeast(1f)
-        val first = (samples.size - count).coerceAtLeast(0)
-        for (i in 0 until count) {
-            val sampleIndex = first + i
-            val value =
-                if (sampleIndex >= 0 && sampleIndex < samples.size) {
-                    samples[sampleIndex].coerceIn(0.05f, 1f)
-                } else {
-                    0.08f
-                }
-            val barHeight = (size.height * value).coerceAtLeast(3.dp.toPx())
-            val x = slot * i + slot / 2f
-            val top = (size.height - barHeight) / 2f
-            drawLine(
-                color = idleColor,
-                start = Offset(x, top),
-                end = Offset(x, top + barHeight),
-                strokeWidth = stroke,
-                cap = StrokeCap.Round,
-            )
-        }
-    }
-}
-
-private object WaveformSamples {
-    private const val RIFF_HEADER_BYTES = 12
-    private const val FMT_CHUNK_BYTES = 16
-    private const val DEFAULT_BUCKETS = 96
-
-    fun fromWav(bytes: ByteArray?, buckets: Int = DEFAULT_BUCKETS): FloatArray? {
-        if (bytes == null || bytes.size < RIFF_HEADER_BYTES + 8) return null
-        if (ascii(bytes, 0) != "RIFF" || ascii(bytes, 8) != "WAVE") return null
-        var offset = RIFF_HEADER_BYTES
-        var channels = 1
-        var bitsPerSample = 16
-        var dataStart = -1
-        var dataSize = 0
-        while (offset + 8 <= bytes.size) {
-            val id = ascii(bytes, offset)
-            val size = readInt(bytes, offset + 4)
-            val body = offset + 8
-            if (size < 0) return null
-            when (id) {
-                "fmt " -> {
-                    if (size < FMT_CHUNK_BYTES || body + FMT_CHUNK_BYTES > bytes.size) return null
-                    if (readShort(bytes, body) != 1) return null
-                    channels = readShort(bytes, body + 2)
-                    bitsPerSample = readShort(bytes, body + 14)
-                }
-                "data" -> {
-                    dataStart = body
-                    dataSize = min(size, bytes.size - body)
-                }
-            }
-            if (dataStart >= 0) break
-            offset = body + size + (size and 1)
-        }
-        if (dataStart < 0 || bitsPerSample != 16 || channels < 1) return null
-        val frameBytes = channels * 2
-        if (dataSize < frameBytes) return null
-        val frames = dataSize / frameBytes
-        val count = min(buckets.coerceAtLeast(1), frames)
-        val peaks = FloatArray(count)
-        var maxPeak = 0f
-        for (i in 0 until count) {
-            val start = (i.toLong() * frames / count).toInt()
-            val end =
-                (((i + 1L) * frames / count).toInt()).coerceAtLeast(start + 1).coerceAtMost(frames)
-            var bucketPeak = 0f
-            for (frame in start until end) {
-                for (channel in 0 until channels) {
-                    val at = dataStart + frame * frameBytes + channel * 2
-                    if (at + 1 >= bytes.size) break
-                    val raw = readShort(bytes, at)
-                    val sample = (if (raw >= 32_768) raw - 65_536 else raw) / 32_768f
-                    val value = sample.absoluteValue
-                    if (value > bucketPeak) bucketPeak = value
-                }
-            }
-            peaks[i] = bucketPeak
-            if (bucketPeak > maxPeak) maxPeak = bucketPeak
-        }
-        if (maxPeak <= 0f) return peaks
-        for (i in peaks.indices) peaks[i] = peaks[i] / maxPeak
-        return peaks
-    }
-
-    private fun ascii(bytes: ByteArray, at: Int): String = String(bytes, at, 4, Charsets.US_ASCII)
-
-    private fun readInt(bytes: ByteArray, at: Int): Int =
-        (bytes[at].toInt() and 0xFF) or
-            ((bytes[at + 1].toInt() and 0xFF) shl 8) or
-            ((bytes[at + 2].toInt() and 0xFF) shl 16) or
-            ((bytes[at + 3].toInt() and 0xFF) shl 24)
-
-    private fun readShort(bytes: ByteArray, at: Int): Int =
-        (bytes[at].toInt() and 0xFF) or ((bytes[at + 1].toInt() and 0xFF) shl 8)
 }

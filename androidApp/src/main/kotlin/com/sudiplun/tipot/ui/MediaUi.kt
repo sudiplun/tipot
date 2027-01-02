@@ -23,9 +23,12 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +51,8 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -73,12 +78,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -87,6 +94,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.sudiplun.tipot.core.NoteItem
 import java.io.File
+import kotlin.math.absoluteValue
+import kotlin.math.min
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -192,7 +201,6 @@ fun MediaViewer(item: NoteItem, onDismiss: () -> Unit) {
                     when (item.type) {
                         ITEM_IMAGE -> ImageItem(info?.path)
                         ITEM_VIDEO -> VideoItem(info?.path)
-                        ITEM_AUDIO -> AudioItem(info?.path)
                         ITEM_LOCATION -> {
                             if (location == null) {
                                 Text("Location is not available")
@@ -293,53 +301,402 @@ private fun VideoItem(path: String?) {
     Text(path, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
 }
 
-@Composable
-private fun AudioItem(path: String?) {
-    if (path == null) {
-        Text("File is not available yet")
-        return
-    }
-    var playing by remember(path) { mutableStateOf(false) }
-    var position by remember(path) { mutableLongStateOf(0L) }
-    var duration by remember(path) { mutableLongStateOf(0L) }
-    val player =
-        remember(path) {
+class AudioPlayback {
+    var itemId by mutableStateOf<String?>(null)
+        private set
+
+    var path by mutableStateOf<String?>(null)
+        private set
+
+    var playing by mutableStateOf(false)
+        private set
+
+    var prepared by mutableStateOf(false)
+        private set
+
+    var failed by mutableStateOf(false)
+        private set
+
+    var position by mutableLongStateOf(0L)
+        private set
+
+    var duration by mutableLongStateOf(0L)
+        private set
+
+    private var player: MediaPlayer? = null
+
+    fun toggle(id: String, path: String) {
+        if (itemId == id && player != null) {
+            if (!prepared) return
+            if (playing) {
+                runCatching { player?.pause() }
+                playing = false
+                position =
+                    runCatching { player?.currentPosition?.toLong() ?: position }
+                        .getOrDefault(position)
+            } else {
+                val current = player ?: return
+                if (duration > 0L && position >= duration - 250L) {
+                    runCatching { current.seekTo(0) }
+                    position = 0L
+                }
+                runCatching { current.start() }
+                playing = true
+            }
+            return
+        }
+        releasePlayer()
+        itemId = id
+        this.path = path
+        playing = false
+        prepared = false
+        failed = false
+        position = 0L
+        duration = 0L
+        val created =
             runCatching {
-                    MediaPlayer().apply {
-                        setDataSource(path)
-                        prepare()
-                        duration.let { duration = it.toLong() }
+                    val mp = MediaPlayer()
+                    mp.setDataSource(path)
+                    mp.setOnPreparedListener { ready ->
+                        if (player === ready) {
+                            duration = ready.duration.toLong()
+                            prepared = true
+                            runCatching { ready.start() }
+                            playing = true
+                        }
                     }
+                    mp.setOnCompletionListener { done ->
+                        if (player === done) {
+                            playing = false
+                            position = duration
+                        }
+                    }
+                    mp.setOnErrorListener { bad, _, _ ->
+                        if (player === bad) {
+                            failed = true
+                            playing = false
+                            prepared = false
+                        }
+                        true
+                    }
+                    mp.prepareAsync()
+                    mp
                 }
                 .getOrNull()
-        }
-    DisposableEffect(path) { onDispose { runCatching { player?.release() } } }
-    LaunchedEffect(playing, player) {
-        while (playing && player != null) {
-            position = runCatching { player.currentPosition.toLong() }.getOrDefault(0L)
-            if (!player.isPlaying) playing = false
-            delay(300)
+        if (created == null) failed = true else player = created
+    }
+
+    fun syncPosition() {
+        val current = player ?: return
+        if (!playing || !prepared) return
+        position = runCatching { current.currentPosition.toLong() }.getOrDefault(position)
+    }
+
+    fun seekTo(millis: Long) {
+        val current = player ?: return
+        if (!prepared) return
+        val raw = millis.coerceAtLeast(0L)
+        val target = if (duration > 0L) raw.coerceAtMost(duration) else raw
+        runCatching { current.seekTo(target.toInt()) }
+        position = target
+    }
+
+    fun release() {
+        releasePlayer()
+        itemId = null
+        path = null
+        playing = false
+        prepared = false
+        failed = false
+        position = 0L
+        duration = 0L
+    }
+
+    private fun releasePlayer() {
+        val current = player
+        player = null
+        runCatching { current?.stop() }
+        runCatching { current?.release() }
+    }
+}
+
+@Composable
+fun rememberAudioPlayback(): AudioPlayback {
+    val playback = remember { AudioPlayback() }
+    LaunchedEffect(playback.playing, playback.prepared) {
+        while (playback.playing && playback.prepared) {
+            playback.syncPosition()
+            delay(80)
         }
     }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("${formatTime(position, "H24")} / ${formatTime(duration, "H24")}")
-        Spacer(modifier = Modifier.height(12.dp))
-        Button(
-            onClick = {
-                if (player == null) return@Button
-                if (playing) {
-                    player.pause()
-                    playing = false
+    DisposableEffect(playback) { onDispose { playback.release() } }
+    return playback
+}
+
+private fun parseDurationMillis(text: String?): Long {
+    val parts = text?.trim()?.split(':') ?: return 0L
+    if (parts.isEmpty() || parts.size > 3) return 0L
+    var total = 0L
+    for (part in parts) {
+        val value = part.toLongOrNull() ?: return 0L
+        total = total * 60L + value
+    }
+    return total * 1000L
+}
+
+private fun formatClock(millis: Long): String {
+    val total = millis.coerceAtLeast(0L) / 1000L
+    val hours = total / 3600L
+    val minutes = (total % 3600L) / 60L
+    val seconds = total % 60L
+    return if (hours > 0L) {
+        String.format(java.util.Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+    } else {
+        String.format(java.util.Locale.US, "%d:%02d", minutes, seconds)
+    }
+}
+
+private fun fallbackSamples(seed: String, count: Int = 48): FloatArray {
+    var state = seed.hashCode().toLong() and 0xffffffffL
+    return FloatArray(count) {
+        state = (state * 1664525L + 1013904223L) and 0xffffffffL
+        val value = (state ushr 8) / 16777215f
+        0.25f + value * 0.75f
+    }
+}
+
+@Composable
+private fun rememberAudioSamples(path: String?): FloatArray? {
+    var samples by remember(path) { mutableStateOf<FloatArray?>(null) }
+    LaunchedEffect(path) {
+        samples =
+            if (path == null) null
+            else
+                withContext(Dispatchers.IO) {
+                    runCatching { WaveformSamples.fromWav(File(path).readBytes()) }.getOrNull()
+                }
+    }
+    return samples
+}
+
+@Composable
+fun AudioNoteRow(
+    itemId: String,
+    path: String?,
+    durationHint: String?,
+    audio: AudioPlayback,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val active = audio.itemId == itemId
+    val playing = active && audio.playing
+    val prepared = active && audio.prepared
+    val failed = active && audio.failed
+    val loading = active && !prepared && !failed
+    val playerDuration = if (active && prepared) audio.duration else 0L
+    val duration = if (playerDuration > 0L) playerDuration else parseDurationMillis(durationHint)
+    val position = if (active && prepared) audio.position else 0L
+    val progress =
+        if (duration > 0L) (position.toFloat() / duration.toFloat()).coerceIn(0f, 1f) else 0f
+    val samples = rememberAudioSamples(path)
+    val shownSamples = samples ?: remember(itemId) { fallbackSamples(itemId) }
+    val shownTime = if (active && position > 0L) position else duration
+    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier =
+                Modifier.size(34.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (playing || loading) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.primaryContainer
+                    )
+                    .clickable(enabled = !failed && path != null, onClick = onToggle),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                loading ->
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                failed ->
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = "Cannot play",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(20.dp),
+                    )
+                playing ->
+                    Icon(
+                        Icons.Filled.Pause,
+                        contentDescription = "Pause",
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                else ->
+                    Icon(
+                        Icons.Filled.PlayArrow,
+                        contentDescription = "Play",
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(22.dp),
+                    )
+            }
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        WaveBars(
+            samples = shownSamples,
+            progress = progress,
+            height = 28.dp,
+            modifier =
+                Modifier.weight(1f)
+                    .pointerInput(itemId, active, prepared, duration, path) {
+                        detectTapGestures { offset ->
+                            if (active && prepared && size.width > 0) {
+                                audio.seekTo((offset.x / size.width * duration).toLong())
+                            } else {
+                                onToggle()
+                            }
+                        }
+                    }
+                    .pointerInput(itemId, active, prepared, duration, path) {
+                        detectDragGestures(
+                            onDragStart = { offset ->
+                                if (active && prepared && size.width > 0) {
+                                    audio.seekTo((offset.x / size.width * duration).toLong())
+                                }
+                            },
+                            onDrag = { change, _ ->
+                                if (active && prepared && size.width > 0) {
+                                    audio.seekTo(
+                                        (change.position.x / size.width * duration).toLong()
+                                    )
+                                }
+                            },
+                        )
+                    },
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(
+            formatClock(if (duration > 0L) shownTime else 0L),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun WaveBars(
+    samples: FloatArray,
+    progress: Float,
+    modifier: Modifier = Modifier,
+    height: Dp = 28.dp,
+    barCount: Int = 40,
+) {
+    val idleColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+    val activeColor = MaterialTheme.colorScheme.primary
+    Canvas(modifier = modifier.height(height)) {
+        val count = barCount.coerceAtLeast(1)
+        val slot = size.width / count
+        val stroke = (slot * 0.55f).coerceAtLeast(1.5f)
+        val first = (samples.size - count).coerceAtLeast(0)
+        val split = size.width * progress.coerceIn(0f, 1f)
+        for (i in 0 until count) {
+            val sampleIndex = first + i
+            val value =
+                if (sampleIndex >= 0 && sampleIndex < samples.size) {
+                    samples[sampleIndex].coerceIn(0.12f, 1f)
                 } else {
-                    if (player.currentPosition >= player.duration - 200) player.seekTo(0)
-                    player.start()
-                    playing = true
+                    0.12f
+                }
+            val barHeight = (size.height * value).coerceAtLeast(3.dp.toPx())
+            val x = slot * i + slot / 2f
+            val top = (size.height - barHeight) / 2f
+            drawLine(
+                color = if (x <= split) activeColor else idleColor,
+                start = Offset(x, top),
+                end = Offset(x, top + barHeight),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+        }
+    }
+}
+
+private object WaveformSamples {
+    private const val RIFF_HEADER_BYTES = 12
+    private const val FMT_CHUNK_BYTES = 16
+    private const val DEFAULT_BUCKETS = 96
+
+    fun fromWav(bytes: ByteArray?, buckets: Int = DEFAULT_BUCKETS): FloatArray? {
+        if (bytes == null || bytes.size < RIFF_HEADER_BYTES + 8) return null
+        if (ascii(bytes, 0) != "RIFF" || ascii(bytes, 8) != "WAVE") return null
+        var offset = RIFF_HEADER_BYTES
+        var channels = 1
+        var bitsPerSample = 16
+        var dataStart = -1
+        var dataSize = 0
+        while (offset + 8 <= bytes.size) {
+            val id = ascii(bytes, offset)
+            val size = readInt(bytes, offset + 4)
+            val body = offset + 8
+            if (size < 0) return null
+            when (id) {
+                "fmt " -> {
+                    if (size < FMT_CHUNK_BYTES || body + FMT_CHUNK_BYTES > bytes.size) return null
+                    if (readShort(bytes, body) != 1) return null
+                    channels = readShort(bytes, body + 2)
+                    bitsPerSample = readShort(bytes, body + 14)
+                }
+                "data" -> {
+                    dataStart = body
+                    dataSize = min(size, bytes.size - body)
                 }
             }
-        ) {
-            Text(if (playing) "Pause" else "Play")
+            if (dataStart >= 0) break
+            offset = body + size + (size and 1)
         }
+        if (dataStart < 0 || bitsPerSample != 16 || channels < 1) return null
+        val frameBytes = channels * 2
+        if (dataSize < frameBytes) return null
+
+        val frames = dataSize / frameBytes
+        val count = min(buckets.coerceAtLeast(1), frames)
+        val peaks = FloatArray(count)
+        var maxPeak = 0f
+        for (i in 0 until count) {
+            val start = (i.toLong() * frames / count).toInt()
+            val end =
+                (((i + 1L) * frames / count).toInt()).coerceAtLeast(start + 1).coerceAtMost(frames)
+            var bucketPeak = 0f
+            for (frame in start until end) {
+                for (channel in 0 until channels) {
+                    val at = dataStart + frame * frameBytes + channel * 2
+                    if (at + 1 >= bytes.size) break
+                    val raw = readShort(bytes, at)
+                    val sample = (if (raw >= 32_768) raw - 65_536 else raw) / 32_768f
+                    val value = sample.absoluteValue
+                    if (value > bucketPeak) bucketPeak = value
+                }
+            }
+            peaks[i] = bucketPeak
+            if (bucketPeak > maxPeak) maxPeak = bucketPeak
+        }
+        if (maxPeak <= 0f) return peaks
+        for (i in peaks.indices) peaks[i] = peaks[i] / maxPeak
+        return peaks
     }
+
+    private fun ascii(bytes: ByteArray, at: Int): String = String(bytes, at, 4, Charsets.US_ASCII)
+
+    private fun readInt(bytes: ByteArray, at: Int): Int =
+        (bytes[at].toInt() and 0xFF) or
+            ((bytes[at + 1].toInt() and 0xFF) shl 8) or
+            ((bytes[at + 2].toInt() and 0xFF) shl 16) or
+            ((bytes[at + 3].toInt() and 0xFF) shl 24)
+
+    private fun readShort(bytes: ByteArray, at: Int): Int =
+        (bytes[at].toInt() and 0xFF) or ((bytes[at + 1].toInt() and 0xFF) shl 8)
 }
 
 @Composable
