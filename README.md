@@ -19,3 +19,8 @@ Install the desktop app first, then see [omarchy-plugin/lun.tipot/README.md](oma
 See [supabase/README.md](supabase/README.md).
 
 To build from source, see [BUILD.md](BUILD.md).
+
+## Credits
+
+The Android UI is taken from [ntsapp](https://github.com/jeerovan/ntsapp) by [jeerovan](https://github.com/jeerovan).
+Thanks to them for their work. ntsapp and Tipot are both licensed under [AGPL-3.0](LICENSE).
